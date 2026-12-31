@@ -138,6 +138,7 @@ window.Match=(()=>{
       '<div class="game-lower"><a id="back-lesson"></a><button type="button" data-game="help">'+icon('controller',19)+text('操作方法','あそびかた')+'</button></div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
     const shell=$('.game-shell'),buttons=$('.actions'),hint=$('.touch-hint');
+    const setLiveTouch=window.bindPlayTouches(shell,abort.signal);
     const render=window.makeArena(canvas,kid);
     const soundBtn=main.querySelector('[data-game=sound]');
     function soundUI(){
@@ -180,6 +181,7 @@ window.Match=(()=>{
     }
     function pause(value){
       paused=value&&!s.end;
+      setLiveTouch(!paused&&!s.end);
       release();last=0;
       $('.pause-layer').hidden=!paused;
       const el=tool('pause');
@@ -435,6 +437,7 @@ window.Match=(()=>{
     }
     function report(t){
       if(reported)return;
+      setLiveTouch(false);
       reported=true;doneAt=t;release();tool('pause').disabled=true;
       const oldBest=scoreRow().best;
       details.push({seed:s.seed,rank:s.rank,live:s.live,teamCode:s.teamCode,kind:s.end.kind,time:Math.round(s.clock*100)});
@@ -554,7 +557,6 @@ window.Match=(()=>{
       }
       unlock();command(el.dataset.game);
     });
-    on(buttons,'contextmenu',e=>e.preventDefault());
     on(buttons,'pointerdown',e=>{
       const el=e.target.closest('button');
       if(!el||e.button!==0||blocked())return;
@@ -615,7 +617,7 @@ window.Match=(()=>{
     }
     on(canvas,'pointerdown',e=>{
       if(blocked()||s.flight&&!s.keeperMode||e.button!==0||drag)return;
-      unlock();canvas.focus({preventScroll:true});
+      e.preventDefault();unlock();canvas.focus({preventScroll:true});
       canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,start:point(e),moved:false};
     });
     on(canvas,'pointermove',e=>{
@@ -630,7 +632,9 @@ window.Match=(()=>{
       else S.run(s,point(e).x,point(e).y);
       drag=null;
     });
-    on(canvas,'pointercancel',()=>{drag=null});
+    for(const name of ['pointercancel','lostpointercapture'])on(canvas,name,e=>{
+      if(drag?.id===e.pointerId)drag=null;
+    });
     function direct(x,y){
       const d=Math.max(1,Math.hypot(x,y));
       const radius=stick.clientWidth*.285;

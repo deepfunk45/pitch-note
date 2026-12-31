@@ -18,6 +18,10 @@
 - GK・DF・MF・FWはクラブの登録区分です。4-3-3の初期配置やサイドの担当は練習用の一例です。操作するのは背番号入りのユニフォームで、実際の選手の容姿や個別の能力、公式の先発メンバーは再現していません。
 - 端末やブラウザの設定で保存が許可されていない場合は、一時的な記録で利用できます。端末間での同期はありません。
 
+## スマホでの操作
+
+試合と練習の操作中は、ピッチやボタンの上で連打・長押し・二本指操作をしても、画面の拡大や文字選択メニューが起きにくいようにしています。左のスティックを押したまま、右手でパスやシュートができます。ホームとレッスンは通常どおり拡大できます。
+
 ## 5対5の試合
 
 [大人の試合](https://deepfunk45.github.io/pitch-note/#match/intro) ／ [こどもの試合](https://deepfunk45.github.io/pitch-note/#match/kids)
@@ -93,6 +97,7 @@ node control-test.mjs
 node five-test.mjs
 node five-ai-test.mjs
 node five-input-test.mjs
+node play-touch-test.mjs
 node collision-test.mjs
 node product-test.mjs
 node squad-test.mjs

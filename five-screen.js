@@ -115,6 +115,7 @@ window.FiveScreen=(()=>{
         '<div class="five-call" role="status" hidden></div></div><div class="match-pad"></div></div>'+
         '<dialog class="five-panel" aria-labelledby="five-status"></dialog></div>';
       const root=main.firstElementChild,$=q=>root.querySelector(q),canvas=$('canvas'),modal=$('dialog');
+      const setLiveTouch=window.bindPlayTouches(root,signal);
       const draw=window.makeFiveField(canvas,kid),pad=$('.match-pad');
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();if(modal.open)modal.close()};
@@ -164,6 +165,7 @@ window.FiveScreen=(()=>{
         return [4,txt('次はパスのあとに走り、リターンを受けてみよう。','パスして うごいて もういちど もらおう！')];
       }
       function panel(){
+        setLiveTouch(false);
         const end=s.phase==='end',halfTime=s.phase==='half';
         const result=s.score[0]===s.score[1]?1:s.score[0]>s.score[1]?0:2;
         if(end&&!finished){
@@ -196,7 +198,7 @@ window.FiveScreen=(()=>{
       }
       function resume(){
         if(s.phase==='half')F.start(s);
-        paused=false;last=0;modal.close();input.clear();canvas.focus({preventScroll:true});
+        paused=false;last=0;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
       }
       function pause(){
         if(paused){resume();return}

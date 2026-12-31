@@ -320,3 +320,16 @@ body.match-focus .game-shell{max-width:none;position:fixed;inset:0;z-index:8;ove
  .kid .game-shell:has(.actions[data-mode=keeper]):after{content:"スタート → たまが くる ほうを おそう"}
  .game-card:has(.active-kit) .banner{top:15%}
 }
+
+/* Keep touch controls independent, even in the gaps between the two thumbs
+   when the landscape layout turns .match-pad into display:contents. */
+.game-shell.touch-play,.game-shell.touch-play *{
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-user-drag:none;
+}
+.game-shell.touch-play{touch-action:pan-y}
+.touch-play .game-card,.touch-play .game-card *{touch-action:none}
+.touch-play .actions button *,.touch-play .stick *{pointer-events:none}
+.match-focus .game-shell.touch-play{overscroll-behavior:none}

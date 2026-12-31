@@ -16,9 +16,9 @@ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{
 }});
 await import('./pad.js');
 await import('./five-input.js');
-const canvas=new Surface(),pad=new Surface(),actions=new Surface();
+const canvas=new Surface(),pad=new Surface(),actions=new Surface(),stick=new Surface();
 actions.children=['through','shoot','pass','dash'].map(fiveKey=>({dataset:{fiveKey},classList:{toggle(){}}}));
-pad.querySelector=selector=>selector==='.actions'?actions:new Surface();
+pad.querySelector=selector=>selector==='.actions'?actions:selector==='.stick'?stick:new Surface();
 const a={team:0,x:400,y:300},b={team:0,x:300,y:100},red={team:1};
 const s={level:1,phase:'play',teams:[[a,b]],owner:a,user:a,possession:0};
 const kicks=[];
@@ -101,6 +101,25 @@ for(const level of [1,2]){
   assert.equal(s.target.x,330);assert.equal(kicks.length,0);
 }
 s.level=0;s.kid=false;
+
+// Hold the left stick while repeatedly charging and releasing with another finger.
+actions.closest=()=>actions.children[1];
+stick.send('pointerdown',{button:0,pointerId:11,clientX:446,clientY:188});
+assert.equal(s.input.x,1);
+for(const id of [12,13,14]){
+  actions.send('pointerdown',{button:0,pointerId:id});
+  input.poll();assert.equal(s.aim,'shoot');
+  actions.send('pointerup',{pointerId:id});
+  actions.send('lostpointercapture',{pointerId:id});
+  assert.equal(kicks.length,1);
+  assert.equal(kicks.pop().vector.x,1);
+}
+actions.send('pointerdown',{button:0,pointerId:15});
+actions.send('pointercancel',{pointerId:15});
+assert.equal(kicks.length,0);assert.equal(s.input.x,1);
+stick.send('pointercancel',{pointerId:11});
+assert.deepEqual(s.input,{x:0,y:0});
+input.clear();
 
 // Physical gamepad edges, charge time and disconnection while aiming.
 connected=true;input.poll(0);

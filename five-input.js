@@ -100,7 +100,6 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   }
   // Each finger is independently captured. Sliding between buttons cancels the
   // first command, so a sprint can turn into a shot without lifting the thumb.
-  on(pad,'contextmenu',e=>e.preventDefault());
   on(actions,'pointerdown',e=>{
     const b=e.target.closest('[data-five-key]');
     if(!b||e.button!==0||!enabled())return;
