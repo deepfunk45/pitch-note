@@ -31,13 +31,13 @@
 
   // The planted foot stays low during support. The other foot lifts as the
   // knee swings through, and the arm opposite that knee swings forward.
-  function leg(c,s,cycle,running,profile,tilt,kick,kit,skin,bob,jump,touch){
+  function leg(c,s,cycle,running,profile,tilt,kick,kit,skin,bob,jump,touch,load,stance){
     const stride=Math.sin(cycle)*running*(1-kick),lift=Math.max(0,Math.cos(cycle))*running*(1-kick);
     const hip=s*(5.9-running*profile*2.3), top=-19-bob;
-    const reach=kick*(s>0?16:-2);
-    const foot=touch?touch.x:s*(6.4-running*profile*2.5)+stride*11.8*profile+reach*profile;
-    const base=touch?touch.y:-4+s*-1*profile-lift*8.5+stride*tilt*3+(s>0?kick*(tilt*6-6):0)-jump*2;
-    const knee=(foot+hip)/2+(2.3+3*lift+stride*1.5)*profile;
+    const reach=kick*(s>0?16:-2)-load*(s>0?17:-2);
+    const foot=touch?touch.x:s*(6.4+stance*6.5-running*profile*2.5)+stride*11.8*profile+reach*profile;
+    const base=touch?touch.y:-4+s*-1*profile-lift*8.5+stride*tilt*3+(s>0?kick*(tilt*6-6)-load*(6+2*tilt):0)-jump*2;
+    const knee=(foot+hip)/2+(2.3+3*lift+stride*1.5)*profile+stance*s*3;
     const bend=(base+top)/2-1-2*lift-2*Math.max(0,stride);
     line(c,hip,top,knee,bend,12,ink);
     line(c,knee,bend,foot,base,10.6,ink);
@@ -47,7 +47,7 @@
     line(c,hip,top,knee,bend-2,8.6,kit.shorts);
     c.save();
     c.translate(foot,base);
-    c.rotate((lift*.7-stride*.18)*profile-(s>0?kick*.35:0));
+    c.rotate((lift*.7-stride*.18)*profile-(s>0?kick*.35+load*.8:0));
     if(profile<.48 && s<0)c.scale(-1,1);
     shape(c,'M-4 -1 Q-2 -4 2 -2 L7 0 Q10 3 6 4 H-3 Q-6 4 -4 -1Z',ink,1.5);
     shape(c,'M1 0 L5 1 7 2 3 2Z','#8eddff');
@@ -68,6 +68,10 @@
     line(c,shoulder,-36,(shoulder*2+elbow)/3,(-68+bend)/3-2,2.6,kit.light);
     oval(c,wrist,hand,gloves?6.3:4.9,gloves?6.9:5.1,ink);
     oval(c,wrist,hand,gloves?4.7:3.25,gloves?5.1:3.55,gloves?white:skin);
+    if(gloves){
+      line(c,wrist-2.8,hand+2.3,wrist+2.8,hand+2.3,2.2,'#9fc7f1');
+      line(c,wrist-2,hand+4,wrist+2,hand+4,1.9,'#24569f');
+    }
   }
   function head(c,skin,shade,hair,shine,back,profile,style,smile,blink){
     // The head rests at the collar, shifted toward the direction of travel.
@@ -114,66 +118,100 @@
     c.save();c.translate(x,4);
     shape(c,smile?'M-2 0 Q0 -4 2 0':'M-2 0 L2 0',null,1.9);c.restore();
   }
-  window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null) {
+  // Soft daylight shadow. Its length follows the height of the body over
+  // the planted foot. It is cast on the grass, so it never mirrors the light.
+  function shadow(c,low,jump,mirror){
+    c.save();c.scale(mirror,1);
+    c.translate(5,2);c.rotate(.44);
+    oval(c,3,0,21+5*(1-low),7.5,'#07385624');
+    oval(c,17-6*low,.5,9.3,6.4,'#05264625');
+    c.restore();
+    oval(c,0,-1,20-3*jump,6.5,'#02223243');
+    oval(c,0,-.5,12-3*jump,4,'#021e313c');
+  }
+  window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null,pose={}) {
     const num=Math.max(0,Math.floor(p.num||0)),team=p.team===1?1:0;
     const kit=kits[p.gk?2:team],look=(num+team*3+(p.gk?2:0))%looks.length;
     const [skin,shade,hair,shine]=looks[look];
     const dx=contact?contact.x-p.x:p.dx||0,dy=contact?contact.y-p.y:p.dy||0,dir=Math.hypot(dx,dy)||1;
-    const mirror=dx<0?-1:1,profile=.3+.7*Math.abs(dx)/dir;
-    const tilt=dy/dir,back=tilt<-.57,cheer=!!p.celebrate;
-    const run=cheer||contact?0:Math.min(1,Math.max(0,p.speed||0));
-    const kick=contact?0:Math.max(0,Math.min(1,p.kick||0)),phase=p.step||0;
-    const jump=cheer&&!contact?Math.max(0,Math.sin(t*10+num)):0;
-    const bob=Math.cos(t*3+num)*.65*(1-run)+Math.sin(phase)**2*run*2.4;
-    // Reach to the near edge of the ball without shifting the planted foot.
-    // Keep the boot or glove in contact while the result remains onscreen.
+    const mirror=Math.abs(dx)<.01?(team?-1:1):(dx<0?-1:1);
+    const profile=.3+.7*Math.abs(dx)/dir;
+    const tilt=dy/dir,back=tilt<-.57&&!p.gk,cheer=!!p.celebrate&&!contact;
+    // The keeper compresses at the knees, then absorbs the ball and settles.
+    // Reduced motion freezes that pose. Hands stay tangent to the true ball.
+    const save=p.gk&&contact;
+    const cushion=save&&t?Math.sin(Math.PI*Math.min(1,(pose.age||0)/.24)):0;
+    const ready=p.gk?(save?1:pose.ready||0):0;
+    const load=contact||cheer?0:pose.load||0,trap=pose.trap||0;
+    const stance=p.gk ? .36+ready*.64 : load*.2+trap*.56;
+    const run=cheer||contact?0:pose.shuffle ? .38 : Math.min(1,p.speed||0)*(1-load*.6)*(1-ready*.72);
+    const kick=contact||cheer?0:Math.max(0,Math.min(1,p.kick||0));
+    const phase=pose.shuffle?p.y*.11:p.step||0;
+    const jump=cheer&&t?Math.max(0,Math.sin(t*10+num)):0;
+    const lower=stance*5.3+load*1.8+(save?tilt*4+1.4*cushion:0);
+    const bob=(contact?0:Math.cos(t*3+num)*.65*(1-run))+Math.sin(phase)**2*run*2.4-lower;
+    // Keep the sole planted during a lunge. The torso turns around the hips,
+    // so glove coordinates must be transformed back into shoulder space.
+    const lean=(run*.145-kick*.16+load*.15+trap*.12)*profile+
+      (save?Math.max(-.52,Math.min(.49,(tilt+.36)*.81))+.045*cushion:ready*.11);
+    function local(x,y){
+      const co=Math.cos(lean),si=Math.sin(lean),v=y+bob+20;
+      return {x:x*co+v*si,y:v*co-x*si-20};
+    }
     let glove,otherGlove,boot;
     if(contact){
       const x=Math.abs(dx)/scale,y=dy/scale;
-      if(p.gk&&y<5){
-        // Close the gloves around a central stop. From the side, stretch
-        // one arm toward the ball, keeping the glove visible by its rim.
-        if(x<17&&y<-20){
-          glove={x:x+18,y:y+4+bob};
-          otherGlove={x:x-18,y:y+4+bob};
+      if(save){
+        // A low near-side shot is stopped with the leading boot. Hands close
+        // above the knee, or spread around a central catch at chest height.
+        if(y>8){
+          boot={x:x*.72,y:y*.61};
+          glove=local(x*.7+8,-12+5*cushion);
+          otherGlove=local(-10,-20);
+        }else if(x<19&&y<-17){
+          glove=local(x+17.2,y+6);
+          otherGlove=local(x-17.2,y+6);
         }else{
-          const a=Math.atan2(y+34,x-10);
-          glove={x:x-18*Math.cos(a),y:y-18*Math.sin(a)+bob};
+          const angle=Math.atan2(y+26,x-13);
+          glove=local(x-17*Math.cos(angle),y-17*Math.sin(angle));
+          otherGlove=local(-12,-21);
         }
       }else{
         const fraction=Math.max(0,1-14/(Math.hypot(x-6,y+3)||1));
         boot={x:6+(x-6)*fraction,y:Math.min(20,Math.max(-12,-3+(y+3)*fraction))};
       }
+    }else if(p.gk&&!cheer){
+      const reach=21+ready*4,shift=(pose.shade||0)*4;
+      glove={x:reach,y:-25+shift-ready*4};
+      otherGlove={x:-reach,y:-25-shift-ready*4};
     }
     c.save();
     c.translate(p.x,p.y);c.scale(scale*mirror,scale);
     c.lineJoin='round';c.lineCap='round';
-    oval(c,0,-1,20-3*jump,6.5,'rgba(0,22,40,.29)');
-    oval(c,0,-.5,12-3*jump,4,'rgba(0,22,40,.22)');
+    shadow(c,stance,jump,mirror);
     c.translate(0,-jump*9);
-    leg(c,1,phase,run,profile,tilt,kick,kit,skin,bob,jump,boot);
-    leg(c,-1,phase+Math.PI,run,profile,tilt,kick,kit,skin,bob,jump);
-    c.translate(0,-bob);
-    c.translate(0,-20);
-    c.rotate((run*.145-kick*.16)*profile);
-    c.translate(0,20);
-    if(!glove)arm(c,1,phase,run,profile,kick,cheer,kit,skin,p.gk);
+    leg(c,-1,phase+Math.PI,run,profile,tilt,kick,kit,skin,bob,jump,null,load,stance);
+    leg(c,1,phase,run,profile,tilt,kick,kit,skin,bob,jump,boot,load,stance);
+    c.translate(0,-bob-20);c.rotate(lean);c.translate(0,20);
     const nearArm=profile>.48 && !back;
-    if(!nearArm&&!otherGlove)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
+    if(!save){
+      arm(c,1,phase,run,profile,kick-load,cheer,kit,skin,p.gk,glove);
+      if(!nearArm||p.gk)arm(c,-1,phase+Math.PI,run,profile,kick-load,cheer,kit,skin,p.gk,otherGlove);
+    }
     shape(c,'M-13 -31 Q-16 -37 -6 -40 L7 -40 Q14 -38 13 -31 L12 -20 Q3 -17 -12 -20Z',kit.shirt,2.45);
     shape(c,'M-12 -34 L-8 -35 -8 -24 11 -21 Q0 -18 -11 -21Z',kit.edge);
     shape(c,'M-12 -36 L-9 -38 8 -38 11 -36 Q0 -32 -12 -36Z',kit.light);
     shape(c,'M-5 -39 Q0 -33 5 -39',null,2.3,white);
-    if(nearArm&&!otherGlove)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
+    if(nearArm&&!p.gk)arm(c,-1,phase+Math.PI,run,profile,kick-load,cheer,kit,skin,p.gk);
     c.save();
     c.translate(back?0:profile*1.8,-28.4);c.scale(mirror*.9,1);
     c.font='900 14px Arial, "DejaVu Sans", sans-serif';c.textAlign='center';c.textBaseline='middle';
     c.fillStyle=kit.digits;c.fillText(String(num),0,0,18.5);
     c.restore();
-    const blink=(t+num*.7)%4.25<.085;
+    const blink=!contact&&(t+num*.7)%4.25<.085;
     head(c,skin,shade,hair,shine,back,profile,look%3,cheer,blink);
-    if(glove)arm(c,1,phase,run,profile,kick,cheer,kit,skin,true,glove);
-    if(otherGlove)arm(c,-1,phase,run,profile,kick,cheer,kit,skin,true,otherGlove);
+    if(save)arm(c,1,phase,run,profile,kick,cheer,kit,skin,true,glove);
+    if(save)arm(c,-1,phase,run,profile,kick,cheer,kit,skin,true,otherGlove);
     c.restore();
   };
   window.drawMatchBall=function drawMatchBall(c,x,y,angle=0,radius=13){

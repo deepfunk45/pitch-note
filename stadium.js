@@ -1,5 +1,5 @@
 // Static half-pitch artwork. Draw once per resolution and cache the layer.
-window.drawStadium = function drawStadium(ctx) {
+window.drawStadium = function drawStadium(ctx,staticOnly=false) {
   ctx.save();
   const W=1000, H=640, top=82, bottom=606, goalX=915, mid=344;
   const tau=2*Math.PI;
@@ -35,7 +35,14 @@ window.drawStadium = function drawStadium(ctx) {
 
   // Mown stripes, sunlight and individual blades. Keep the same grain on resize.
   box(0,0,W,H,gradient(0,top,0,bottom,'#117958','#189b61','#16a05b','#12945c','#0d7751'));
-  for(let x=-55;x<W;x+=180)box(x,0,90,H,'#002e3f17');
+  for(let x=-55;x<W;x+=180)box(x,0,90,H,'#002e3f1a');
+  for(let y=top;y<bottom;y+=174)box(0,y,W,87,'#b4ffbf07');
+  // The six-yard area is slightly worn near the mouth of the goal.
+  const goalWear=ctx.createRadialGradient(901,mid,10,901,mid,127);
+  goalWear.addColorStop(0,'#d1ae5152');
+  goalWear.addColorStop(.54,'#98ac5823');
+  goalWear.addColorStop(1,'#e7bd6400');
+  box(761,200,154,288,goalWear);
   const sun=ctx.createRadialGradient(355,237,70,355,237,660);
   sun.addColorStop(0,'#b3ec401f');
   sun.addColorStop(.64,'#fff61106');
@@ -47,6 +54,13 @@ window.drawStadium = function drawStadium(ctx) {
       const size=n<4000?4:1;
       ctx.fillRect(random()*W,60+random()*580,(random()*2+.6)*size,(random()+.7)*size);
     }
+  }
+
+  // Low sun from the left catches a few tufts where boots scuff the grass.
+  for(let i=0;i<980;i++){
+    const a=random()*tau,r=Math.sqrt(random()),x=912+Math.cos(a)*r*78,y=mid+Math.sin(a)*r*100;
+    if(x>goalX)continue;
+    box(x,y,2+random()*4,.5+random()*1.8,pick(['#7d592621','#fff3a02d','#f9ffba32','#6b9c5736']));
   }
 
   // White markings, in play coordinates. Only the attacking goal is visible.
@@ -68,8 +82,15 @@ window.drawStadium = function drawStadium(ctx) {
   // Cast shadows from the upper stand and the canopy over the near touchline.
   box(0,65,W,77,gradient(0,65,0,142,'#04243f77','#0635481d','#00364900'));
   box(0,523,W,117,gradient(0,523,0,640,'#01274100','#05334414','#062b416b'));
-  shape([0,505,251,640,0,640],'#052e4718');
-  shape([612,640,1000,534,1000,640],'#062c4612');
+  shape([0,494,298,640,0,640],'#052e472a');
+  for(let i=-2;i<2;i++){
+    const x=i*51;
+    shape([x,511,x+11,511,x+315,640,x+304,640],'#012f4711');
+  }
+  shape([575,640,1000,519,1000,640],'#062c4626');
+  // Sunlight between sections of the roof. Keep the centre at full contrast.
+  shape([0,82,286,82,0,202],'#03253f24');
+  shape([607,82,1000,82,1000,176],'#03253f18');
   for(let i=0;i<100;i++){
     const x=random()*W,y=random()<.45?69+random()*9:614+random()*26;
     box(x,y,random()*4+1,1.8,pick(['#fff8','#508cffaa','#f928555d','#ffd4589a']));
@@ -96,11 +117,13 @@ window.drawStadium = function drawStadium(ctx) {
   const far=[915,250],near=[915,438],bar1=[930,222],bar2=[930,410];
   const rear1=[980,250],rear2=[980,438],roof1=[964,222],roof2=[964,410];
   shape([915,250,980,250,1000,268,1000,452,947,456,915,438],'#05253942');
-  box(916,250,64,188,gradient(917,244,978,248,'#041a3c0d','#0726407d'));
+  stroke([915,250,941,262,941,450,915,438],'#16293770',5);
+  for(let y=250;y<439;y+=12)stroke([915,y,941,y+12,993,y+12],'#06264539',1.15);
+  box(917,250,63,188,gradient(917,244,978,248,'#041a3c29','#072640ab'));
   net(far,bar1,roof1,rear1,3,5,'#cffaff23','#e9fbff80');
   net(roof1,rear1,rear2,roof2,3,20,'#16415d60','#e1f9ffbb');
   stroke([...rear1,...rear2,...near],'#b1d7d9',2.5);
-  net(bar1,roof1,roof2,bar2,4,20,'#e0faff29','#f6fffdcd');
+  net(bar1,roof1,roof2,bar2,4,20,'#e0faff24','#f6fffdab');
   net(bar2,roof2,rear2,near,5,3,'#c7e9f45e','#f5fffdde');
   ctx.lineCap='round';
   frame([...bar1,...roof1],3.5);frame([...bar2,...roof2],3.5);
@@ -157,23 +180,54 @@ window.drawStadium = function drawStadium(ctx) {
   ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font='italic 900 16px Arial, sans-serif';
   for(let i=0;i<5;i++){
-    const x=i*200,light=i%2===1;
-    box(x+1,45,198,22,light?'#e3f1ff':'#10398a');
-    box(x+1,45,198,4,'#ffffff1a');
+    const x=i*200;
+    box(x,45,200,22,'#0b2f71');
+    if(i%2){
+      // A double-width dash of team colours between sponsor panels.
+      box(x,45,200,22,gradient(x,45,x+200,45,'#0b2f71','#0756d1','#0b2f71'));
+      for(let j=-6;j<=6;j++){
+        const l=x+100+j*13;
+        const color=Math.abs(j)>2?'#89c7ff45':['#117dff','#42b5ff','#fff','#ff4858','#ff2e58'][j+2];
+        shape([l-9,65,l-1,47,l+8,47,l,65],color);
+      }
+      continue;
+    }
+    if(i!==2){
+      box(x+1,45,198,22,'#10398a');
+      for(const j of [0,1,2])box(x+8,49+j*5,184,4,['#2173f9','#d6eaff','#f83555'][j]);
+      continue;
+    }
+    box(x+1,45,198,22,'#eff6ff');
     for(const side of [0,157]){
       ['#176bff','#ffffff','#f13555'].forEach((c,j)=>{
         const l=x+side+9+j*7;
         shape([l,65,l+8,47,l+14,47,l+6,65],c);
       });
     }
-    ctx.fillStyle=light?'#102a60':'#f7fbff';
+    ctx.fillStyle='#102a60';
     ctx.fillText('PITCH NOTE',x+100,57,123);
   }
-  for(const y of [top,bottom]){
-    stroke([goalX,y,goalX+22,y+10],'#0928415e',3);
-    stroke([goalX,y,goalX,y-42],'#f4f8ed',2.6);
-    shape([goalX,y-43,goalX+25,y-36,goalX,y-27],'#ffce47');
-    shape([goalX,y-43,goalX+25,y-36,goalX,y-36],'#ff4355');
-  }
+  box(0,45,W,6,'#ffffff14');
+  for(let x=0;x<W;x+=4)box(x,46,1,20,'#01133614');
+  if(!staticOnly)window.drawStadium.corners(ctx,0);
   ctx.restore();
+};
+
+// Flags are in front of the fixed advertising boards even when the pitch
+// is mirrored on defence. Only their tips move in the breeze.
+window.drawStadium.corners=function corners(c,t){
+  c.lineJoin='round';c.lineCap='round';
+  for(const y of [82,606]){
+    const flap=t?Math.sin(t*4+y)*2:0;
+    c.beginPath();c.moveTo(915,y);c.lineTo(939,y+12);
+    c.strokeStyle='#09284168';c.lineWidth=3;c.stroke();
+    c.beginPath();c.moveTo(915,y);c.lineTo(915,y-40);
+    c.strokeStyle='#f4f8ed';c.lineWidth=2.6;c.stroke();
+    for(let band=0;band<2;band++){
+      c.beginPath();c.moveTo(915,y-41+band*8);
+      c.quadraticCurveTo(924,y-43+band*9+flap,940,y-33+flap);
+      c.quadraticCurveTo(924,y-34+band*9+flap,915,y-33+band*8);
+      c.closePath();c.fillStyle=band?'#ff4963':'#ffda47';c.fill();
+    }
+  }
 };

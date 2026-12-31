@@ -260,9 +260,13 @@ window.Soccer = (() => {
     }
     return 344;
   }
+  // Fade training wheels after the first successes in the 1v1 drill.
+  // Long-range neutral kicks then head down the middle. Taps remain precise.
+  function pickSide(s){return s.type===0&&s.rank>=(s.kid?2:1)&&s.user.x<660}
   function shotTarget(s,goalY){
     if(s.ball.x>=goal.right-goal.halfLine)return s.ball.y;
     if(goalY!=null)return clamp(goalY,goal.top-32,goal.bottom+32);
+    if(pickSide(s))return 344;
     const near=s.live&&Math.abs(s.gk.y-344)<10;
     return corner(s,(near?s.ball.y<344:s.gk.y>=344)?-1:1);
   }
@@ -460,5 +464,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {goal,corner,stickAim,make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
+  return {goal,corner,pickSide,stickAim,make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();

@@ -5,6 +5,7 @@
   const courses={intro:window.intro,advanced:window.advanced,kids:window.kids};
   const names={intro:'入門編',advanced:'中級編',kids:'こども'};
   const icons={
+    home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
     learn:'M12 6C9 4 6 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2v15',
     quiz:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.01',
     terms:'M5 3h15v18H5a2 2 0 0 1 0-4h15M3 19V5a2 2 0 0 1 2-2m5 10 3-7 3 7m-5-2h4',
@@ -47,10 +48,11 @@
   const btn=(action,inner,css='',label='')=>'<button type="button" class="'+css+'" data-act="'+action+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+inner+'</button>';
   const add=(arr,n)=>{if(!arr.includes(n))arr.push(n)};
   const remove=(arr,n)=>{const i=arr.indexOf(n);if(i>=0)arr.splice(i,1)};
-  const textFor=(p)=>({play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存済み','おきにいり')})[p];
+  const textFor=(p)=>({home:'ホーム',play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存済み','おきにいり')})[p];
   function nav(){
-    const list=['play','learn','quiz','terms','saved'];
-    $('#nav').innerHTML=list.map(p=>'<a href="'+link(p)+'" class="nav-'+p+'" '+(page===p?'aria-current="page"':'')+'>'+(p==='play'?Match.icon('controller',20):icon(p,19))+textFor(p)+'</a>').join('');
+    const list=['home','play','learn','quiz','terms','saved'];
+    $('.brand').href='#home';
+    $('#nav').innerHTML=list.map(p=>'<a href="'+(p==='home'?'#home':link(p))+'" class="nav-'+p+'" '+(page===p?'aria-current="page"':'')+'>'+(p==='play'?Match.icon('controller',20):icon(p,19))+textFor(p)+'</a>').join('');
     $('#saved-link').href=link('saved');$('#saved-link').innerHTML=icon('saved',20,page==='saved')+'<span>'+textFor('saved')+'</span>';
     $('#saved-link').classList.toggle('isOn',page==='saved');
     $('#profiles').innerHTML=['adult','kid'].map((v,i)=>'<button type="button" data-act="'+v+'" aria-pressed="'+(i===Number(kid))+'">'+icon(v,17)+(i?'こども':phrase('大人','おとな'))+'</button>').join('');
@@ -72,6 +74,7 @@
     return '<i></i>';
   }
   function menu(){
+    if(page==='home')return '';
     if(page==='play')return Match.menu(course);
     const active=page==='quiz'?'quiz':'learn';
     const progress=countDone();
@@ -145,6 +148,7 @@
     const data=displayData();
     setPitchStep(b,data,scene,kid);centerZoom();
     if(page==='quiz')return;
+    if(scene===2)note('lesson',idx);
     b.querySelectorAll('[data-variant]').forEach(el=>el.setAttribute('aria-pressed',String(+el.dataset.variant===variant)));
     b.querySelectorAll('.step').forEach((el,i)=>{
       el.setAttribute('aria-pressed',String(i===scene));el.classList.toggle('reached',i<=scene);
@@ -157,7 +161,7 @@
     if(kid&&playing)speak(data.steps[scene]);
   }
   function speak(words){
-    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){notice('この ブラウザでは おとが でないよ');return}
     speechSynthesis.cancel();
     const utterance=new SpeechSynthesisUtterance(words);utterance.lang='ja-JP';utterance.rate=.89;
     utterance.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))notice('おとが でないよ。ぶんを よんでね。')};
@@ -175,6 +179,9 @@
     updateScene(scene===2?(variant?1:0):scene);
     playing=setTimeout(advance,readTime());
   }
+  function note(action,n,ok=true){
+    if(!Journey.note(kid,state,course,action,n,ok))volatile=true;
+  }
   function fieldPractice(){
     const id=Playbook.byLesson[course][idx];
     const d=Playbook.drills[id];
@@ -184,8 +191,12 @@
       '<span>'+phrase('選手を操作　','あそぶ　')+'<b>'+name+'</b></span>'+icon('right',19)+'</a></div>'+
       (match?'<details class="match-example"><summary>'+icon('field',19)+'マリノスの実例'+icon('down',16)+'</summary><b>'+match[0]+'</b><p>'+match[1]+'</p><a href="'+match[2]+'" rel="noopener noreferrer" target="_blank">公式の試合記録 ↗</a></details>':'');
   }
+  function shirtGuide(){
+    const symbol='<svg width="25" height="25" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3Q16 8 22 3L31 8L27 16L23 14V29H9V14L5 16L1 8Z" stroke="white" stroke-width="1.3" fill="#164fce"/><text x="16" y="22" text-anchor="middle" fill="white" font-size="15" font-weight="800">9</text></svg>';
+    return btn('shirts',symbol+phrase('背番号とポジション','せばんごうを えらぼう')+icon('right',17),'number-open');
+  }
   function lessonScreen(){
-    main.innerHTML='<div class="mobile-review">'+reviewLink()+'</div>'+head()+'<p class="lead">'+lesson.lead+'</p><div class="board-slot">'+board()+'</div>'+
+    main.innerHTML='<div class="mobile-review">'+reviewLink()+'</div>'+head()+'<p class="lead">'+lesson.lead+'</p>'+(!idx&&course!=='advanced'?shirtGuide():'')+'<div class="board-slot">'+board()+'</div>'+
       '<div class="lesson-actions"><details class="hint"><summary>'+icon('bulb',19)+phrase('観戦のヒント','ヒント')+icon('down',16)+'</summary><p>'+lesson.tip+'</p></details>'+
       '<a class="primary" href="'+link('quiz')+'">'+(study.choose(record,idx)===1 ? phrase('応用クイズへ','つぎの クイズ') : phrase('クイズに挑戦','クイズへ'))+icon('arrow',19)+'</a></div>'+fieldPractice();
     updateScene(0);
@@ -212,7 +223,7 @@
     answer=i;stop();
     const ok=i===task.correct;
     const before=countDone();
-    study.mark(record,idx,phase,ok);
+    study.mark(record,idx,phase,ok);note('quiz',idx,ok);
     persist();updateMenu();
     main.querySelectorAll('[data-option]').forEach((e,j)=>{
       e.disabled=true;
@@ -237,6 +248,10 @@
       actions=reviewLink();
     } else {
       actions=forward;
+    }
+    if(done&&ok&&(phase===1||reviewing)){
+      const id=Playbook.byLesson[course][idx];
+      actions+='<a class="quiz-play" href="#play/'+course+'/'+(id+1)+'">'+Match.icon('controller',19)+phrase('プレイで試す','あそんで みる')+icon('right',16)+'</a>';
     }
     const review=record.review[idx];
     const delay=review.when-study.today();
@@ -270,7 +285,7 @@
   }
   function termsScreen(){
     query='';termFilter='';
-    main.innerHTML='<div class="topline"><span class="kicker">PITCH NOTE</span></div><h1>'+phrase('サッカー用語集','サッカーの ことば')+'</h1>'+
+    main.innerHTML='<div class="topline"><span class="kicker">PITCH NOTE</span></div><h1>'+phrase('サッカー用語集','サッカーの ことば')+'</h1>'+shirtGuide()+
       (kid?'':'<label class="search">'+icon('search')+'<input type="search" aria-label="用語を検索" placeholder="用語を検索（例：CB、オフサイド）"></label><div class="filters">'+['','ポジション','攻撃','守備','ルール'].map(c=>'<button data-act="filter" aria-pressed="'+(!c)+'" data-tag="'+c+'">'+(c||'すべて')+'</button>').join('')+'</div>')+
       '<div id="words"></div>';
     if(!kid)main.querySelector('input').oninput=e=>{query=e.target.value;dictionary()};
@@ -292,8 +307,10 @@
   }
   function render(){
     Match.dispose();stop();closeZoom();if(info.open)info.close();if(drawer.open)drawer.close();
-    const [p,c,n]=location.hash.slice(1).split('/');
-    page=['play','learn','terms','quiz','saved'].includes(p)?p:'play';
+    const [p,c,n,action,seed,rank,pace]=location.hash.slice(1).split('/');
+    const replay=action==='demo'&&/^\d{1,10}$/.test(seed)&&+seed<=0xffffffff&&/^[0-3]$/.test(rank)&&/^[01]$/.test(pace)
+      ?{seed:+seed,rank:+rank,live:pace==='1'}:null;
+    page=['home','play','learn','terms','quiz','saved'].includes(p)?p:'home';
     course=Object.hasOwn(courses,c)?c:state.kidsMode?'kids':state.adultCourse;
     kid=course==='kids';state.kidsMode=kid;if(!kid)state.adultCourse=course;
     record=state[course];idx=page!=='play'&&Number.isInteger(+n)&&+n>0&&+n<=12?+n-1:record.last;record.last=idx;
@@ -302,15 +319,26 @@
     document.body.dataset.page=page;
     document.title=(page==='learn'?lesson.title:textFor(page))+' ｜ PITCH NOTE';
     nav();updateMenu();
-    if(page==='play')Match.start(main,course,n,updateMenu,notice,speak);
+    const today=Journey.plan(kid,state,course);
+    if(page==='home')Club.home(main,kid,state,course,icon);
+    else if(page==='play'){
+      if(action==='demo'||action==='resume'){
+        try{history.replaceState(null,'',location.hash.split('/').slice(0,3).join('/'))}catch{}
+      }
+      Match.start(main,course,n,updateMenu,notice,speak,action,note,replay,today);
+    }
     else ({learn:lessonScreen,quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
     $('footer').innerHTML=kid?page==='quiz'?'あおが マリノス。ずを みて えらぼう！':'あおが マリノス。みぎに せめよう！':'マリノスを例にした非公式の学習アプリ。戦術図は架空の場面で、一部の選手を省略しています。<br>学習記録はこのブラウザに保存されます。';
+    if(page==='home')$('footer').textContent=phrase('横浜F・マリノスを例にした非公式の学習アプリ。記録はこのブラウザに保存されます。','きろくは この ブラウザに のこるよ。');
     if(page==='play')$('footer').textContent=phrase('非公式の練習ゲーム。選手と場面は架空で、競技規則は練習用に簡略化しています。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
+    if(page!=='play')main.focus({preventScroll:true});
     window.scrollTo(0,0);
+    if(action==='shirts'&&page==='learn'&&!idx&&course!=='advanced')Shirts.open(info,kid);
   }
   // Merge updates when family members switch between tabs on the same device.
   window.addEventListener('storage',e=>{
+    if(page==='home'&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)))refreshReview();
     if(e.key!==storeKey||!e.newValue)return;
     try {
       const next=loadState(JSON.parse(e.newValue));
@@ -320,6 +348,7 @@
   });
   // Refresh calendar-day prompts when returning to an open tab.
   function refreshReview(){
+    if(page==='home'){if(!document.hidden)Club.home(main,kid,state,course,icon);return}
     updateMenu();
     if(page==='saved')savedScreen();
     if(page==='learn')$('.mobile-review').innerHTML=reviewLink();
@@ -327,7 +356,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix'):link('learn',state[c].last,c);
+    const target=page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix'):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function playerInfo(el){
@@ -355,6 +384,7 @@
         notice(on?phrase('保存しました','おきにいりに いれたよ'):phrase('保存を解除しました','はずしたよ'));break;
       }
       case 'guide':guide();break;
+      case 'shirts':stop();Shirts.open(info,kid);break;
       case 'compare':compare(+el.dataset.variant);break;
       case 'close':el.closest('dialog').close();break;
       case 'play':togglePlay();break;

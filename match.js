@@ -23,16 +23,51 @@ window.Match=(()=>{
   const fmt=n=>String(n).padStart(2,'0');
   const starRow=n=>'<span class="medals" aria-label="'+n+' / 3">'+[1,2,3].map(i=>'<i class="'+(i<=n?'lit':'')+'">'+icon('star',14,true)+'</i>').join('')+'</span>';
   const button=(cmd,content,cls='',label='')=>'<button type="button" data-game="'+cmd+'" class="'+cls+'"'+(label?' aria-label="'+label+'" title="'+label+'"':'')+'>'+content+'</button>';
+  // Short synthesized impacts. Create the audio context only after a gesture.
+  let noise;
   function ping(rec,what){
-    if(!rec.sound||!audio)return;
-    const motif={pass:[340],shot:[203,128],goal:[523,659,784,1047],won:[523,784,1047],receive:[495],on:[660,880]}[what]||[300,229];
-    motif.forEach((freq,i)=>{
-      const osc=audio.createOscillator(),gain=audio.createGain(),time=audio.currentTime+i*.085;
-      osc.type='sine';osc.frequency.setValueAtTime(freq,time);
-      gain.gain.setValueAtTime(.001,time);gain.gain.exponentialRampToValueAtTime(.12,time+.01);
-      gain.gain.exponentialRampToValueAtTime(.001,time+.19);
-      osc.connect(gain);gain.connect(audio.destination);osc.start(time);osc.stop(time+.2);
-    });
+    if(!rec.sound||!audio||audio.state!=='running')return;
+    const now=audio.currentTime;
+    function sound(source,level,delay,length,attack=.006){
+      const env=audio.createGain(),start=now+delay;
+      env.gain.setValueAtTime(.0001,start);
+      env.gain.linearRampToValueAtTime(level,start+attack);
+      env.gain.exponentialRampToValueAtTime(.0001,start+length);
+      source.connect(env);env.connect(audio.destination);
+      return start;
+    }
+    function pitch(from,to,level,length,delay=0){
+      const osc=audio.createOscillator();
+      const start=sound(osc,level,delay,length);
+      osc.frequency.setValueAtTime(from,start);
+      osc.frequency.exponentialRampToValueAtTime(to,start+length*.6);
+      osc.start(start);osc.stop(start+length);
+    }
+    function rustle(hz,level,length,attack=.004){
+      if(!noise||noise.sampleRate!==audio.sampleRate){
+        noise=audio.createBuffer(1,Math.ceil(audio.sampleRate*1.2),audio.sampleRate);
+        const data=noise.getChannelData(0);
+        for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+      }
+      const src=audio.createBufferSource(),eq=audio.createBiquadFilter();
+      src.buffer=noise;eq.type='bandpass';eq.frequency.value=hz;eq.Q.value=.72;
+      src.connect(eq);
+      const start=sound(eq,level,0,length,attack);
+      src.start(start);src.stop(start+length);
+    }
+    if(['pass','shot','receive','against','block','cut','tackle','save'].includes(what)){
+      const hard=what==='shot'||what==='against',soft=what==='receive';
+      pitch(hard?210:175,68,hard ? .24:soft ? .08:.16,hard ? .19:.13);
+      rustle(hard?1450:900,soft ? .12:.26,hard ? .095:.07);
+      return;
+    }
+    if(what==='post'){
+      pitch(865,835,.11,.47);pitch(1543,1520,.04,.32);rustle(2500,.18,.05);
+      return;
+    }
+    if(what==='goal'||what==='won')rustle(1200,.17,1.2,.22);
+    const motif={goal:[523,659,784,1047],won:[523,784,1047],on:[660,880],practice:[523,659]}[what]||[300,229];
+    motif.forEach((freq,i)=>pitch(freq,freq,.085,.24,i*.09));
   }
   function menu(course){
     const kid=course==='kids',a=active,rec=a?.rec||B.read(kid);
@@ -48,23 +83,27 @@ window.Match=(()=>{
           (due?'<span class="training-due" aria-label="'+(kid?'もういちど':'復習')+'">'+icon('redo',13)+'</span>':'')+starRow(B.stars(r))+'</a></li>';
       }).join('')+'</ol><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
   }
-  function start(main,course,slot,updateMenu,notify,speak){
+  function start(main,course,slot,updateMenu,notify,speak,action,note,replay,plan){
     const kid=course==='kids',k=+kid;
     const text=(a,b)=>kid?b:a;
     const solo=Number.isInteger(+slot)&&+slot>0&&+slot<=9?+slot-1:null;
-    const rec=B.read(kid),history=[],results=[],abort=new AbortController(),keys=new Set();
+    const rec=B.read(kid),history=[],results=[],details=[],abort=new AbortController(),keys=new Set();
+    const previous=action==='resume'?Journey.resume(kid):null;
+    const resume=previous?.course===course&&previous.solo===solo?previous:null;
+    if(resume){history.push(...resume.history);results.push(...resume.results);details.push(...resume.details)}
     const on=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:abort.signal});
     let s,raf,last=0,drawn=-1,doneAt=null,reported=false,joystick=null,drag=null,controls;
     const pref=B.key(kid)+':pace',pad=window.PlayPad(),fingers=new Map();
-    let live=true,paused=false,padMoving=false,padPresent=false,opened=false;
-    try{live=localStorage.getItem(pref)!=='study'}catch{}
+    let savedKickoff=false,live=!kid,paused=false,padMoving=false,padPresent=false,opened=false;
+    try{const pace=localStorage.getItem(pref);if(pace)live=pace==='live'}catch{}
+    if(replay)live=replay.live;
     const orientation=window.matchMedia('(orientation:landscape) and (max-height:540px) and (min-width:530px)');
     const ctx=active={rec,solo,type:0,dispose(){
       document.body.classList.remove('match-focus');abort.abort();cancelAnimationFrame(raf);active=null;
     }};
     const info=$('#info'),drawer=$('#drawer');
     main.innerHTML='<div class="game-shell">'+
-      '<div class="game-meta"><div class="game-progress"><div class="rounds"></div>'+button('pace','','pace')+'</div><div class="game-tools">'+
+      '<div class="game-meta"><div class="game-progress"><div class="rounds"></div>'+button('pace','','pace')+button('demo',icon('resume',14)+text('お手本','おてほん'),'show-demo')+'</div><div class="game-tools">'+
         button('sound','','game-tool')+button('restart',icon('redo',19),'game-tool',text('配置をリセット','やりなおす'))+
         button('help',icon('help',20),'game-tool',text('操作方法','あそびかた'))+
         button('pause',icon('pause',18),'game-tool',text('一時停止','とめる'))+
@@ -78,7 +117,9 @@ window.Match=(()=>{
       '<div class="touch-hint"></div><div class="actions">'+
         button('through','','through-btn')+button('shoot','','shoot-btn')+
         button('pass','','pass-btn')+button('dash',icon('dash',20)+'<span>ダッシュ</span>','dash-btn')+'</div></div>'+
-      '<div class="pause-layer" hidden>'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+'</div>'+
+      '<div class="pause-layer" hidden><div class="pause-panel">'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+
+      button('demo',icon('resume',16)+text('お手本','おてほん'))+button('restart',icon('redo',16)+text('やり直す','やりなおす'))+
+      '<a href="#home">'+text('ホームへ','ホームへ')+'</a></div></div>'+
       '<div class="outcome" aria-live="polite" hidden></div></div>'+
       '<div class="game-lower"><a id="back-lesson"></a><button type="button" data-game="help">'+icon('controller',19)+text('操作方法','あそびかた')+'</button></div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
@@ -170,22 +211,30 @@ window.Match=(()=>{
     }
     paceUI();focusView(orientation.matches);
     on(orientation,'change',e=>focusView(e.matches));
-    function begin(same=false){
+    function checkpoint(){
+      if(!Journey.checkpoint(s,course,solo,history,results,details))notify(text('この端末では続きから再開できません','きろくが のこらないよ'));
+    }
+    function begin(same=false,restore=false){
       release();
-      if(!same){
-        if(results.length===5){history.length=0;results.length=0}
+      const recover=restore&&history.length>results.length;
+      if(recover)ctx.type=history.at(-1);
+      else if(!same){
+        if(results.length===5){history.length=0;results.length=0;details.length=0}
         ctx.type=solo??B.pick(rec,kid,window.practice.today(),history);
         history.push(ctx.type);
       }
-      const seed=same?s.seed:Math.floor(Math.random()*4294967296);
-      s=S.make(ctx.type,seed,kid,same?s.rank:B.stars(rec.scores[ctx.type]),live);
+      const seed=replay?replay.seed:recover?resume.seed:same?s.seed:Math.floor(Math.random()*4294967296);
+      const rank=replay?replay.rank:recover?resume.rank:same?s.rank:B.stars(rec.scores[ctx.type]);
+      s=S.make(ctx.type,seed,kid,rank,live);replay=null;
+      savedKickoff=false;
       reported=false;doneAt=null;drawn=-1;controls=window.FootControls(s);pause(false);tool('pause').disabled=false;
       const d=B.drills[s.type];
-      $('.game-head h1').textContent=d.title[k];$('.mission span').textContent=d.goal[k];
+      $('.game-head h1').textContent=d.title[k];$('.mission span').textContent=S.pickSide(s)?
+        text('遠くからは上下で狙おう。ゴールの丸をタップしてもOK。','あいている ほうの まるを タップ！'):d.goal[k];
       if(kid){delete $('.mission .say').dataset.hint;$('.mission .say').setAttribute('aria-label','きく')}
       $('.banner').hidden=true;$('.clock').hidden=s.type!==5;
       out.hidden=true;out.innerHTML='';$('.match-pad').hidden=false;
-      const target=d.lesson[k];
+      const target=plan.type===s.type&&plan.c===course?plan.c+'/'+(plan.i+1):d.lesson[k];
       const lessonLink=$('#back-lesson');
       if(!target){
         lessonLink.removeAttribute('href');
@@ -201,6 +250,7 @@ window.Match=(()=>{
       }
       actions();updateRounds();updateMenu();
       if(!opened&&(same||history.length>1))main.scrollIntoView({block:'nearest'});
+      if(same||history.length>1)checkpoint();
     }
     function offsideGuide(){
       release();
@@ -227,7 +277,7 @@ window.Match=(()=>{
       ]:[
         ['move','左スティックで移動。ダッシュを押しながら走り、そのままキックへ指を滑らせられます。'],
         ['pass','味方に向けてパス。スルーなら走る先へ。ボールが来る前に次のキックも入力できます。'],
-        ['shoot','上下でコースを狙い、長押しで強さを決め、離してキック。方向を入れないと自動で狙います。'],
+        ['shoot','上下でコースを狙い、長押しで強さを決め、離してキック。GK戦は慣れてきたら、遠くからのシュートを自分で狙います。'],
         ['shield','守備はプレス長押しで追い、対応でゴールへの道をふさぎます。'],
         ['controller','矢印かWASDで移動、Shiftでダッシュ。Xでパス、Cでスルー、Zでシュート、Pで一時停止。守備はXでプレス、Zで対応。'],
         ['controller','標準ゲームパッドは左スティックで移動、右トリガーでダッシュ。右側の下でパス、上でスルー、左でシュート。守備は下でプレス、左トリガーで対応。']
@@ -319,10 +369,43 @@ window.Match=(()=>{
       info.addEventListener('close',stop,{once:true});
       stop();draw();info.showModal();
     }
+    function showDemo(){
+      if(info.open)return;
+      release();
+      if(s.started&&!s.end)pause(true);
+      window.DrillDemo.open({state:s,dialog:info,onTry(){
+        if(s.end){results.pop();details.pop()}
+        begin(true);
+        canvas.focus({preventScroll:true});
+      }});
+    }
+    function recap(){
+      if(!s.end||results.length!==5||info.open)return;
+      const total=results.filter(Boolean).length,miss=history.find((type,i)=>!results[i]);
+      const title=total===5?text('全クリア！','ぜんぶ できた！'):text('5本の振り返り','5ほんの きろく');
+      const rewatch=i=>'#play/'+course+'/'+(history[i]+1)+'/demo/'+details[i].seed+'/'+details[i].rank+'/'+Number(details[i].live);
+      const labels={save:'セーブ',post:'ポスト',wide:'枠外',tackle:'ボールロスト',block:'ブロック',cut:'パスカット',offside:'オフサイド',practice:'課題未達',lost:'失点',late:'時間切れ'};
+      const rows=history.map((type,i)=>{
+        const d=details[i],outcome=results[i]?text((d.time/100).toFixed(2)+' 秒','できた！'):text(labels[d.kind]||'復習','もういちど');
+        return '<li><a href="'+rewatch(i)+'"><b>'+fmt(i+1)+'</b><span>'+B.drills[type].title[k]+'</span>'+
+          '<em class="'+(results[i]?'cleared':'')+'">'+outcome+'</em>'+icon('resume',14)+'</a></li>';
+      }).join('');
+      const lesson=B.drills[miss??ctx.type].lesson[k];
+      const learn=lesson?'<a class="recap-learn" href="#learn/'+lesson+'">'+icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[lesson.split('/')[0]][Number(lesson.split('/')[1])-1].title+'</a>':'';
+      const retry=miss==null?'':'<a class="recap-weak" href="'+rewatch(results.indexOf(false))+'">'+icon('redo',16)+text('苦手な練習のお手本','おてほんを みる')+'</a>';
+      info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
+        '<div class="recap"><div class="recap-score">'+icon('star',25,true)+'<strong>'+total+' <small>/ 5</small></strong><span>'+text('最高連続クリア　','れんぞく　')+rec.best+'</span></div>'+
+        '<p class="recap-help">'+text('1本選ぶと、同じ配置のお手本を見られます。','えらんで おてほんを みよう。')+'</p><ol>'+rows+'</ol>'+learn+retry+button('newset',text('次の5本','つぎの 5ほん')+icon('arrow',16),'recap-go')+
+        '<a class="recap-home" href="#home">'+text('ホームへ戻る','ホームに もどる')+'</a></div>';
+      info.showModal();
+    }
     function report(t){
       if(reported)return;
       reported=true;doneAt=t;release();tool('pause').disabled=true;
+      const oldBest=rec.scores[s.type].best;
+      details.push({seed:s.seed,rank:s.rank,live:s.live,kind:s.end.kind,time:Math.round(s.clock*100)});
       results.push(s.end.win);B.mark(rec,s,window.practice.today());
+      note('play',s.type,s.end.win);checkpoint();
       if(!B.save(kid,rec))notify(text('この端末では記録は一時的です','きろくが のこらないよ'));
       updateRounds();updateMenu();
       $('.match-pad').hidden=true;
@@ -333,6 +416,9 @@ window.Match=(()=>{
       const hint=kind==='practice'?text('得点！ 課題に再挑戦。','はいった！ つぎは ')+B.drills[s.type].goal[k]:
         s.type===0&&won&&!s.review.shot?text('GKをかわして、そのままボールを運べた。','キーパーを かわして はこべたね！'):
         keeper&&won?text('味方のGKがセーブ。次はシュートの前に寄せよう。','キーパーが とめた！ つぎは さきに とろう。'):
+        s.type===0&&keeper&&s.review.shot?(
+          s.gk.home.y>=344?text('最初はGKが下寄り。上の丸を狙ってみよう。','はじめに うえの まるを ねらおう。'):
+          text('最初はGKが上寄り。下の丸を狙ってみよう。','はじめに したの まるを ねらおう。')):
         keeper&&!s.review.shot?text('ドリブルを止められた。もう少し手前でシュートしよう。','もうすこし てまえで シュートしよう。'):
         (won?B.drills[s.type].tip:B.reasons[kind])[k];
       const check=s.review?button('verdict',icon('resume',15)+text('判定を見る','ずで みる'),'verdict-link'):'';
@@ -343,24 +429,35 @@ window.Match=(()=>{
       const banner=$('.banner');banner.textContent=title;banner.hidden=false;
       banner.classList.toggle('won',won||s.end.goal);
       const last=results.length===5;
-      const label=last?text('次の5本','つぎの 5ほん'):text('次の1本','つぎへ');
+      const label=last?text('振り返る','きろくを みる'):text('次の1本','つぎへ');
       const summary=last?'<strong class="summary">'+text('今回の記録　','きろく　')+results.filter(Boolean).length+' / 5</strong>':'';
+      const record=rec.scores[s.type];
+      const score=won&&!last?'<strong class="round-best">'+icon('star',14,true)+' '+Math.min(3,record.wins)+' / 3'+
+        (kid?'':('　'+s.clock.toFixed(2)+' 秒'+(oldBest&&oldBest>record.best?'　自己ベスト！':'')))+'</strong>':'';
       out.hidden=false;
-      out.innerHTML='<div>'+summary+'<p>'+hint+'</p>'+check+'</div><div class="out-actions">'+
+      out.innerHTML='<div>'+summary+score+'<p>'+hint+'</p>'+check+'</div><div class="out-actions">'+
         (won?'':button('retry',icon('redo',16)+text('再挑戦','もういちど'),'try-same'))+
         button('next',label+icon('arrow',17),'next-round')+'</div>';
       if(kid&&rec.sound)speak(hint);
     }
     function next(retry){
       if(!s.end)return;
-      if(retry)results.pop();
+      if(!retry&&results.length===5){recap();return}
+      if(retry){results.pop();details.pop()}
       begin(retry);
     }
     function command(cmd){
       if(cmd==='close'){if(info.open)info.close();else drawer.close();return}
-      if(cmd==='sound'){rec.sound=!rec.sound;unlock();soundUI();B.save(kid,rec);ping(rec,'on');return}
+      if(cmd==='sound'){
+        rec.sound=!rec.sound;unlock();soundUI();B.save(kid,rec);
+        if(rec.sound&&audio)audio.resume().then(()=>ping(rec,'on')).catch(()=>{rec.sound=false;soundUI()});
+        else window.speechSynthesis?.cancel();
+        return;
+      }
       if(cmd==='listen'){speak($('.mission .say').dataset.hint||$('.mission span').textContent);return}
       if(cmd==='help'){help();return}
+      if(cmd==='demo'){showDemo();return}
+      if(cmd==='newset'){info.close();begin();canvas.focus({preventScroll:true});return}
       if(cmd==='offside'){offsideGuide();return}
       if(cmd==='verdict'){review();return}
       if(cmd==='pace'){
@@ -450,7 +547,8 @@ window.Match=(()=>{
       if(p.x>867&&p.y>202&&p.y<464){
         // The circular targets match the assisted stick aim. Else keep a direct tap exact.
         const aim=S.corner(s,p.y<344?-1:1);
-        S.shoot(s,Math.hypot(p.x-950,p.y-aim)<=16?aim:p.y);
+        const touchRadius=Math.min(29,Math.max(16,11000/canvas.getBoundingClientRect().width));
+        S.shoot(s,p.x>926&&Math.abs(p.y-aim)<=touchRadius?aim:p.y);
         return;
       }
       const distance=q=>S.dist(p,{x:q.x,y:q.y-33});
@@ -507,6 +605,7 @@ window.Match=(()=>{
     on(window,'keydown',e=>{
       if(info.open||drawer.open||e.metaKey||e.ctrlKey||e.altKey)return;
       const key=e.key.toLowerCase();
+      if(s.end&&key==='enter'&&!e.repeat&&e.target===canvas){e.preventDefault();next(false);return}
       if(e.target?.dataset?.game==='offside'&&['enter',' '].includes(key)){e.preventDefault();offsideGuide();return}
       if(!(arrows.includes(key)||commands[key]||['p','r','escape'].includes(key)))return;
       if(key!=='shift')e.preventDefault();
@@ -534,6 +633,7 @@ window.Match=(()=>{
       }
       if(!p.connected)return;
       if(s.end){
+        if(p.down.includes('through')){showDemo();return}
         if(p.down.includes('pass'))next(false);
         else if(p.down.includes('restart')||p.down.includes('shoot'))next(!s.end.win);
         return;
@@ -573,9 +673,10 @@ window.Match=(()=>{
       if(resting&&drawn>=0&&t-drawn<1/15&&(!s.end||t-doneAt>2.6))return;
       drawn=t;
       S.advance(s,dt);
+      if(!savedKickoff&&s.started&&!s.end){savedKickoff=true;checkpoint()}
       controls.update(ms);
       for(const event of s.events){
-        ping(rec,event);
+        try{ping(rec,event)}catch{rec.sound=false;soundUI()}
         if(event==='receive'||event==='pass'&&s.type===7)actions();
       }
       s.events.length=0;
@@ -588,7 +689,9 @@ window.Match=(()=>{
       const age=doneAt===null?0:t-doneAt;
       render(s,reduce?0:t,reduce&&s.end?4:age);
     }
-    begin();raf=requestAnimationFrame(frame);
+    begin(false,!!resume);
+    raf=requestAnimationFrame(frame);
+    if(action==='demo')showDemo();
   }
   return {icon,start,menu,dispose(){active?.dispose()}};
 })();

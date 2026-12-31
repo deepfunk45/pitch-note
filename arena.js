@@ -10,7 +10,7 @@
     layer.width=W*resolution;layer.height=H*resolution;
     const ctx=layer.getContext('2d',{alpha:false});
     ctx.scale(resolution,resolution);
-    window.drawStadium(ctx);
+    window.drawStadium(ctx,true);
     stadium=layer;
     return layer;
   }
@@ -62,7 +62,7 @@
     c.save();
     c.translate(p.x,p.y-5*scale);
     c.rotate(angle);
-    const reach=(dash?69:59)*scale+lift*lift*55*scale;
+    const reach=(dash?79:61)*scale+lift*lift*55*scale;
     // Along the touchlines keep the chevron in view.
     const xLimit=(Math.cos(angle)>0?W-p.x-15:p.x-15)/Math.abs(Math.cos(angle));
     const yLimit=(Math.sin(angle)>0?H-p.y-10:p.y-20)/Math.abs(Math.sin(angle));
@@ -163,17 +163,88 @@
     c.setLineDash([13,12]);stroke(c,'#45360988',8);stroke(c,'#fff44a',4.8);
     c.restore();
   }
-  function trace(c,trail,alpha,shot){
+  function trace(c,trail,ball,alpha,shot){
     const n=trail.length;
-    if(n<2||alpha<=0)return;
+    if(!n||alpha<=0)return;
     c.save();
-    for(let i=1;i<n;i++){
-      const a=trail[i-1],b=trail[i],k=i/n;
-      c.globalAlpha=.68*k*k*alpha;
+    for(let i=1;i<=n;i++){
+      const a=trail[i-1],b=trail[i]||ball,k=i/n;
+      c.globalAlpha=.62*k*k*alpha;
       c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
       stroke(c,shot?'#ffd548':'#c8faff',k*(shot?18:12));
       stroke(c,white,k*5);
     }
+    c.restore();
+  }
+  // Only the receiver will gain possession. Converging arcs follow that
+  // player during a pass, including a through ball into space.
+  function receiving(c,flight,ball,scale){
+    const p=flight.receiver;
+    if(!p)return;
+    const toGo=Math.hypot(ball.x-flight.x,ball.y-flight.y);
+    const r=(31+Math.min(1,toGo/240)*9)*scale;
+    c.save();
+    ellipse(c,p.x,p.y,r,r*.47,'#0b456759');
+    c.beginPath();
+    for(const a of [0,Math.PI]){
+      c.moveTo(p.x+r*Math.cos(a-1.25),p.y+r*.47*Math.sin(a-1.25));
+      c.ellipse(p.x,p.y,r,r*.47,0,a-1.25,a+1.25);
+    }
+    stroke(c,'#092b58',8);stroke(c,flight.through?mint:sky,4.8);
+    c.restore();
+  }
+  function strike(c,f,time){
+    // A short spray from the contact point marks the actual release frame.
+    if(!f?.origin||!time||f.elapsed>.16)return;
+    const shot=f.kind!=='pass',r=f.elapsed/.16;
+    c.save();
+    c.translate(f.origin.x,f.origin.y);
+    c.rotate(Math.atan2(f.y-f.origin.y,f.x-f.origin.x));
+    c.globalAlpha=.85*(1-r);
+    for(const side of [-1,1]){
+      for(const i of [0,1,2]){
+        const x=(i-1)*(9+18*r),y=side*(15+12*r+i*4);
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+(i-1)*8,y+side*(shot?14:7));
+        stroke(c,i===1?white:shot?gold:sky,shot?4:3);
+      }
+    }
+    c.restore();
+  }
+  function pose(s,p,t,age){
+    if(p.gk){
+      const active=s.flight&&s.flight.kind!=='pass';
+      const ahead=Math.hypot(s.ball.x-p.x,s.ball.y-p.y);
+      const near=Math.max(0,Math.min(1,(190-ahead)/145));
+      const windup=s.charge?.kind==='shoot' ? .25 : 0;
+      const ready=s.end?0:Math.min(1,near+windup+(active ? .35 : 0));
+      const shade=active?Math.max(-1,Math.min(1,((s.flight.aim??p.y)-p.y)/50)):0;
+      const shuffle=!s.end&&Math.abs(p.y-p.oy)>.015;
+      return {ready,shade,age,shuffle};
+    }
+    const free=p===s.owner&&!s.end&&!s.flight;
+    const load=free&&s.charge ? .19+.81*s.charge.power : 0;
+    const trap=free&&t&&s.flash>0?Math.min(1,s.flash*3.7):0;
+    return {load,trap};
+  }
+  // Show where the entire ball crossed; the ball itself stays exactly on its
+  // final simulation coordinates. The mesh takes up the impact behind it.
+  function ripple(c,ball,defense,age,layer,resolution){
+    if(age>.72)return;
+    c.save();
+    if(defense){c.translate(W,0);c.scale(-1,1)}
+    const y=ball.y,r=resolution;
+    const a=Math.min(1,age/.72),wave=Math.abs(Math.sin(Math.PI*3*a))*Math.exp(-3.5*a);
+    // Deform the cached mesh in short strips instead of painting a second
+    // grid over the first. The posts and goal line stay pinned to the turf.
+    for(let v=250;v<438;v+=4){
+      const pull=Math.max(0,1-((v-y)/54)**2)*wave;
+      if(!pull)continue;
+      c.drawImage(layer,932*r,v*r,51*r,4*r,932,v,51+pull*19,4);
+    }
+    c.globalAlpha=1-a;
+    const flash=c.createRadialGradient(941,y,2,941,y,54);
+    flash.addColorStop(0,'#f9f85090');flash.addColorStop(1,'#fbffe000');
+    c.fillStyle=flash;c.fillRect(915,250,78,188);
     c.restore();
   }
   // The sprites extend up the pitch beyond their actual ground positions.
@@ -183,11 +254,17 @@
     if(proximity<=0)return;
     c.save();c.globalAlpha=proximity;
     const r=p.reach;
+    if(p.gk){
+      // Same ground-level reach shown in the post-shot review.
+      ellipse(c,p.x,p.y,r,r,'#ffdd5c28');
+      ellipse(c,p.x,p.y,r-1,r-1,'#ffdd5ccb',2);
+      c.restore();return;
+    }
     ellipse(c,p.x,p.y,r,r*.41,'#21160666');
     c.beginPath();
     c.ellipse(p.x,p.y,r,r*.41,0,-.32,Math.PI+.32);
     stroke(c,'#341b16ab',6);
-    stroke(c,p.gk?'#ffdd5c':'#ffab65',3.3);
+    stroke(c,'#ffab65',3.3);
     c.restore();
   }
   function impact(c,hit,age){
@@ -247,6 +324,10 @@
         c.drawImage(layer,0,0,canvas.width,h,0,0,canvas.width,h);
       }else c.drawImage(layer,0,0);
       c.scale(resolution,resolution);
+      c.save();
+      if(defense){c.translate(W,0);c.scale(-1,1)}
+      window.drawStadium.corners?.(c,t);
+      c.restore();
       const pulse=.5+.5*Math.cos(t*5);
       const scale=(kid?1.24:1.13);
       const b=s.ball;
@@ -259,7 +340,11 @@
       const through=charge?.kind==='through';
       const color=through?mint:sky;
       const selected=control&&!defense&&!shot&&(charge||stick&&s.user===s.owner)?window.Soccer.choose(s):null;
-      if(t)trace(c,s.trail,Math.max(0,1-(t-moved)*3.5),s.flight?.kind==='shot');
+      if(t){
+        trace(c,s.trail,b,Math.max(0,1-(t-moved)*3.5),s.flight&&s.flight.kind!=='pass');
+        strike(c,s.flight,t);
+        if(s.end?.goal||s.end?.kind==='lost')ripple(c,b,defense,celebrationAge,layer,resolution);
+      }
       if(!charge)destination(c,s.user,s.target,pulse);
       if(control&&s.dash)turf(c,s.user,t);
       if(control&&!defense){
@@ -273,6 +358,7 @@
         }
       }
       if(stick&&!charge)direction(c,s.user,s.input,scale,s.dash);
+      const passing=s.flight?.kind==='pass'&&s.flight.receiver;
       if(!s.end){
         // A thin white ring is a viable receiver; the yellow one is you.
         if(!s.flight && s.owner===s.user){
@@ -282,7 +368,8 @@
             ellipse(c,p.x,p.y,27*scale,12*scale,'#eafaffda',3.4);
           }
         }
-        ring(c,s.user,pulse,scale);
+        if(passing)receiving(c,s.flight,b,scale);
+        else ring(c,s.user,pulse,scale);
         if(s.flash>0){
           c.save();c.globalAlpha=Math.min(1,s.flash*2.5);
           const r=scale*(33+72*(.4-s.flash));
@@ -292,8 +379,9 @@
       }
       const players=s.players.slice().sort((a,b)=>a.y-b.y);
       const hit=s.end&&s.contact;
-      if(!s.end&&!defense){
-        for(const p of s.reds)footprint(c,p,b);
+      if(!s.end){
+        if(defense)footprint(c,s.gk,b);
+        else for(const p of s.reds)footprint(c,p,b);
       }
       for(const p of players){
         if(p===hit?.player)continue;
@@ -303,19 +391,19 @@
           const edge=Math.max(Math.abs(b.x-p.x)-17*scale,p.y-b.y-71*scale,44-(p.y-b.y),0);
           if(edge<15)c.globalAlpha=.58+.42*edge/15;
         }
-        window.drawFootballer(c,p,t,scale);
+        window.drawFootballer(c,p,t,scale,null,pose(s,p,t,celebrationAge));
         c.globalAlpha=1;
       }
       // Keep the boot or glove visible in a crowded challenge.
       if(hit){
         impact(c,hit,t?celebrationAge:1);
-        if(hit.player)window.drawFootballer(c,hit.player,t,scale,hit);
+        if(hit.player)window.drawFootballer(c,hit.player,t,scale,hit,{age:celebrationAge});
       }
-      if(!s.end)pointer(c,s.user,pulse,scale);
+      if(!s.end)pointer(c,passing||s.user,pulse,scale);
       ellipse(c,b.x+1,b.y+8,15,9,'#002a3a75');
       window.drawMatchBall(c,b.x,b.y,b.angle,s.radius);
       if(charge)gauge(c,s.user,charge,scale);
-      if(s.end?.win)cheer(c,celebrationAge);
+      if(t&&s.end?.win)cheer(c,celebrationAge);
       c.restore();
     };
   };
