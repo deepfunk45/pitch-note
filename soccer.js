@@ -1,0 +1,312 @@
+// Self-paced soccer. World coordinates are the players' feet, in a 1000 x 640 field.
+// The world moves during a run or a kick. No reaction timer runs while deciding.
+window.Soccer = (() => {
+  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  function rng(seed) {
+    let n=seed>>>0;
+    return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296};
+  }
+  function make(type,seed,kid=false,rank=0){
+    const random=rng(seed);
+    const jitter=n=>Math.round(n*(random()*2-1));
+    const flip=random()<.5;
+    const y=n=>flip?688-n:n;
+    const blues=[],reds=[];
+    function player(team,x,yy,num,gk=false){
+      const p={team,x,y:y(yy),num,gk,dx:team?-1:1,dy:0,speed:0,step:random()*6,kick:0};
+      p.home={x,y:p.y};
+      (team?reds:blues).push(p);
+      return p;
+    }
+    const blue=(...a)=>player(0,...a), red=(...a)=>player(1,...a);
+    const keep=type===8;
+    const gk=player(keep?0:1,keep?119:882,344+(random()<.5?-1:1)*(39+jitter(11)),1,true);
+    const mark=random()<.47;
+    const shift=jitter(34);
+    let a,b,c,e;
+    switch(type){
+      case 0: // Goalkeeper and finisher
+        a=blue(588+shift,309+jitter(100),9);
+        break;
+      case 1: // 2v1, the defender either presses or tracks the runner
+        a=blue(364+shift,248+jitter(30),10);b=blue(557+shift,475+jitter(35),9);
+        e=red(563+shift,mark?410+jitter(11):263+jitter(19),4);
+        if(mark)e.mark=b;
+        break;
+      case 2: // Choose the open passing lane
+        a=blue(295+shift,344+jitter(26),6);b=blue(585,163+jitter(17),7);c=blue(585,521+jitter(19),11);
+        e=red(470+shift*.45,mark?437:251,5);e.hold=true;
+        red(695+shift,344+jitter(12),4).hold=true;
+        break;
+      case 3: // Give and go, run after releasing
+        a=blue(322+shift,279+jitter(22),10);b=blue(508+shift,482+jitter(23),9);
+        red(494+shift,345+jitter(16),5).wall=true;
+        break;
+      case 4: // Switch through the free side
+        a=blue(388+shift,159+jitter(13),7);b=blue(506+shift,521+jitter(22),11);
+        c=blue(238,349+jitter(23),6);
+        red(535+shift,200+jitter(21),5);red(650,295+jitter(23),3);
+        break;
+      case 5: // Recovering opponent
+        a=blue(323+shift,358+jitter(25),10);b=blue(494+shift,185+jitter(25),11);
+        c=blue(493+shift,512+jitter(20),9);
+        red(573+shift,mark?247:445,5);red(167+shift,368+jitter(35),6).chase=true;
+        break;
+      case 6: // A -> B -> C
+        a=blue(274+shift,431+jitter(21),6);b=blue(507+shift,498+jitter(16),10);
+        c=blue(551+shift,205+jitter(16),9);
+        red(420+shift,317+jitter(8),4).hold=true;
+        red(702+shift,453+jitter(22),3).hold=true;
+        break;
+      case 7: // The controlled player is the receiver, not the passer.
+        a=blue(391+shift,457+jitter(26),10);
+        // On later attempts the runner may have to check back before calling.
+        b=blue((rank&&mark?696:503)+shift,207+jitter(25),9);
+        red(626+shift,375+jitter(18),4).hold=true;
+        break;
+      case 8: // Play the defender. The opponent attacks the goal on the left.
+        a=blue(366+shift,395+jitter(42),4);
+        e=red(661+shift,242+jitter(53),9);
+        break;
+    }
+    const s={type,seed,kid,rank,flip,mark,blues,reds,gk,clock:0,passes:[],flight:null,
+      user:type===7?b:a,owner:keep?e:a,ball:{x:0,y:0,angle:0},target:null,
+      input:{x:0,y:0},end:null,trail:[],events:[],first:a,started:false,flash:0,
+      timeLimit:kid?8:5,runSpeed:kid?190:226,
+      cpuSpeed:(kid?72:97)+Math.min(rank,3)*(kid?4:8)};
+    s.players=blues.concat(reds);
+    s.players.forEach(p=>{p.dx=p.gk?(p.team?-1:1):p.team?-1:1});
+    attach(s);return s;
+  }
+  function attach(s){
+    const {owner:p,ball}=s;
+    ball.x=clamp(p.x+p.dx*26,74,908);
+    ball.y=clamp(p.y+p.dy*21+2,97,598);
+  }
+  function steer(s,dx,dy){
+    if(s.end)return;
+    s.target=null;s.input={x:dx,y:dy};
+  }
+  function run(s,x,y){
+    if(s.end||s.flight)return;
+    s.input={x:0,y:0};
+    s.target={x:clamp(x,98,878),y:clamp(y,127,578)};
+  }
+  function stepPlayer(p,dx,dy,rate,dt){
+    const d=Math.hypot(dx,dy);
+    if(d<.001)return;
+    const m=rate*dt;
+    p.dx=dx/d;p.dy=dy/d;
+    p.x=clamp(p.x+p.dx*m,86,895);p.y=clamp(p.y+p.dy*m,121,585);
+    p.step+=m*.086;p.speed=Math.min(1,rate/183);
+  }
+  function follow(p,target,rate,dt){
+    stepPlayer(p,target.x-p.x,target.y-p.y,Math.min(rate,dist(p,target)/dt),dt);
+  }
+  const opponents=s=>s.reds.filter(p=>!p.gk);
+  function finish(s,kind,win=false){
+    if(s.end)return;
+    s.end={kind,win,goal:kind==='goal'||kind==='practice'};
+    s.flight=null;s.target=null;s.input={x:0,y:0};
+    s.events.push(kind);
+    for(const p of s.players){p.speed=0;p.celebrate=win && !p.team}
+  }
+  function objective(s){
+    if(s.type===1)return s.passes.length>0||s.owner.x>s.reds[1].home.x;
+    if(s.type===2)return s.passes.length>=1;
+    if(s.type===3)return !!s.wall;
+    if(s.type===4)return !!s.switched;
+    if(s.type===5)return s.clock<=s.timeLimit && (s.passes.length>0||s.owner.x>=s.first.home.x+120);
+    if(s.type===6)return !!s.third;
+    if(s.type===7)return s.passes.length>0;
+    return true;
+  }
+  function launch(s,target,kind,receiver=null){
+    const p=s.owner;
+    const len=dist(p,target)||1;
+    p.dx=(target.x-p.x)/len;p.dy=(target.y-p.y)/len;
+    p.kick=1;attach(s);
+    s.trail=[];s.target=null;s.started=true;
+    const speed=kind==='pass'?650:kind==='against'?480:812;
+    s.flight={from:p,origin:{...s.ball},x:target.x,y:target.y,kind,receiver,speed,elapsed:0};
+    s.events.push(kind);
+  }
+  function candidates(s){
+    return s.blues.filter(p=>!p.gk&&p!==s.owner);
+  }
+  function choose(s){
+    const others=candidates(s);
+    if(!others.length)return null;
+    if(others.length===1)return others[0];
+    const {x,y}=s.input;
+    // Aim with the stick, or pick the teammate with the clearest route.
+    function value(p){
+      const a=s.owner, d=dist(a,p)||1, ux=(p.x-a.x)/d,uy=(p.y-a.y)/d;
+      if(Math.hypot(x,y)>.18)return ux*x+uy*y;
+      let score=(p.x-a.x)*.18;
+      for(const o of opponents(s)){
+        const t=clamp((o.x-a.x)*ux+(o.y-a.y)*uy,0,d);
+        score-=Math.max(0,90-Math.hypot(a.x+ux*t-o.x,a.y+uy*t-o.y))*1.9;
+      }
+      return score;
+    }
+    return others.sort((a,b)=>value(b)-value(a))[0];
+  }
+  function pass(s,to){
+    if(s.end||s.flight||s.type===8)return false;
+    const p=to||choose(s);
+    if(!p||!candidates(s).includes(p))return false;
+    if(s.type===7 && s.owner!==s.user){
+      const off=p.x>Math.max(s.reds[1].x,s.ball.x,125);
+      const lead=Math.min(p.x+145,818);
+      launch(s,{x:lead,y:p.y},'pass',p);
+      s.flight.off=off;
+      s.flight.sprint=dist(s.flight,p)*650/Math.max(1,dist(s.ball,s.flight));
+      return true;
+    }
+    if(s.type===3 && p===s.first){
+      const to={x:Math.min(p.x+115,815),y:p.y};
+      launch(s,to,'pass',p);
+      s.flight.sprint=dist(to,p)*650/Math.max(1,dist(s.ball,to));
+      return true;
+    }
+    launch(s,p,'pass',p);return true;
+  }
+  function shoot(s,goalY){
+    if(s.end||s.flight||s.type===8||s.owner!==s.user)return false;
+    // A tap aims at the indicated corner. The button aims away from the keeper.
+    const y=goalY??(s.gk.y>=344?270:418);
+    launch(s,{x:915,y:clamp(y,266,422)},'shot');
+    // Only shots whose entire ball clears the goal line can score.
+    const f=s.flight;
+    f.aim=f.y;
+    const exitY=f.y+(f.aim-f.origin.y)*16/(915-f.origin.x);
+    // A ball that clips a post must stay by the post instead of disappearing
+    // outside the canvas when the shot is taken from near the goal line.
+    f.y=clamp(exitY,244,444);f.x=931;
+    return true;
+  }
+  function finishPass(s,f){
+    if(f.off){ finish(s,'offside'); return }
+    const from=f.from,to=f.receiver;
+    s.passes.push([from.num,to.num]);
+    if(s.passes.length>=2){
+      const prev=s.passes[s.passes.length-2];
+      if(prev[0]===to.num && to===s.first)s.wall=true;
+      if(new Set([prev[0],prev[1],to.num]).size===3)s.third=true;
+    }
+    if(s.type===4 && to===s.blues[1])s.switched=true;
+    s.owner=s.user=to;to.dx=1;to.dy=0;
+    s.flight=null;s.flash=.4;s.events.push('receive');
+    attach(s);s.players.forEach(p=>p.speed=0);
+  }
+  function fly(s,dt){
+    const f=s.flight,ball=s.ball;
+    f.elapsed+=dt;
+    if(f.kind==='pass'){
+      if(f.sprint)follow(f.receiver,f,f.sprint,dt);
+      if(s.type===3&&f.from===s.first)follow(f.from,{x:f.from.x+140,y:s.flip?486:202},238,dt);
+      if(s.type===6&&f.from===s.first)follow(s.blues[2],{x:719,y:s.blues[2].y},148,dt);
+    }
+    const d=dist(ball,f),k=Math.min(1,dt*f.speed/(d||1));
+    ball.x+=(f.x-ball.x)*k;ball.y+=(f.y-ball.y)*k;ball.angle+=k*d/14;
+    if(f.kind==='against'){
+      if(dist(s.user,ball)<44){finish(s,'won',true);return}
+      if(k===1)finish(s,'lost');
+      return;
+    }
+    for(const p of opponents(s)){
+      if(dist(p,ball)<(s.kid?28:34)){finish(s,f.kind==='pass'?'cut':'block');return}
+    }
+    if(f.kind==='shot'){
+      const g=s.gk;
+      if(f.elapsed>(s.kid ? .24 : .15)){
+        const mv=clamp(f.aim-g.y,-dt*(s.kid?120:166),dt*(s.kid?120:166));
+        g.y+=mv;g.step+=Math.abs(mv)*.08;g.speed=.72;
+      }
+      if(dist(ball,g)<(s.kid?37:45)){finish(s,'save');return}
+    }
+    if(k===1){
+      if(f.kind==='pass')finishPass(s,f);
+      else {
+        const win=objective(s);
+        if(ball.y<250 || ball.y>438)finish(s,'wide');
+        else finish(s,win?'goal':'practice',win);
+      }
+    }
+  }
+  function defend(s,dt){
+    const a=s.owner;
+    if(s.flight){fly(s,dt);return}
+    if(dist(s.user,a)<55||dist(s.user,s.ball)<39){finish(s,'won',true);return}
+    const y=344+(s.flip?1:-1)*35;
+    follow(a,{x:94,y},s.kid?101:133+s.rank*4,dt);
+    attach(s);
+    if(a.x<255)launch(s,{x:69,y:s.gk.y>344?273:415},'against');
+  }
+  function ai(s,dt){
+    const target=s.flight?.receiver||s.owner;
+    const g=s.gk;
+    if(!s.flight){
+      const aim=clamp(344+(s.user.y-344)*.36,288,400);
+      g.y+=clamp(aim-g.y,-dt*56,dt*56);
+      if(s.type!==7 || s.user===s.owner){
+        for(const p of candidates(s)){
+          // The player who just released the ball looks for a return pass.
+          const far=s.type===3&&p===s.first;
+          const lane=far?(s.flip?468:220):p.home.y;
+          const x=clamp(Math.max(p.home.x,s.owner.x+(far?112:92)),p.home.x,789);
+          follow(p,{x,y:lane},far?183:98,dt);
+        }
+      }
+    }
+    for(const p of opponents(s)){
+      if(s.type===7 && !s.passes.length)continue;
+      if(s.flight?.kind==='shot')continue;
+      const rate=s.cpuSpeed*(p.chase?1.62:p.hold ? .53 : 1);
+      let t=target;
+      if(p.mark && s.owner!==p.mark && !s.flight && s.owner.x<p.x+50)t=p.mark;
+      if(p.wall && s.owner===s.first && !s.wall)t=s.owner;
+      if(p.wall && s.owner!==s.first)t=s.owner;
+      if(p.wall && s.flight?.kind==='pass')t=s.owner;
+      if(p.hold && dist(p,t)>175)t=p.home;
+      follow(p,t,rate,dt);
+      if(!s.flight && dist(s.owner,p)<(s.kid?40:48)){finish(s,'tackle');return}
+    }
+  }
+  function tick(s,dt){
+    if(s.end)return;
+    const p=s.user;
+    let {x,y}=s.input;
+    if(s.target){
+      x=s.target.x-p.x;y=s.target.y-p.y;
+      if(Math.hypot(x,y)<3){s.target=null;x=y=0}
+    }
+    const moving=Math.hypot(x,y)>.08;
+    s.flash=Math.max(0,s.flash-dt);
+    for(const q of s.players){q.kick=Math.max(0,q.kick-dt*3.9);q.speed=0}
+    if(!moving&&!s.flight)return;
+    s.started=true;s.clock+=dt;
+    if(moving&&(!s.flight||s.type===8)){
+      const speed=s.target?Math.min(Math.hypot(x,y)/dt,s.runSpeed):Math.min(1,Math.hypot(x,y))*s.runSpeed;
+      stepPlayer(p,x,y,speed,dt);
+      if(s.owner===p){attach(s);s.ball.angle+=speed*dt/14}
+    }
+    if(s.type===8)defend(s,dt);
+    else {
+      ai(s,dt);
+      if(!s.end && s.flight)fly(s,dt);
+      if(!s.end && s.type===5 && s.clock>s.timeLimit)finish(s,'late');
+      if(!s.end && !s.flight && s.owner===s.user && dist(s.user,s.gk)<44)finish(s,'save');
+    }
+    if(s.trail.length===0||dist(s.trail[s.trail.length-1],s.ball)>12){
+      s.trail.push({...s.ball}); if(s.trail.length>12)s.trail.shift();
+    }
+  }
+  function advance(s,dt){
+    const n=Math.ceil(dt*100);
+    for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
+  }
+  return {make,run,steer,pass,shoot,choose,advance,candidates,objective,dist};
+})();

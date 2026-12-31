@@ -43,19 +43,20 @@
   let course,idx,lesson,kid,page,record,scene=0,playing=0,answer=-1,termFilter='',query='';
   let task,phase,reviewing,variant=0;
   const phrase=(a,b)=>kid?b:a;
-  const link=(p,i=idx,c=course)=>'#'+p+'/'+c+'/'+(i+1);
+  const link=(p,i=idx,c=course)=>'#'+p+'/'+c+'/'+(p==='play'?'mix':i+1);
   const btn=(action,inner,css='',label='')=>'<button type="button" class="'+css+'" data-act="'+action+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+inner+'</button>';
   const add=(arr,n)=>{if(!arr.includes(n))arr.push(n)};
   const remove=(arr,n)=>{const i=arr.indexOf(n);if(i>=0)arr.splice(i,1)};
-  const textFor=(p)=>({learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存済み','おきにいり')})[p];
+  const textFor=(p)=>({play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存済み','おきにいり')})[p];
   function nav(){
-    const list=['learn','quiz','terms','saved'];
-    $('#nav').innerHTML=list.map(p=>'<a href="'+link(p)+'" class="nav-'+p+'" '+(page===p?'aria-current="page"':'')+'>'+icon(p,19)+textFor(p)+'</a>').join('');
+    const list=['play','learn','quiz','terms','saved'];
+    $('#nav').innerHTML=list.map(p=>'<a href="'+link(p)+'" class="nav-'+p+'" '+(page===p?'aria-current="page"':'')+'>'+(p==='play'?Match.icon('controller',20):icon(p,19))+textFor(p)+'</a>').join('');
     $('#saved-link').href=link('saved');$('#saved-link').innerHTML=icon('saved',20,page==='saved')+'<span>'+textFor('saved')+'</span>';
     $('#saved-link').classList.toggle('isOn',page==='saved');
     $('#profiles').innerHTML=['adult','kid'].map((v,i)=>'<button type="button" data-act="'+v+'" aria-pressed="'+(i===Number(kid))+'">'+icon(v,17)+(i?'こども':phrase('大人','おとな'))+'</button>').join('');
     $('#open-course').innerHTML=icon('more',21)+phrase('一覧','えらぶ');
-    $('#open-course').setAttribute('aria-label',phrase('レッスン一覧','レッスンをえらぶ'));
+    $('#open-course').setAttribute('aria-label',page==='play'?phrase('練習一覧','れんしゅうをえらぶ'):phrase('レッスン一覧','レッスンをえらぶ'));
+    drawer.setAttribute('aria-label',$('#open-course').getAttribute('aria-label'));
   }
   const countDone=()=>courses[course].filter((_,i)=>study.complete(record,i)).length;
   const reviews=()=>[...record.retry,...courses[course].map((_,i)=>i).filter(i=>study.due(record,i))];
@@ -71,6 +72,7 @@
     return '<i></i>';
   }
   function menu(){
+    if(page==='play')return Match.menu(course);
     const active=page==='quiz'?'quiz':'learn';
     const progress=countDone();
     return '<div class="menu-top"><div class="row sides"><h2>'+phrase('学習コース','レッスン')+'</h2>'+btn('close',icon('close'),'close-drawer','とじる')+'</div>'+
@@ -173,10 +175,19 @@
     updateScene(scene===2?(variant?1:0):scene);
     playing=setTimeout(advance,readTime());
   }
+  function fieldPractice(){
+    const id=Playbook.byLesson[course][idx];
+    const d=Playbook.drills[id];
+    const name=d.title[+kid];
+    const match=Playbook.examples[course+'/'+(idx+1)];
+    return '<div class="training-ref"><a href="'+link('play').replace('/mix','/'+(id+1))+'">'+Match.icon('controller',23)+
+      '<span>'+phrase('選手を操作　','あそぶ　')+'<b>'+name+'</b></span>'+icon('right',19)+'</a></div>'+
+      (match?'<details class="match-example"><summary>'+icon('field',19)+'マリノスの実例'+icon('down',16)+'</summary><b>'+match[0]+'</b><p>'+match[1]+'</p><a href="'+match[2]+'" rel="noopener noreferrer" target="_blank">公式の試合記録 ↗</a></details>':'');
+  }
   function lessonScreen(){
     main.innerHTML='<div class="mobile-review">'+reviewLink()+'</div>'+head()+'<p class="lead">'+lesson.lead+'</p><div class="board-slot">'+board()+'</div>'+
       '<div class="lesson-actions"><details class="hint"><summary>'+icon('bulb',19)+phrase('観戦のヒント','ヒント')+icon('down',16)+'</summary><p>'+lesson.tip+'</p></details>'+
-      '<a class="primary" href="'+link('quiz')+'">'+(study.choose(record,idx)===1 ? phrase('応用クイズへ','つぎの クイズ') : phrase('クイズに挑戦','クイズへ'))+icon('arrow',19)+'</a></div>';
+      '<a class="primary" href="'+link('quiz')+'">'+(study.choose(record,idx)===1 ? phrase('応用クイズへ','つぎの クイズ') : phrase('クイズに挑戦','クイズへ'))+icon('arrow',19)+'</a></div>'+fieldPractice();
     updateScene(0);
   }
   function quizScreen(which=study.choose(record,idx)){
@@ -280,19 +291,21 @@
     if(zoom.open)zoom.close();
   }
   function render(){
-    stop();closeZoom();if(info.open)info.close();if(drawer.open)drawer.close();
+    Match.dispose();stop();closeZoom();if(info.open)info.close();if(drawer.open)drawer.close();
     const [p,c,n]=location.hash.slice(1).split('/');
-    page=['learn','terms','quiz','saved'].includes(p)?p:'learn';
+    page=['play','learn','terms','quiz','saved'].includes(p)?p:'play';
     course=Object.hasOwn(courses,c)?c:state.kidsMode?'kids':state.adultCourse;
     kid=course==='kids';state.kidsMode=kid;if(!kid)state.adultCourse=course;
-    record=state[course];idx=Number.isInteger(+n)&&+n>0&&+n<=12?+n-1:record.last;record.last=idx;
+    record=state[course];idx=page!=='play'&&Number.isInteger(+n)&&+n>0&&+n<=12?+n-1:record.last;record.last=idx;
     variant=0;lesson=courses[course][idx];persist();
     document.body.classList.toggle('kid',kid);
     document.body.dataset.page=page;
     document.title=(page==='learn'?lesson.title:textFor(page))+' ｜ PITCH NOTE';
     nav();updateMenu();
-    ({learn:lessonScreen,quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
+    if(page==='play')Match.start(main,course,n,updateMenu,notice,speak);
+    else ({learn:lessonScreen,quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
     $('footer').innerHTML=kid?page==='quiz'?'あおが マリノス。ずを みて えらぼう！':'あおが マリノス。みぎに せめよう！':'マリノスを例にした非公式の学習アプリ。戦術図は架空の場面で、一部の選手を省略しています。<br>学習記録はこのブラウザに保存されます。';
+    if(page==='play')$('footer').textContent=phrase('非公式の練習ゲーム。選手と場面は架空で、競技規則は練習用に簡略化しています。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
     window.scrollTo(0,0);
   }
@@ -314,7 +327,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=link('learn',state[c].last,c);
+    const target=page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix'):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function playerInfo(el){
@@ -329,7 +342,7 @@
   document.addEventListener('click',e=>{
     const el=e.target.closest('[data-act],.man,a');
     if(!el){if([zoom,drawer,info].includes(e.target))e.target.close();return}
-    if(el.matches('a')){if(drawer.open)drawer.close();if(el.hash===location.hash)render();return}
+    if(el.matches('a')){if(!el.getAttribute('href')?.startsWith('#'))return;if(drawer.open)drawer.close();if(el.hash===location.hash)render();return}
     if(el.matches('.man')){playerInfo(el);return}
     switch(el.dataset.act){
       case 'adult':if(kid)changeCourse(state.adultCourse);break;
@@ -369,7 +382,7 @@
   document.addEventListener('keydown',e=>{
     if(e.target.matches('.man')&&[' ','Enter'].includes(e.key)){e.preventDefault();playerInfo(e.target)}
   });
-  $('#open-course').onclick=()=>{stop();drawer.innerHTML=menu();drawer.showModal();const current=drawer.querySelector('.current');if(current)current.scrollIntoView({block:'nearest'})};
+  $('#open-course').onclick=()=>{stop();drawer.innerHTML=menu();drawer.showModal();const current=drawer.querySelector('.current,.now');if(current)current.scrollIntoView({block:'nearest'})};
   zoom.addEventListener('close',closeZoom);
   window.addEventListener('hashchange',render);
   window.addEventListener('pagehide',stop);

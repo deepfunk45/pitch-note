@@ -1,0 +1,206 @@
+/* The training controls share the lesson shell and bottom navigation. */
+[data-page=play] .layout{padding-top:23px;gap:clamp(20px,2.5vw,38px)}
+[data-page=play] footer{margin-top:14px}
+.game-shell{max-width:870px;margin:auto}
+.game-shell [hidden]{display:none!important}
+.game-meta,.game-head,.mission,.rounds,.game-tools,.round-track,.medals,.game-lower,.collection,.streak,.match-pad,.outcome,.out-actions,.actions,.game-how,.drill-list a,.training-ref a{display:flex;align-items:center}
+.game-meta,.game-head,.game-lower,.outcome,.streak{justify-content:space-between}
+.game-meta{min-height:34px}
+.rounds{gap:12px}
+.rounds b{font:800 16px Arial,sans-serif}
+.rounds b span{font-size:13px;color:var(--muted)}
+.round-track{gap:4px}
+.round-track i{width:18px;height:7px;background:#dbe2ef;border-radius:4px}
+.round-track .here{background:var(--blue)}
+.round-track .hit{background:#079d78}
+.round-track .miss{background:#f18a4a}
+.game-tools{gap:5px}
+.game-tool{color:#3e5374;border:1px solid #dce3ed;background:white;width:36px;height:36px;border-radius:11px}
+.game-tool[aria-pressed=true]{color:var(--blue);border-color:currentColor}
+.game-head{margin:3px 0}
+.game-head h1{font-size:clamp(26px,2.25vw,34px)}
+.mission{color:#465b79;font-size:16px;min-height:29px;margin:2px 0 13px;font-weight:550;gap:10px}
+.say{height:34px;width:37px;border-radius:12px;background:var(--light);color:var(--blue);flex:none}
+.kid .mission{font-weight:700;font-size:17px}
+.medals{gap:3px;color:#e1e7f0}
+.medals i{display:block}
+.medals .lit,.collection>svg{color:#ffb21a;filter:drop-shadow(0 1px 0 #ed8700)}
+.game-badge .medals svg{width:23px;height:23px}
+.game-card{background:#101f40;border-radius:20px;overflow:hidden;box-shadow:0 8px 22px #13274f1c}
+.ground{position:relative;overflow:hidden}
+.ground canvas{display:block;width:100%;height:auto;aspect-ratio:1000/640;outline:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;cursor:crosshair}
+.ground canvas:focus-visible{outline:3px solid #ffdf54;outline-offset:-4px}
+.clock,.banner{position:absolute;background:#0a173eea;pointer-events:none;left:50%;transform:translateX(-50%);color:#fff;line-height:1.2}
+.clock{top:2%;padding:4px 14px;font:bold 16px Arial,sans-serif;font-variant-numeric:tabular-nums;border-radius:22px}
+.banner{top:10%;font-weight:800;white-space:nowrap;border-radius:12px;padding:9px 21px;box-shadow:0 4px 14px #081a3530;font-size:clamp(17px,1.8vw,22px);animation:match-pop .24s ease-out}
+.banner.won{color:#fff264;font:italic 1000 clamp(25px,3vw,43px)/1.05 Arial,sans-serif;letter-spacing:.02em}
+@keyframes match-pop{from{transform:translateX(-50%) scale(.7);opacity:0}}
+.match-pad,.outcome{min-height:108px;padding:12px clamp(18px,3vw,38px);color:white;gap:22px;background:linear-gradient(105deg,#112345,#152b52);border-top:1px solid #324d69}
+.stick{width:82px;height:82px;background:radial-gradient(circle at 50% 50%,#21375d 40%,#0a1731 71%);box-shadow:inset 0 2px 4px #080e219c,0 2px 0 #354867;border:1px solid #08172d;flex:none;border-radius:50%;display:grid;place-items:center;touch-action:none;cursor:move;user-select:none;-webkit-user-select:none}
+.knob{width:52px;height:52px;background:linear-gradient(145deg,#62769a,#35496c 70%);border:1px solid #8193b0;box-shadow:0 5px 7px #071429b0,inset 0 -4px 2px #2f4361;border-radius:50%;display:grid;place-items:center;color:#f0f6ff;pointer-events:none}
+.touch-hint{font-size:13px;color:#d2def3;font-weight:550;line-height:1.75}
+.actions{margin-left:auto;gap:15px}
+.actions button{height:58px;min-width:108px;padding:0 18px;border-radius:20px;letter-spacing:.025em;font-size:16px;touch-action:manipulation;white-space:nowrap;transition:transform .1s;user-select:none;-webkit-user-select:none}
+.actions button:active{transform:translateY(3px);box-shadow:none}
+.pass-btn{background:linear-gradient(#347aff,#165de9);box-shadow:inset 0 1px 1px #8eafff,0 4px 0 #0b409e;color:white}
+.shoot-btn{background:linear-gradient(#ffe479,#ffbf33);box-shadow:inset 0 1px 1px #fff4b0,0 4px 0 #c38220;color:#302004}
+.outcome{font-size:15px;line-height:1.55;font-weight:600}
+.outcome p{max-width:32em}
+.out-actions{gap:10px;flex:none}
+.out-actions button{border-radius:12px;min-height:47px;padding:9px 15px;white-space:nowrap}
+.try-same{color:#153764;background:white}
+.next-round{background:#ffda53;color:#13284b}
+.summary{color:#ffda53;display:block;font-size:16px;margin-bottom:2px}
+.game-lower{padding:8px 1px 0;gap:10px;font-size:13px;color:var(--muted);font-weight:600}
+.game-lower>*{min-height:38px}
+.game-lower a,.training-ref a,.match-example a{color:var(--blue)}
+.game-lower a[role=button]{cursor:pointer}
+#info .offside-guide+p{margin-top:12px}
+.game-card .aim-pad strong{flex:1;text-align:center}
+.play-menu{padding:21px 12px 11px}
+.play-menu>.row,.collection{padding:0 9px}
+.collection{margin:14px 0 17px;gap:6px}
+.collection b{font:800 19px/1 Arial}
+.collection span{font:600 13px Arial;color:var(--muted);white-space:nowrap}
+.collection progress{margin:0 0 0 7px;height:7px}
+.mix-link{min-height:43px;width:100%;background:var(--light);color:var(--blue);font-size:14px;font-weight:700;border-radius:11px}
+.mix-link.on{background:var(--blue);color:white}
+.drill-list{list-style:none;margin:11px 0 8px;padding:0}
+.drill-list a{min-height:47px;padding:6px 8px;justify-content:flex-start;font-size:14px;font-weight:600;border-radius:10px;line-height:1.3;gap:8px;letter-spacing:-.025em}
+.drill-list a b{font:650 12px Arial;color:#76849b}
+.drill-list .medals{margin-left:auto;gap:1px}
+.drill-list .now{color:var(--blue);background:var(--light);font-weight:750}
+.drill-list .now b{color:inherit}
+.training-due{color:#ca640d}
+.rounds{white-space:nowrap}
+.aim-pad{justify-content:space-between}
+.aim-pad strong{font-size:15px;line-height:1.45}
+.aim-pad button{border-radius:13px;min-width:46px;min-height:48px;background:#28446c;color:#fff}
+.aim-pad .pick{background:#ffda53;color:#142647;min-width:78px}
+.aim-pad.pass .pick{background:#2869ee;color:white}
+.aim-pad .pick span{font-size:20px;font-family:Arial,sans-serif}
+.offside-guide{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.offside-guide svg{display:block;width:100%;border-radius:10px}
+.offside-guide figcaption{text-align:center;margin-top:6px;font-weight:700}
+.offside-guide figure:first-child{color:#047556}
+.offside-guide figure:last-child{color:#bc3d22}
+.streak{border-top:1px solid var(--line);padding:14px 9px 4px;font-size:13px;font-weight:600;color:var(--muted)}
+.streak b{color:var(--blue);font:750 17px Arial}
+.game-how{font-size:15px;gap:13px;margin-top:15px}
+.game-how svg{color:var(--blue)}
+#info .rule-note{font-size:13px;line-height:1.6;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.training-ref a{justify-content:start;min-height:54px;background:var(--light);border-radius:13px;padding:10px 15px;font-weight:600;font-size:14px}
+.training-ref a svg:last-child{margin-left:auto}
+.match-example{margin-top:15px;background:white;border-radius:13px;border:1px solid var(--line);padding:0 16px;font-size:14px}
+.match-example summary{min-height:50px;font-weight:650}
+.match-example summary svg:last-child{margin-left:auto}
+.match-example p{margin:6px 0 8px}
+.match-example a{margin-bottom:15px;font-weight:650}
+@media(hover:hover){
+  .drill-list a:hover,.game-tool:hover{color:var(--blue);background:var(--light)}
+  .match-pad button:hover,.out-actions button:hover{filter:brightness(1.09)}
+}
+@media(min-width:911px){
+  .header-in{gap:22px}
+  .brand{margin-right:clamp(0px,1.5vw,27px)}
+  #nav{gap:clamp(15px,1.8vw,30px)}
+  [data-page=play] .layout{grid-template-columns:clamp(259px,22vw,295px) minmax(0,1fr)}
+  [data-page=play] .game-shell{max-width:min(870px,max(565px,calc((100dvh - 361px) * 1.5625)))}
+}
+@media(min-width:911px) and (max-width:1110px){
+  .header-in{gap:14px}
+  .brand{font-size:21px;margin-right:0}
+  #nav{gap:13px}
+  #nav a{font-size:13px}
+  #saved-link span{display:none}
+  .profiles button{padding-inline:9px}
+}
+@media(min-width:911px) and (max-height:840px){
+  .drill-list a{min-height:41px}
+  .match-pad,.outcome{min-height:89px;padding:9px 18px;gap:15px}
+  .stick{width:70px;height:70px}
+  .knob{width:45px;height:45px}
+  .actions button{min-width:89px;padding:0 14px;height:51px;font-size:15px}
+  .touch-hint{font-size:12px}
+}
+@media(min-width:781px) and (max-width:910px){
+  #nav a svg{display:none}
+  .header-in{padding-inline:15px}
+}
+@media(max-width:700px){
+  .touch-hint{display:none}
+  .actions{gap:12px}
+  .actions button{min-width:auto;padding:0 18px}
+  .match-pad,.outcome{padding:13px 20px;gap:14px}
+  .outcome{flex-wrap:wrap;gap:9px}
+  .out-actions{margin-left:auto}
+  .game-badge .medals svg{width:18px;height:18px}
+}
+@media(max-width:560px){
+  [data-page=play] .layout{padding:12px 12px 10px}
+  .game-head h1{font-size:25px}
+  .game-tools{gap:6px}
+  .game-meta{margin-bottom:8px}
+  .round-track{gap:3px}
+  .round-track i{width:12px;height:6px}
+  .rounds{gap:9px}
+  .game-card{border-radius:16px}
+  .mission,.kid .mission{font-size:15px;line-height:1.45;margin:5px 0 11px}
+  .game-lower{font-size:12px}
+  .match-pad{min-height:104px;gap:7px;padding:12px 17px}
+  .stick{width:80px;height:80px}
+  .knob{width:49px;height:49px}
+  .actions{gap:10px}
+  .actions button{flex-direction:column;gap:3px;border-radius:21px;height:66px;min-width:72px;padding:0 10px;font-size:14px}
+  .shoot-btn{min-width:87px!important}
+  .outcome{font-size:14px;min-height:115px;padding:13px 15px}
+  .out-actions button{font-size:14px;min-height:44px;padding:7px 12px}
+  .game-shell .game-tool{width:34px;height:34px}
+  .game-lower>*{gap:5px}
+  .game-lower a{justify-content:flex-start;max-width:70%;text-align:left}
+  .game-lower button{flex:none}
+  .clock{font-size:13px}
+  .training-ref a{font-size:13px}
+  .game-shell:after{content:"ピッチで移動  ·  味方でパス  ·  ゴールでシュート";display:block;font-size:11px;color:var(--muted);text-align:center;margin-top:6px}
+  .kid .game-shell:after{content:"いきたい ところを タップ！";font-size:14px}
+  .game-shell:has(.match-pad:not(.aim-pad)[hidden]):after,.game-shell:has(.pass-btn[hidden]):after{content:none}
+}
+@media(max-width:355px){
+  .round-track i{width:9px}
+  .game-head h1{font-size:22px}
+  .match-pad{padding:10px 13px}
+  .game-tools{gap:3px}
+  .actions button{min-width:65px;font-size:13px}
+  .stick{width:74px;height:74px}
+  .out-actions button{padding-inline:9px}
+  .header-in .brand span{font-size:14px}
+  .header-in .brand img{width:20px;height:20px}
+  .header-in .mobile-course{gap:1px;font-size:12px}
+  .header-in .profiles button{padding-inline:5px}
+  .rounds{gap:5px}
+  .rounds .kicker{gap:5px;font-size:11px}
+  .match-pad.aim-pad{gap:6px}
+  .aim-pad .pick{min-width:62px}
+  .aim-pad strong{font-size:13px}
+}
+@media(max-width:330px){
+  .round-track{display:none}
+  .header-in{padding-inline:7px;gap:4px}
+  .match-pad{padding-inline:8px;gap:5px}
+  .match-pad .actions{gap:7px}
+  .game-head .medals svg{width:15px;height:15px}
+  .game-head h1{font-size:20px}
+  .aim-pad .pick{min-width:58px}
+}
+@media(orientation:landscape) and (max-height:550px){
+  [data-page=play] .game-shell{max-width:680px}
+  [data-page=play] .game-card{display:flex;max-height:calc(100dvh - 70px);border-radius:10px}
+  [data-page=play] .ground{width:calc(100% - 145px);align-self:center}
+  [data-page=play] canvas{max-height:calc(100dvh - 70px);width:auto;max-width:100%;margin:auto}
+  [data-page=play] .match-pad,[data-page=play] .outcome{width:145px;padding:8px;gap:8px;flex-direction:column;justify-content:center;flex-wrap:nowrap;overflow:auto}
+  [data-page=play] .actions,[data-page=play] .out-actions{flex-direction:column;gap:8px;margin:0}
+  [data-page=play] .touch-hint{display:none}
+  [data-page=play] .actions button,[data-page=play] .out-actions button{flex-direction:row;min-width:110px;min-height:38px;height:43px;font-size:13px;border-radius:13px;padding:4px 7px}
+  [data-page=play] .outcome{font-size:12px}
+  [data-page=play] .aim-pad .pick{width:90%}
+}
