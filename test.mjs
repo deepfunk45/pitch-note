@@ -16,7 +16,7 @@ for (const [, ref] of read('index.html').matchAll(/\b(?:href|src)\s*=\s*["']([^"
   assets.add(name);
   if (name.endsWith('.js')) new Script(read(name), { filename: name });
 }
-for (const name of ['intro.js', 'advanced.js', 'kids.js', 'tactics.js', 'strategy.js', 'strategy.css', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'mark.svg']) {
+for (const name of ['intro.js', 'advanced.js', 'kids.js', 'tactics.js', 'strategy.js', 'strategy.css', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'commentary.js', 'navigation.css', 'mark.svg']) {
   assert(assets.has(name), `index.html is missing ${name}`);
 }
 
@@ -32,12 +32,16 @@ function point(x, y, where, goal = false) {
   assert(Number.isFinite(x) && x >= 0 && x <= 100, `${where}: invalid x ${x}`);
 }
 
+const explanations={};
+runInNewContext(read('commentary.js'),{window:explanations});
+const uniqueNotes=new Set();
 for (const course of ['intro', 'advanced', 'kids', 'tactics']) {
   const window = {};
   const filename = `${course}.js`;
   runInNewContext(read(filename), { window }, { filename });
   const lessons = window[course];
   array(lessons, 12, course);
+  array(explanations.frameNotes[course],12,course+' explanations');
   const titles = new Set();
   for (const [i, lesson] of lessons.entries()) {
     const where = `${course} #${i + 1}`;
@@ -46,6 +50,14 @@ for (const course of ['intro', 'advanced', 'kids', 'tactics']) {
       if (course === 'kids'||course==='tactics') assert.doesNotMatch(s, /\p{Script=Han}/u, `${where} ${field}: 漢字を含む表記「${s}」`);
     };
     for (const key of ['title', 'category', 'lead', 'tip', 'question', 'why']) text(lesson[key], key);
+    const notes=explanations.frameNotes[course][i];
+    array(notes,3,where+' explanations');
+    for (const [j,note] of notes.entries()){
+      text(note,'explanation '+j);
+      assert.doesNotMatch(note,/[<>]/u);
+      assert(note.length>=15 && note!==lesson.steps[j] && !uniqueNotes.has(note),where+' missing or repeated explanation');
+      uniqueNotes.add(note);
+    }
     assert(!titles.has(lesson.title), `${where}: duplicate title ${lesson.title}`);
     titles.add(lesson.title);
     for (const key of ['steps', 'balls', 'routes']) array(lesson[key], 3, `${where} ${key}`);
@@ -84,7 +96,7 @@ for (const course of ['intro', 'advanced', 'kids', 'tactics']) {
   }
   console.log(`✓ ${course}: ${lessons.length} lessons`);
 }
-console.log(`✓ All 48 lessons, 144 frames and ${assets.size} local assets passed.`);
+console.log(`✓ All 48 lessons, 144 illustrated explanations and ${assets.size} local assets passed.`);
 
 // Test the actual frame used for each question, including changed opponents.
 const sandbox = {window:{}};

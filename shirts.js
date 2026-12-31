@@ -19,7 +19,7 @@ window.Shirts=(()=>{
   const grass='<svg viewBox="0 0 500 320" preserveAspectRatio="none" aria-hidden="true"><g stroke="#ffffff96" fill="none" stroke-width="2"><path d="M19 10H481V310H19ZM250 10V310M19 72H92V248H19M481 72H408V248H481M19 122H48V198H19M481 122H452V198H481M19 133H5V187H19M481 133H495V187H481"/><circle cx="250" cy="160" r="44"/><circle cx="250" cy="160" r="3" fill="#fff"/><path d="M92 124Q132 160 92 196M408 124Q368 160 408 196"/></g></svg>';
   const swap='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7H21L16 2M21 17H3L8 22"/></svg>';
   const play='<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1v14l12-7Z"/></svg>';
-  function open(dialog,kid=false,onchange,initialSlot){
+  function open(dialog,kid=false,onchange,initialSlot,studyOnly=false,course=kid?'kids':'intro'){
     if(dialog.open)return;
     const S=window.Squad;
     const say=(adult,child)=>kid?child:adult;
@@ -55,6 +55,11 @@ window.Shirts=(()=>{
     const guide=dialog.querySelector('.shirt-guide');
     const find=selector=>guide.querySelector(selector);
     const picker=find('.shirt-options'),toggle=find('.shirt-swap'),launch=find('.shirt-launch');
+    if(studyOnly){
+      guide.classList.add('study-shirts');
+      toggle.closest('.shirt-actions').remove();
+      guide.querySelector('.shirt-list').remove();
+    }
     const changeView=expanded=>{
       guide.classList.toggle('shirt-picking',expanded);
       toggle.setAttribute('aria-expanded',String(expanded));
@@ -76,8 +81,12 @@ window.Shirts=(()=>{
       }
       find('.shirt-detail').innerHTML=`<strong><b>${player.pos}</b>${tag(player)}</strong>
         <div><span>${say(slot.role,slot.krole)}</span>${tips[slot.id][+kid]}</div>`;
+      if(studyOnly){
+        find('.shirt-detail').innerHTML+='<p>'+say('番号は選手を見分ける印です。同じ番号でも、チームや作戦によって役割が変わります。','ばんごうは だれかを みわける しるし。おなじ ばんごうでも やくわりは かわるよ。')+'</p>';
+        return;
+      }
       const keeper=slot.pos==='GK';
-      launch.href='#play/'+(kid?'kids':'intro')+'/'+(keeper?'9/keeper':slot.drill+1);
+      launch.href='#play/'+course+'/'+(keeper?'9/keeper':slot.drill+1);
       launch.innerHTML=play+(keeper?say('セーブに挑戦','とめよう！'):player.num+say('番でプレイ','ばんで あそぶ'));
       picker.setAttribute('aria-label',slot.pos+say('の交代候補','の なかま'));
       const starters=Object.values(xi).map(p=>p.num);
@@ -119,7 +128,7 @@ window.Shirts=(()=>{
         find('[data-slot][aria-pressed=true]').focus({preventScroll:true});
       }
     });
-    changeView(false);
+    if(!studyOnly)changeView(false);
     show();
     dialog.showModal();
     dialog.scrollTop=0;

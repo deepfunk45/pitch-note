@@ -19,7 +19,7 @@ window.Journey=(()=>{
     for(let d=today-89;d<=today;d++){
       const r=data[d];
       if(!r||!validCourse(kid,r.c)||!bounded(r.i,11))continue;
-      days[d]={c:r.c,i:r.i,mask:bounded(r.mask,7)?r.mask:0,
+      days[d]={c:r.c,i:r.i,studied:r.studied===true,mask:bounded(r.mask,7)?r.mask:0,
         plays:bounded(r.plays,99999)?r.plays:0,wins:bounded(r.wins,99999)?r.wins:0,
         answers:bounded(r.answers,99999)?r.answers:0,drills:bounded(r.drills,1023)?r.drills:0};
     }
@@ -30,7 +30,7 @@ window.Journey=(()=>{
     const days=read(kid,today);
     const current=days[today];
     // A first visit in an earlier release can have an untouched basic assignment.
-    const switchLevel=kid&&current&&course!==current.c&&!(current.mask||current.plays||current.answers);
+    const switchLevel=kid&&current&&course!==current.c&&!(current.studied||current.mask||current.plays||current.answers);
     if(!current||switchLevel){
       const rec=window.Playbook.read(kid),lessons=[];
       const tracks=kid?[course]:[course,course==='intro'?'advanced':'intro'];
@@ -63,6 +63,7 @@ window.Journey=(()=>{
       if(ok){r.wins++;r.drills|=1<<index;if(type===index)r.mask|=4}
     }else{
       if(action==='quiz')r.answers++;
+      if(action==='lesson')r.studied=true;
       if(ok&&r.c===course&&r.i===index)r.mask|=action==='quiz'?2:1;
     }
     return save(key(kid),days);

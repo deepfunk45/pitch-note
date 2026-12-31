@@ -41,72 +41,132 @@ window.Club=(()=>{
     return '<svg class="match-badge" viewBox="-2 0 98 60" aria-hidden="true">'+
       crest(3,-9,'#175afe','#ff4654')+crest(51,9,'#ff823a','#122957')+'</svg>';
   }
-  const active=r=>!!(r&&(r.mask||r.plays||r.answers));
-  function home(main,kid,state,course,icon){
-    const txt=(a,b)=>kid?b:a,B=window.Playbook,J=window.Journey;
-    const rec=B.read(kid),p=J.plan(kid,state,course),session=J.resume(kid);
-    const drill=B.drills[p.type],drillLink='#play/'+p.c+'/'+(p.type+1);
-    const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
-    const matchLink='<a class="match-entry" href="#match/'+course+'">'+matchBadge()+
-      '<span class="match-entry-copy"><strong>'+txt('5対5の試合','5たい5の しあい')+'</strong>'+
-      '<small>'+txt('マリノスでCPUに挑戦','マリノスで あそぼう')+'</small></span>'+
-      '<span class="match-entry-go"><span>'+txt('キックオフ','あそぶ')+'</span>'+icon('right',18)+'</span></a>';
-    const teamControl='<button type="button" data-act="shirts" class="team-open">'+
-      '<span class="kit-number '+(chosen.pos==='GK'?'is-keeper':'')+'">'+chosen.num+'</span>'+
-      '<span class="team-pick"><small>YOKOHAMA F・MARINOS　2026/27</small><strong>'+chosen.pos+'　'+(kid?chosen.kana:chosen.name)+'</strong></span>'+
-      '<span class="team-change">'+txt('選手を選ぶ','せんしゅを えらぶ')+icon('right',16)+'</span></button>';
-    const lesson=window[p.c][p.i],learnLink='#learn/'+p.c+'/'+(p.i+1);
-    const checked=[1,2,4].filter(bit=>p.mask&bit).length;
-    const date=new Date(p.day*86400000),monday=p.day-(date.getUTCDay()+6)%7;
-    const week=Array.from({length:7},(_,n)=>monday+n);
-    const count=week.filter(n=>active(p.days[n])).length;
-    const weekdays=kid?'げつ か すい もく きん ど にち'.split(' '):[...'月火水木金土日'];
-    const weekHTML=week.map((n,i)=>{
-      const on=active(p.days[n]),today=n===p.day;
-      return '<li class="'+(today?'is-today ':'')+(on?'is-active':'')+'" '+(today?'aria-current="date"':'')+'><span>'+weekdays[i]+'</span><b>'+
-        (on?icon('check',15):new Date(n*86400000).getUTCDate())+'</b></li>';
-    }).join('');
-    const missions=[
-      [1,learnLink,'learn',txt('図で学ぶ','ずを みる'),lesson.title],
-      [2,learnLink.replace('#learn/','#quiz/'),'quiz','クイズ',txt('1問正解','1もん せいかい')],
-      [4,drillLink,'controller',txt('プレイ','あそぶ'),txt('1回クリア','1かい クリア')]
-    ];
-    const cards=missions.map(([bit,href,name,label,sub])=>{
-      const done=!!(p.mask&bit);
-      return '<a class="today-step '+(done?'is-done':'')+'" href="'+href+'"><i>'+
-        (done?icon('check',21):name==='controller'?Match.icon(name,23):icon(name,22))+
-        '</i><span><strong>'+label+'</strong><small>'+(done?txt('達成！','できた！'):sub)+'</small></span>'+icon('right',16)+'</a>';
-    }).join('');
-    const keep=session?'<a class="resume-set" href="#play/'+session.course+'/'+(session.solo===null?'mix':session.solo+1)+'/resume">'+
-      icon('again',17)+txt('続きから','つづきから')+' <b>'+(session.solo===null?'おまかせ':session.teamCode?.startsWith('g')?window.Goalkeeping.title[+kid]:B.drills[session.solo].title[+kid])+'</b><span>'+(session.results.length+1)+' / 5</span>'+icon('right',16)+'</a>':'';
-    const lessons=kid?['tactics','kids']:['intro','advanced'];
-    const due=lessons.flatMap(c=>window[c].flatMap((l,i)=>
-      state[c].retry.includes(i)||window.practice.due(state[c],i)?['#quiz/'+c+'/'+(i+1)]:[]));
-    const mastered=lessons.reduce((n,c)=>n+window[c].filter((l,i)=>window.practice.complete(state[c],i)).length,0);
-    const allStars=B.stars(rec.keeper)+rec.scores.reduce((total,v)=>total+B.stars(v),0);
-    const intro=txt('今日の練習','きょうの れんしゅう');
-    const gameTitle=drill.title[+kid];
-    const dateLabel=(date.getUTCMonth()+1)+' / '+date.getUTCDate();
-    const targets=rec.scores.map((score,i)=>{
-      const d=B.drills[i],retry=score.miss||score.due&&score.due<=p.day;
-      return '<a class="drill-tile" href="#play/'+course+'/'+(i+1)+'">'+tile(i)+
-        '<span class="tile-copy"><small>'+(retry?'<em>'+txt('復習','もういちど')+'</em>':(kid?'れんしゅう ':'DRILL ')+String(i+1).padStart(2,'0'))+
-        '</small><strong>'+d.title[+kid]+'</strong>'+stars(B.stars(score),icon)+'</span>'+icon('right',18)+'</a>';
-    }).join('');
-    main.innerHTML='<div class="hero-training"><div class="hero-lines"></div><div class="hero-art" aria-hidden="true">'+window.homeArt(kid)+'</div>'+
-      '<div class="hero-text"><div class="training-date"><span>'+intro+'</span><time>'+dateLabel+'</time></div>'+
-      '<h1 class="'+(gameTitle.length>8?'lengthy':'')+'">'+gameTitle+'</h1><p>'+drill.goal[+kid]+'</p>'+
-      '<div class="start-buttons"><a class="start-primary" href="'+drillLink+'">'+Match.icon('controller',23)+txt('プレイする','あそぶ')+'</a>'+
-      '<a class="start-demo" href="'+drillLink+'/demo">'+icon('play',16,true)+txt('お手本を見る','おてほん')+'</a></div></div></div>'+
-      matchLink+(kid?window.Strategy.entry(state.tactics,icon):'')+teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
-      (checked===3?icon('star',16,true)+txt('コンプリート！','ぜんぶ できた！'):checked+' / 3')+'</span></div><div class="today-steps">'+cards+'</div></section>'+
-      '<section class="week-summary"><div class="home-heading"><h2>'+txt('今週の記録','こんしゅう')+'</h2><b>'+count+txt(' 日','にち')+'</b></div><ol>'+weekHTML+'</ol></section></div>'+
-      '<section class="drill-library"><div class="home-heading"><h2>'+txt('トレーニング','れんしゅうを えらぶ')+'</h2><a class="mix-start" href="#play/'+course+'/mix">'+Match.icon('mix',18)+txt('おまかせ5本','おまかせ 5ほん')+'</a></div>'+
-      '<div class="drill-grid">'+targets+'</div>'+
-      '<a class="keeper-extra" href="#play/'+course+'/9/keeper">'+Match.icon('shield',19)+'<b>'+window.Goalkeeping.title[+kid]+'</b><span>'+squad.tag(squad.lineup(kid).gk,kid)+'</span>'+stars(B.stars(rec.keeper),icon)+icon('right',18)+'</a></section>'+
-      '<section class="personal-records"><div class="home-heading"><h2>'+txt('これまでの記録','いままでの きろく')+'</h2>'+
-      (due.length?'<a class="quick-review" href="'+due[0]+'">'+icon('again',16)+txt('復習','おさらい')+' '+due.length+icon('right',15)+'</a>':'')+'</div>'+
-      '<div class="totals">'+[[txt('レッスン','まなび'),mastered+' / '+(lessons.length*12)],[txt('スター','ほし'),allStars+' / 30'],[txt('練習クリア','できた かず'),rec.total],[txt('最高連続クリア','れんぞく'),rec.best]].map(([a,b])=>'<div><span>'+a+'</span><strong>'+b+'</strong></div>').join('')+'</div></section>';
+  const pad=n=>String(n).padStart(2,'0');
+  const names={intro:'入門編',advanced:'中級編',kids:'きほん',tactics:'さくせん'};
+  const chapters={
+    intro:['ポジションとルール','攻撃を組み立てる','守備と切り替え','試合の流れを読む'],
+    advanced:['位置を変えて崩す','攻守の連動','チームの戦い方'],
+    tactics:['うしろから つなぐ','ゴールに せまる','まもりと かけひき'],
+    kids:['ボールと ゴール','なかまと せめる','まもって せめる']
+  };
+  const courses=kid=>kid?['tactics','kids']:['intro','advanced'];
+  const indices=c=>window[c].map((_,i)=>i);
+  const cleared=(state,c)=>indices(c).filter(i=>window.practice.complete(state[c],i)).length;
+  function week(kid,icon){
+    const today=window.practice.today(),days=window.Journey.read(kid,today);
+    const start=today-(new Date(today*86400000).getUTCDay()+6)%7;
+    const week=Array.from({length:7},(_,i)=>start+i);
+    const labels=kid?'げつ か すい もく きん ど にち'.split(' '):[...'月火水木金土日'];
+    const active=n=>days[n]&&(days[n].studied||days[n].mask||days[n].plays||days[n].answers);
+    return `<section class="week-summary"><div class="home-heading"><h2>${kid?'こんしゅう':'今週の記録'}</h2><b>${week.filter(active).length}${kid?'にち':'日'}</b></div>
+      <ol>${week.map((n,i)=>`<li class="${n===today?'is-today ':''}${active(n)?'is-active':''}" ${n===today?'aria-current="date"':''}><span>${labels[i]}</span><b>${active(n)?icon('check',15):new Date(n*86400000).getUTCDate()}</b></li>`).join('')}</ol></section>`;
   }
-  return {home};
+  function boardArt(){
+    const chip=(x,y,fill,away=false)=>`<g transform="translate(${x} ${y})"><ellipse cy="8" rx="19" ry="18" fill="#002f42" opacity=".55"/>
+      ${away?`<rect x="-16" y="-16" width="32" height="32" rx="8" fill="${fill}" stroke="#fff" stroke-width="4"/>`:`<circle r="18" fill="${fill}" stroke="#fff" stroke-width="4"/>`}
+      <path d="M-9-6Q-4-12 3-11" fill="none" stroke="white" opacity=".6" stroke-width="3" stroke-linecap="round"/></g>`;
+    return `<svg viewBox="0 0 380 335" fill="none" aria-hidden="true">
+      <g transform="rotate(10 187 166)">
+      <rect x="53" y="38" width="260" height="280" rx="22" fill="#052d4d" opacity=".44"/>
+      <rect x="46" y="29" width="260" height="280" rx="22" fill="#a6e0ed" stroke="#092e4b" stroke-width="5"/>
+      <rect x="46" y="23" width="260" height="278" rx="22" fill="#f1f9ff" stroke="#102f52" stroke-width="5"/>
+      <rect x="58" y="36" width="236" height="252" rx="13" fill="#188763"/>
+      <path d="M58 92h236M58 176h236M58 258h236" stroke="#0b7357" stroke-width="41" opacity=".6"/>
+      <g stroke="#bbefd9" stroke-width="2.5"><path d="M69 49H283V276H69ZM69 163H283M114 49V89H238V49M114 276V236H238V276M150 49V65H202V49M150 276V260H202V276"/><circle cx="176" cy="163" r="28"/></g>
+      <path d="M133 21H155a21 21 0 0 1 42 0H220V48H133Z" fill="#bedbf1" stroke="#122c50" stroke-width="5" stroke-linejoin="round"/>
+      <circle cx="176" cy="19" r="7" fill="#15315b"/><path d="M137 33H216" stroke="#fff" stroke-width="4"/>
+      <path d="M117 225L204 202L245 98" stroke="#fff" stroke-dasharray="6 10" stroke-width="6" stroke-linecap="round"/>
+      <path d="M133 131Q174 78 237 98" stroke="#ffeb65" stroke-width="8" stroke-linecap="round"/>
+      <path d="M219 83l21 15-24 9" stroke="#ffeb65" stroke-width="8" stroke-linejoin="round"/>
+      ${chip(106,230,'#1959f6')+chip(204,202,'#1959f6')+chip(117,143,'#1959f6')+chip(159,188,'#ff6745',true)+chip(200,126,'#ff6745',true)}
+      <g transform="translate(131 226)"><circle r="12" fill="#fff" stroke="#092c42" stroke-width="2"/><path d="M0-6l6 4-2 7h-8l-2-7zM-3-11h6l-3 3M-11 0l3 4-3 1M11 0l-3 4 3 1" fill="#0e2c4a"/></g></g>
+      <g stroke="#0b3251" stroke-width="4" transform="rotate(26 309 240)"><rect x="294" y="153" width="23" height="139" rx="6" fill="#ffd94b"/><path d="M294 288l12 29 11-29Z" fill="#ffecd0"/><path d="M301 307h9l-4 10z" fill="#0c3353"/><path d="M294 176h23"/></g>
+      <path d="M44 54L24 35M39 76L14 72M321 40l10-19M336 54l20-11" stroke="#ffee7e" stroke-width="7" stroke-linecap="round"/></svg>`;
+  }
+  function home(main,kid,state,course,icon){
+    const txt=(a,b)=>kid?b:a;
+    const count=courses(kid).reduce((n,c)=>n+cleared(state,c),0);
+    const rec=window.Playbook.read(kid);
+    const stars=rec.scores.concat(rec.keeper).reduce((n,r)=>n+window.Playbook.stars(r),0);
+    const door=(key,title,description,art,caption)=>`<a class="door door-${key}" href="#${key}/${course}">
+      <div class="door-art">${art}</div><div class="door-copy">
+      <h2>${title}</h2><p>${description}</p><span>${key==='study'?icon('learn',19):Match.icon('controller',21)}${caption}${icon('arrow',18)}</span></div></a>`;
+    main.innerHTML=`<div class="portal-title"><h1>${txt('今日は何をする？','きょうは なにを する？')}</h1>
+      <p>${txt('大人とこどもで説明と記録が変わります。','おとなと こどもで きろくが わかれるよ。')}</p></div>
+      <div class="doors">
+      ${door('study',txt('レッスン','まなぶ'),txt('動く図とクイズで、<br>選手の動きと戦術を学ぶ。','ずを うごかして<br>さくせんを まなぼう。'),boardArt(),txt('レッスンを選ぶ','レッスンを えらぶ'))}
+      ${door('games',txt('ゲーム','あそぶ'),txt('マリノスの選手を操作。<br>5対5の試合と練習。','せんしゅを うごかして<br>しあいや れんしゅう！'),window.homeArt(kid),txt('ゲームを選ぶ','ゲームを えらぶ'))}
+      </div><div class="portal-log">${week(kid,icon)}<dl><div><dt>${txt('レッスン完了','レッスン')}</dt><dd>${count}<small> / 24</small></dd></div>
+      <div><dt>${txt('練習のスター','ゲームの ほし')}</dt><dd>${stars}<small> / 30</small></dd></div></dl></div>`;
+  }
+
+  function nextLesson(c,r){
+    const P=window.practice,ids=indices(c);
+    // Resume the current unfinished lesson before suggesting an unrelated review.
+    const studying=(r.frame||r.passed.includes(r.last))&&!P.complete(r,r.last)&&!r.retry.includes(r.last);
+    const review=studying?undefined:r.retry[0]??ids.find(i=>P.due(r,i));
+    if(review!==undefined)return {i:review,type:'review',href:'#quiz/'+c+'/'+(review+1)};
+    const i=ids.map(n=>(r.last+n)%ids.length).find(n=>!P.complete(r,n));
+    if(i===undefined)return {i:0,type:'again',href:'#learn/'+c+'/1'};
+    if(r.passed.includes(i))return {i,type:'quiz',href:'#quiz/'+c+'/'+(i+1)};
+    const step=i===r.last?r.frame:0;
+    return {i,type:step?'resume':i||r.passed.length?'next':'first',href:'#learn/'+c+'/'+(i+1)+(step?'/step'+step:'')};
+  }
+  function study(main,kid,state,c,icon){
+    const txt=(a,b)=>kid?b:a,r=state[c],P=window.practice;
+    const next=nextLesson(c,r),item=window[c][next.i];
+    const label={review:txt('復習する','おさらい'),quiz:txt('クイズの続き','クイズの つづき'),resume:txt('続きから','つづきから'),
+      next:txt('次のレッスン','つぎの レッスン'),first:txt('ここから始める','ここから スタート'),again:txt('もう一度見る','もういちど みる')}[next.type];
+    const tool=(name,title,href)=>href?`<a href="${href}">${icon(name,17)}${title}</a>`:`<button type="button" data-act="shape">${icon(name,17)}${title}</button>`;
+    const tabs=courses(kid).map(key=>`<a href="#study/${key}" ${c===key?'aria-current="page"':''}>${names[key]}<small>${cleared(state,key)}/12</small></a>`).join('');
+    const chapter=chapters[c],size=12/chapter.length;
+    const groups=chapter.map((head,j)=>{
+      const rows=window[c].slice(j*size,(j+1)*size).map((l,k)=>{
+        const i=j*size+k,review=r.retry.includes(i)||P.due(r,i),done=P.complete(r,i);
+        const badge=review?txt('復習','おさらい'):done?icon('check',16):r.passed.includes(i)?'1/2':'';
+        return `<li><a href="#learn/${c}/${i+1}"><b>${pad(i+1)}</b><span>${l.title}</span>
+          <em class="${done&&!review?'finished':''}" ${done&&!review?'aria-label="クリア"':''}>${badge}</em>${icon('right',15)}</a></li>`;
+      }).join('');
+      return `<section class="chapter"><h2>${head}</h2><ol>${rows}</ol></section>`;
+    }).join('');
+    main.innerHTML=`<div class="hub-heading"><h1>${txt('レッスン','まなぶ')}</h1>
+      <div class="study-tools">${kid?tool('field','11にんの ならび'):''}${tool('terms',txt('用語集','ことば'),'#terms/'+c)}${tool('saved',txt('保存・復習','しおり・おさらい'),'#saved/'+c)}</div></div>
+      <p class="hub-intro">${txt('3つの場面で選手の動きと理由を確認。クイズに2問正解すると、1レッスン完了です。','3つの ばめんを みて、なぜ うごいたか かんがえよう。2もん せいかいで クリア！')}</p>
+      <div class="track-choice">${tabs}</div>
+      <a class="next-study" href="${next.href}"><div><small>${label}</small><strong>${pad(next.i+1)}　${item.title}</strong><p>${item.lead}</p></div><i>${icon('arrow',22)}</i></a>
+      <div class="chapters" style="--groups:${chapter.length}">${groups}</div>`;
+  }
+  function games(main,kid,state,course,icon){
+    const txt=(a,b)=>kid?b:a,B=window.Playbook,J=window.Journey;
+    const rec=B.read(kid),session=J.resume(kid),today=window.practice.today();
+    const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
+    const matchLink=`<a class="match-entry" href="#match/${course}">${matchBadge()}
+      <span class="match-entry-copy"><strong>${txt('5対5の試合','5たい5の しあい')}</strong>
+      <small>${txt('相手はCPU。難易度と試合時間を選べます。','つよさと じかんを えらんで キックオフ！')}</small></span>
+      <span class="match-entry-go"><span>${txt('試合の準備','しあいの じゅんび')}</span>${icon('right',18)}</span></a>`;
+    const teamControl=`<button type="button" data-act="shirts" class="team-open">
+      <span class="kit-number ${chosen.pos==='GK'?'is-keeper':''}">${chosen.num}</span>
+      <span class="team-pick"><small>${txt('練習メンバー','れんしゅうの なかま')}</small><strong>${chosen.pos}　${kid?chosen.kana:chosen.name}</strong></span>
+      <span class="team-change">${txt('選手を選ぶ','せんしゅを えらぶ')}${icon('right',16)}</span></button>`;
+    const keep=session?`<a class="resume-set" href="#play/${session.course}/${session.solo===null?'mix':session.solo+1}/resume">
+      ${icon('again',17)}${txt('続きから','つづきから')} <b>${session.solo===null?'おまかせ':session.teamCode?.startsWith('g')?window.Goalkeeping.title[+kid]:B.drills[session.solo].title[+kid]}</b><span>${session.results.length+1} / 5</span>${icon('right',16)}</a>`:'';
+    const targets=rec.scores.map((score,i)=>{
+      const d=B.drills[i],retry=score.miss||score.due&&score.due<=today;
+      return `<a class="drill-tile" href="#play/${course}/${i+1}">${tile(i)}
+        <span class="tile-copy"><strong>${d.title[+kid]}</strong><span>${d.goal[+kid]}</span>
+        <span class="drill-level">${stars(B.stars(score),icon)}${retry?'<em>'+txt('再挑戦','もういちど')+'</em>':''}</span></span>${icon('right',18)}</a>`;
+    }).join('');
+    const count=B.stars(rec.keeper)+rec.scores.reduce((n,s)=>n+B.stars(s),0);
+    main.innerHTML=`<div class="hub-heading"><h1>${txt('ゲーム','あそぶ')}</h1></div>
+      <p class="hub-intro">${txt('マリノスの選手を操作します。チームで戦うなら試合、ひとつの技を磨くなら練習へ。','マリノスの せんしゅを うごかそう。チームで しあい？ わざを れんしゅう？')}</p>
+      ${matchLink}${keep}<section class="drill-library"><div class="home-heading"><h2>${txt('練習ゲーム','れんしゅう')}</h2>
+      <a class="mix-start" href="#play/${course}/mix">${Match.icon('mix',18)}${txt('おまかせ5本','おまかせ 5ほん')}</a></div>
+      <p class="drill-explain">${txt('好きな練習を5本ずつ。操作画面の「お手本」で成功する動きを確認できます。','すきな わざを 5かい。こまったら「おてほん」で うごきを みよう。')}</p>
+      ${teamControl}
+      <div class="drill-grid">${targets}</div>
+      <a class="keeper-extra" href="#play/${course}/9/keeper">${Match.icon('shield',19)}<b>${window.Goalkeeping.title[+kid]}</b><span>${squad.tag(squad.lineup(kid).gk,kid)}</span>${stars(B.stars(rec.keeper),icon)}${icon('right',18)}</a></section>
+      <section class="personal-records"><h2>${txt('練習の記録','れんしゅうの きろく')}</h2>
+      <div class="totals">${[[txt('スター','ほし'),count+' / 30'],[txt('練習クリア','できた かず'),rec.total],[txt('最高連続クリア','れんぞく'),rec.best]].map(([a,b])=>`<div><span>${a}</span><strong>${b}</strong></div>`).join('')}</div></section>`;
+  }
+  return {home,study,games,nextLesson,names};
 })();

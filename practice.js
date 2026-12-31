@@ -5,7 +5,7 @@ window.practice = (() => {
   const valid = n => Number.isInteger(n) && n >= 0 && n < 12;
   const indices = list => Array.from(new Set(Array.isArray(list) ? list.filter(valid) : []));
   function restore(data = {}) {
-    const row = { last: valid(data?.last) ? data.last : 0, review: {} };
+    const row = { last: valid(data?.last) ? data.last : 0, frame: [1,2].includes(data?.frame)?data.frame:0, review: {} };
     for (const key of ['book','passed','applied','retry']) row[key] = indices(data?.[key]);
     for (let i=0; i<12; i++) {
       const entry = data?.review?.[i];

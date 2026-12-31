@@ -16,7 +16,7 @@ window.Match=(()=>{
     pass:'M3 11.5 21 3l-7.5 18-3-8-7.5-1.5Zm7.5 1.5L21 3',
     shoot:'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0M12 1v5m0 12v5M1 12h5m12 0h5M10 12a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
     arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M6 18 18 6', move:'M4 12h16M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3M7 9l-3 3 3 3m10-6 3 3-3 3',
-    lesson:'M12 6C9 4 6 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2v15',
+    back:'M20 12H5m7-7-7 7 7 7',down:'M6 9l6 6 6-6',
     shield:'M12 2 3 5v7c0 5 5 8 9 10 4-2 9-5 9-10V5ZM8 12l3 3 5-6'
   };
   const icon=(name,size=20,fill=false)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(fill?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
@@ -81,30 +81,37 @@ window.Match=(()=>{
   }
   function menu(course){
     const kid=window.practice.isKid(course),a=active,rec=a?.rec||B.read(kid);
-    const lesson='#play/'+course+'/';
+    const base='#play/'+course+'/';
     const total=B.stars(rec.keeper)+rec.scores.reduce((n,r)=>n+B.stars(r),0);
     const day=window.practice.today();
     return '<div class="play-menu"><div class="row sides"><h2>'+(kid?'れんしゅう':'トレーニング')+'</h2>'+button('close',icon('close'),'close-drawer','とじる')+'</div>'+
       '<div class="collection">'+icon('star',19,true)+'<b>'+total+'</b><span>/ 30</span><progress value="'+total+'" max="30" aria-label="スター"></progress></div>'+
       '<a class="match-menu-link" href="#match/'+course+'">'+icon('football',21)+(kid?'5たい5の しあい':'5対5の試合')+icon('arrow',17)+'</a>'+
-      '<a class="mix-link '+(a?.solo==null?'on':'')+'" href="'+lesson+'mix">'+icon('mix',18)+(kid?'おまかせ 5ほん':'おまかせ 5本')+'</a>'+
+      '<a class="mix-link '+(a?.solo==null?'on':'')+'" href="'+base+'mix">'+icon('mix',18)+(kid?'おまかせ 5ほん':'おまかせ 5本')+'</a>'+
       '<ol class="drill-list">'+B.drills.map((d,i)=>{
         const r=rec.scores[i],due=!!r.miss||r.due>0&&r.due<=day;
-        return '<li><a class="'+(!a?.keeper&&a?.type===i?'now':'')+'" href="'+lesson+(i+1)+'"'+(!a?.keeper&&a?.type===i?' aria-current="true"':'')+'><b>'+fmt(i+1)+'</b><span>'+d.title[+kid]+'</span>'+
+        return '<li><a class="'+(!a?.keeper&&a?.type===i?'now':'')+'" href="'+base+(i+1)+'"'+(!a?.keeper&&a?.type===i?' aria-current="true"':'')+'><b>'+fmt(i+1)+'</b><span>'+d.title[+kid]+'</span>'+
           (due?'<span class="training-due" aria-label="'+(kid?'もういちど':'復習')+'">'+icon('redo',13)+'</span>':'')+starRow(B.stars(r))+'</a></li>';
-      }).join('')+'</ol><a href="'+lesson+'9/keeper" class="goalie-link '+(a?.keeper?'now':'')+'">'+icon('shield',18)+window.Goalkeeping.title[+kid]+starRow(B.stars(rec.keeper))+'</a><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
+      }).join('')+'</ol><a href="'+base+'9/keeper" class="goalie-link '+(a?.keeper?'now':'')+'">'+icon('shield',18)+window.Goalkeeping.title[+kid]+starRow(B.stars(rec.keeper))+'</a><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
   }
-  function start(main,course,slot,updateMenu,notify,speak,action,note,replay,plan,lastLesson){
+  function guide(info,kid,{title,goal,lines,diagram='',note,keys,pad}){
+    info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+
+      '<button type="button" data-act="close" class="ctl" aria-label="とじる">'+icon('close')+'</button></div>'+
+      '<p><strong>'+goal+'</strong></p>'+diagram+
+      lines.map(([i,l])=>'<p class="game-how">'+icon(i)+'<span>'+l+'</span></p>').join('')+
+      '<p class="rule-note">'+note+'</p>'+
+      '<details class="hint"><summary>キーボード・ゲームパッド'+icon('down',17)+'</summary>'+
+      '<p>'+keys+(kid?'　P で とめる。':'　P で一時停止。')+'</p><p>'+pad+'</p></details>'+
+      '<button type="button" class="primary" data-act="close">'+icon('back',17)+(kid?'もどる':'戻る')+'</button>';
+    info.showModal();
+    info.scrollTop=0;
+  }
+  function start(main,course,slot,updateMenu,notify,speak,action,note,replay){
     const kid=window.practice.isKid(course),k=+kid;
     const text=(a,b)=>kid?b:a;
     const solo=Number.isInteger(+slot)&&+slot>0&&+slot<=9?+slot-1:null;
     const rec=B.read(kid),history=[],results=[],details=[],abort=new AbortController(),keys=new Set();
-    function returnLesson(id,keeper){
-      if(keeper)return course==='tactics'?'tactics/1':kid?'kids/1':'intro/1';
-      if(course==='tactics'&&B.byLesson.tactics[lastLesson]===id)return B.lessonFor(course,id,lastLesson);
-      if(plan.type===id&&plan.c===course)return plan.c+'/'+(plan.i+1);
-      return B.lessonFor(course,id);
-    }
+    const gamesLink='<a href="#games/'+course+'">'+icon('back',17)+text('ゲーム一覧','ゲームいちらん')+'</a>';
     const previous=action==='resume'?Journey.resume(kid):null;
     const resume=previous?.course===course&&previous.solo===solo?previous:null;
     if(resume){history.push(...resume.history);results.push(...resume.results);details.push(...resume.details)}
@@ -139,9 +146,10 @@ window.Match=(()=>{
         button('pass','','pass-btn')+button('dash',icon('dash',20)+'<span>ダッシュ</span>','dash-btn')+'</div></div>'+
       '<div class="pause-layer" hidden><div class="pause-panel">'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+
       button('demo',icon('resume',16)+text('お手本','おてほん'))+button('restart',icon('redo',16)+text('やり直す','やりなおす'))+
-      '<a href="#home">'+text('ホームへ','ホームへ')+'</a></div></div>'+
+      button('help',icon('controller',17)+text('操作方法','あそびかた'))+
+      gamesLink+'</div></div>'+
       '<div class="outcome" aria-live="polite" hidden></div></div>'+
-      '<div class="game-lower"><a id="back-lesson"></a><button type="button" data-game="help">'+icon('controller',19)+text('操作方法','あそびかた')+'</button></div></div>';
+      '<div class="game-lower">'+gamesLink+button('help','')+'</div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
     const shell=$('.game-shell'),buttons=$('.actions'),hint=$('.touch-hint');
     const setLiveTouch=window.bindPlayTouches(shell,abort.signal);
@@ -274,26 +282,12 @@ window.Match=(()=>{
       if(kid){delete $('.mission .say').dataset.hint;$('.mission .say').setAttribute('aria-label','きく')}
       $('.banner').hidden=true;$('.clock').hidden=s.type!==5;
       out.hidden=true;out.innerHTML='';$('.match-pad').hidden=false;
-      const target=returnLesson(s.type,s.keeperMode);
-      const lessonLink=$('#back-lesson');
-      if(!target){
-        lessonLink.removeAttribute('href');
-        lessonLink.dataset.game='offside';
-        lessonLink.setAttribute('role','button');lessonLink.tabIndex=0;
-        lessonLink.innerHTML=icon('lesson',17)+'ずで みる　オフサイド';
-      }else{
-        const [c,i]=target.split('/');
-        delete lessonLink.dataset.game;
-        lessonLink.removeAttribute('role');lessonLink.removeAttribute('tabindex');
-        lessonLink.href='#learn/'+target;
-        lessonLink.innerHTML=icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[c][+i-1].title;
-      }
+      $('.game-lower button').innerHTML=icon('controller',19)+(s.type===7?text('オフサイドと操作','オフサイドの ず'):text('操作方法','あそびかた'));
       actions();updateRounds();updateMenu();
       if(!opened&&(same||history.length>1))main.scrollIntoView({block:'nearest'});
       if(same||history.length>1)checkpoint();
     }
     function offsideGuide(){
-      release();
       const diagram=(x,caption)=>'<figure><svg viewBox="0 0 168 116" role="img" aria-label="'+caption+'">'+
         '<rect width="168" height="116" fill="#117952"/><path d="M161 34H142V82H161ZM161 0V116" fill="none" stroke="white" stroke-width="2"/>'+
         '<path d="M96 0V116" stroke="#ffef54" stroke-width="3" stroke-dasharray="6 3"/>'+
@@ -301,33 +295,62 @@ window.Match=(()=>{
         '<circle fill="#164ddb" cx="22" cy="86" r="10"/><circle fill="#164ddb" cx="'+x+'" cy="42" r="10"/></g>'+
         '<path d="M'+(x-7)+' 15h14l-7 11z" fill="#ffed42"/><circle cx="34" cy="78" r="6" fill="white" stroke="#152747" stroke-width="2"/>'+
         '</svg><figcaption>'+caption+'</figcaption></figure>';
-      info.innerHTML='<div class="row sides"><h2 id="info-title">オフサイド</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
-        '<p>なかまが ける とき、きみは どこ？</p><div class="offside-guide">'+diagram(69,'○　よぶ')+diagram(119,'×　はやい')+'</div>'+
-        '<p>この ずでは、せんの うえも OK。パスが でたら、せんを こえて うけよう！</p>';
-      info.showModal();
+      return '<div class="offside-guide">'+diagram(69,text('○　呼ぶ','○　よぶ'))+diagram(119,text('×　早い','×　はやい'))+'</div>';
     }
     function help(){
       release();
-      const lines=kid?[
-        ['move','ひだりの ○ で うごこう。'],
-        ['dash','ダッシュを おしながら はしろう。'],
-        ['pass','パスは あしもと。スルーは なかまの まえへ！'],
-        ['shoot','ながく おすと つよくなるよ。はなすと キック！'],
-        ['shield','「ふさぐ」で まとう。ボールが はなれたら「よせる」！'],
-        ['shield','キーパーは スタートを おして うえか した！']
-      ]:[
-        ['move','左スティックで移動。ダッシュを押しながら走り、そのままキックへ指を滑らせられます。'],
-        ['pass','味方に向けてパス。スルーなら走る先へ。ボールが来る前に次のキックも入力できます。'],
-        ['shoot','上下でコースを狙い、長押しで強さを決め、離してキック。GK戦は慣れてきたら、遠くからのシュートを自分で狙います。'],
-        ['shield','「対応」で相手の切り返しについていき、足からボールが離れたら「プレス」に切り替えます。'],
-        ['shield','GK練習は「開始」（X）。相手が蹴ったら上下キーか画面の上下で移動。最初に選んだ方向に飛びます。じっくりでは球速が下がります。'],
-        ['controller','矢印かWASDで移動、Shiftでダッシュ。Xでパス、Cでスルー、Zでシュート、Pで一時停止。守備はXでプレス、Zで対応。'],
-        ['controller','標準ゲームパッドは左スティックで移動、右トリガーでダッシュ。右側の下でパス、上でスルー、左でシュート。守備は下でプレス、左トリガーで対応。']
-      ];
-      info.innerHTML='<div class="row sides"><h2 id="info-title">'+text('操作方法','あそびかた')+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
-        lines.map(([i,l])=>'<p class="game-how">'+icon(i)+'<span>'+l+'</span></p>').join('')+
-        '<p class="rule-note">'+text('「ライブ」は一度動くと試合が進みます。押すと「じっくり」に切り替わり、止まって考えられます。ピッチをタップする操作も使えます。','ライブを おすと「じっくり」。とまると あいても とまるよ。')+'</p>';
-      info.showModal();
+      const keeper=s.keeperMode,defense=s.type===8,call=s.type===7;
+      const task=[
+        text('GKを片側に引きつけ、反対の隅へシュート。','キーパーを ひきつけて、はんたいの すみに シュート！'),
+        text('相手が寄れば味方にパス。パスを警戒したら自分で運んでゴール。','あいてが きたら パス！ こなければ じぶんで すすんで ゴール！'),
+        text('味方との間に相手がいない道を見つけてパス。受けた選手でゴール。','あいてが いない みちに パス。もらった こで ゴール！'),
+        text('パスを出した選手が前に走ります。その選手に返してゴール。','パスした こが まえに はしるよ。その こに パスを かえして ゴール！'),
+        $('.mission span').textContent,
+        text('最初のパスで前へ。相手が戻る前に'+s.timeLimit+'秒以内でゴール。','まず まえに パス。あいてが もどる まえに '+s.timeLimit+'びょうで ゴール！'),
+        text('2本目のパスを、まだ触っていない3人目に通してゴール。','2かいめの パスは まだ さわっていない こへ。3にんめで ゴール！'),
+        text('味方が蹴る瞬間は黄色い線の上か手前に。「呼ぶ」でパスを受けてゴール。','なかまが ける とき、きいろの せんの うえか てまえで「よぶ」！'),
+        keeper?text('相手のシュートを読んで、左のゴールを守ろう。','シュートを とめて、ひだりの ゴールを まもろう！'):
+          text('相手と左のゴールの間に入り、ボールを奪おう。','あいてと ひだりの ゴールの あいだで ボールを とろう！')
+      ][s.type];
+      const lines=[];
+      if(keeper){
+        lines.push(['resume',text('「開始」を押し、相手が蹴るまで待ちます。','「スタート」を おして、けるまで まとう。')],
+          ['shield',text('ボールを見て「上」か「下」を押します。ゴールの上下をタップしてもOK。飛ぶのは一度だけ。','ボールを みて「うえ」か「した」を おそう。とべるのは 1かいだけ！')]);
+      }else{
+        if(call)lines.push(['pass',text('パスが出たら線を越えてOK。受けたら右のゴールを狙います。','パスが でたら せんを こえても OK。もらったら みぎに シュート！')]);
+        lines.push(['move',text('左スティックで移動。「ダッシュ」を押しながら走れます。','ひだりの ○ で うごこう。「ダッシュ」で はやく はしろう。')]);
+        if(defense){
+          lines.push(['shield',text('「対応」を押し続けて進路をふさぎます。先に飛び込むと切り返されます。','「ふさぐ」を おしたまま、あいての まえで まとう。')],
+            ['dash',text('相手の足からボールが離れた瞬間に「プレス」に切り替えます。','ボールが あしから はなれたら「よせる」に かえよう！')]);
+        }else{
+          if(s.type!==0&&!call)lines.push(['pass',text('味方をタップするか、味方に向けて「パス」。「スルー」なら走る先へ出せます。','なかまを タップで パス。「スルー」は はしる さきへ！')]);
+          lines.push(['shoot',text('右のゴールをタップ。ボタンなら上下で狙い、「シュート」を押して離します。長押しで強くなります。','みぎの ゴールを タップ！「シュート」を ながく おして はなすと つよく けられるよ。')]);
+        }
+      }
+      lines.push(['resume',text('1セットは5本。「お手本」で同じ配置の動きを見られます。','5ほんで 1セット。「おてほん」で うごきを みてみよう！')]);
+      const note=keeper?text('「じっくり」に切り替えると球速が下がります。','「じっくり」に すると ボールが ゆっくりに なるよ。'):
+        text('「ライブ」は操作を始めると時間が進みます。押して「じっくり」に替えると、ボールも選手も止まったときに考えられます。','「ライブ」だと あいても うごくよ。「じっくり」に すると とまって かんがえられるよ。');
+      let keys=text('矢印か WASD で移動、Shift でダッシュ。','やじるしで うごく。Shift で ダッシュ。');
+      let pad=text('左スティックで移動、右トリガーでダッシュ。','ひだりの スティックで うごく。みぎの トリガーで ダッシュ。');
+      if(keeper){
+        keys=text('X で開始。蹴ったら ↑ か ↓。','X で スタート。けったら ↑ か ↓。');
+        pad=text('右側の下ボタンで開始。左スティックを上下に倒してセーブ。','みぎの したボタンで スタート。ひだりの スティックで うえか したへ！');
+      }else if(defense){
+        keys+=text('Z 対応、X プレス。','Z ふさぐ、X よせる。');
+        pad+=text('左トリガーで対応、右側の下ボタンでプレス。','ひだりの トリガーで ふさぐ。みぎの したボタンで よせる。');
+      }else{
+        pad+=text('右側のボタンは','みぎの ボタンは ');
+        if(call){
+          keys+=text('X 呼ぶ、','X よぶ、');
+          pad+=text('下で呼ぶ、','したで よぶ、');
+        }else if(s.type!==0){
+          keys+='X パス、C スルー、';
+          pad+=text('下でパス、上でスルー、','したで パス、うえで スルー、');
+        }
+        keys+='Z シュート。';
+        pad+=text('左でシュート。','ひだりで シュート。');
+      }
+      guide(info,kid,{title:$('.game-head h1').textContent,goal:task,lines,note,keys,pad,diagram:call?offsideGuide():''});
     }
     function review(){
       if(!s.review||info.open)return;
@@ -432,13 +455,11 @@ window.Match=(()=>{
         return '<li><a href="'+rewatch(i)+'"><b>'+fmt(i+1)+'</b><span>'+(d.teamCode?.startsWith('g')?window.Goalkeeping:B.drills[type]).title[k]+'</span>'+
           '<em class="'+(results[i]?'cleared':'')+'">'+outcome+'</em>'+icon('resume',14)+'</a></li>';
       }).join('');
-      const lesson=returnLesson(miss??ctx.type,keeperSet);
-      const learn=lesson?'<a class="recap-learn" href="#learn/'+lesson+'">'+icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[lesson.split('/')[0]][Number(lesson.split('/')[1])-1].title+'</a>':'';
       const retry=miss==null?'':'<a class="recap-weak" href="'+rewatch(results.indexOf(false))+'">'+icon('redo',16)+text('苦手な練習のお手本','おてほんを みる')+'</a>';
       info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
         '<div class="recap"><div class="recap-score">'+icon('star',25,true)+'<strong>'+total+' <small>/ 5</small></strong><span>'+text('最高連続クリア　','れんぞく　')+rec.best+'</span></div>'+
-        '<p class="recap-help">'+text('1本選ぶと、同じ配置のお手本を見られます。','えらんで おてほんを みよう。')+'</p><ol>'+rows+'</ol>'+learn+retry+button('newset',text('次の5本','つぎの 5ほん')+icon('arrow',16),'recap-go')+
-        '<a class="recap-home" href="#home">'+text('ホームへ戻る','ホームに もどる')+'</a></div>';
+        '<p class="recap-help">'+text('1本選ぶと、同じ配置のお手本を見られます。','えらんで おてほんを みよう。')+'</p><ol>'+rows+'</ol>'+retry+button('newset',text('次の5本','つぎの 5ほん')+icon('arrow',16),'recap-go')+
+        '<a class="recap-home" href="#games/'+course+'">'+text('ゲーム一覧','ゲームいちらん')+'</a></div>';
       info.showModal();
     }
     function report(t){
@@ -516,7 +537,6 @@ window.Match=(()=>{
       if(cmd==='help'){help();return}
       if(cmd==='demo'){showDemo();return}
       if(cmd==='newset'){info.close();begin();canvas.focus({preventScroll:true});return}
-      if(cmd==='offside'){offsideGuide();return}
       if(cmd==='verdict'){review();return}
       if(cmd==='pace'){
         live=!live;s.live=live;
@@ -672,7 +692,6 @@ window.Match=(()=>{
       if(info.open||drawer.open||e.metaKey||e.ctrlKey||e.altKey)return;
       const key=e.key.toLowerCase();
       if(s.end&&key==='enter'&&!e.repeat&&e.target===canvas){e.preventDefault();next(false);return}
-      if(e.target?.dataset?.game==='offside'&&['enter',' '].includes(key)){e.preventDefault();offsideGuide();return}
       if(!(arrows.includes(key)||commands[key]||['p','r','escape'].includes(key)))return;
       if(key!=='shift')e.preventDefault();
       if(e.repeat)return;
@@ -770,5 +789,5 @@ window.Match=(()=>{
     raf=requestAnimationFrame(frame);
     if(action==='demo')showDemo();
   }
-  return {icon,start,menu,enableAudio,ping,dispose(){active?.dispose()}};
+  return {icon,guide,start,menu,enableAudio,ping,dispose(){active?.dispose()}};
 })();
