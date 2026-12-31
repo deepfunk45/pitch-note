@@ -299,7 +299,7 @@ body{min-height:100dvh}
   .kid #zoom .board-bar:before{content:"よこに ずらしてね"}
   #zoom .teams{display:none}
   .kid .profiles button{min-height:37px}
-  .kid .topline .tiny-dot,.kid .topline .divline+span{display:none}
+  .kid .topline .tiny-dot,.kid .topline .divline+span:not(.quiz-meter){display:none}
 }
 @media(min-width:911px) and (max-height:860px) {
   .header-in{height:63px}
@@ -308,3 +308,45 @@ body{min-height:100dvh}
   .menu-top{padding-block:17px 13px}
   .course-list a{min-height:39px}
 }
+
+/* Keep the legend with the field, including in full-screen diagrams. */
+.key{display:flex;align-items:center;gap:18px;min-height:34px;padding:0 18px;background:#0d604c;color:white;font-size:12px;font-weight:650}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key span:first-child svg{color:#ffea83}
+.key .guide{font-size:12px;margin-left:auto;min-height:34px;gap:2px}
+#info p+p{margin-top:12px}
+.compare{border-top:1px solid var(--line);padding:14px 18px 17px;font-size:13px}
+.compare>div{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.compare button{padding:7px 12px;min-height:39px;border:1px solid var(--line);border-radius:10px}
+.compare [aria-pressed=true]{color:var(--blue);background:var(--light);border-color:var(--blue)}
+.no-motion :is(.man,.ball),[data-page="quiz"] :is(.ball,.man){transition:none}
+.quiz-meter{font:650 13px/1.2 Arial,sans-serif;color:var(--muted);border-radius:7px;background:white;border:1px solid var(--line);padding:4px 8px}
+.feedback small{display:block;font-size:13px;margin-top:7px}
+.due-link{display:flex;justify-content:flex-start;margin-top:13px;color:var(--blue);font-size:14px;font-weight:650;min-height:42px;padding:8px 13px;background:var(--light);border-radius:10px}
+.due-link svg:last-child{margin-left:auto}
+.mobile-review{display:none}
+.course-list .half{background:#e6f0ff;border:0;color:#1847b8;font:700 13px/18px Arial}
+.course-list .current i.half{background:white;color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+@media(max-width:910px){
+  .mobile-review{display:block}
+  .mobile-review .due-link{margin:0 0 14px}
+}
+@media(max-width:560px){
+  .key{padding-inline:12px;gap:13px}
+  .key span,.key .guide{font-size:11px}
+  .key .guide{min-height:36px}
+  [data-page=quiz] .board-bar{padding:0 9px 0 12px}
+  [data-page=quiz] .teams{gap:9px}
+  [data-page=quiz] .direction{gap:4px;letter-spacing:0}
+  [data-page=quiz] .direction .ctl{width:30px}
+  .compare{padding:11px 13px}
+  .compare>div{display:grid;grid-template-columns:1fr 1fr}
+  .compare button{padding:6px}
+  #zoom .key{display:none}
+}
+@media(orientation:landscape) and (max-height:580px){
+  #zoom .key{display:none}
+}
+.answers[hidden]{display:none}
+.recall{background:white;border:1px solid var(--line);border-radius:14px;padding:16px}
+.recall .primary{margin-top:12px}
