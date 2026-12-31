@@ -1,0 +1,185 @@
+// Off-ball decisions use a mirrored x-axis: each team's own goal is at 85.
+// Nothing in these functions moves the players or awards a tackle / catch.
+window.FiveAI=(()=>{
+  'use strict';
+  const mid=344;
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const local=(p,x)=>p.team?1000-x:x;
+  const move=(p,x,y,speed)=>({x:local(p,clamp(x,100,900)),y:clamp(y,102,586),speed});
+  const level=s=>clamp(s.level,0,2);
+  // A keeper can adjust his angle before the kick. React to the actual
+  // flight only after the reaction delay, with no knowledge of the aim input.
+  function keeper(s,p){
+    const b=s.ball,f=s.flight,x=local(p,b.x);
+    const skill=p.team?level(s):1;
+    const delay=(p.team&&s.kid ? .31 : .26)-skill*.021;
+    if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
+      if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
+      const t=clamp((p.x-b.x)/f.vx,0,.48);
+      return move(p,local(p,p.x),clamp(b.y+t*f.vy,276,412),
+        (p.team&&s.kid?92:119)+skill*23);
+    }
+    const own=s.possession===p.team;
+    const step=skill*3-(p.team&&s.kid?6:3);
+    const height=own?48:clamp(43-.078*(x-85),24,30)+step;
+    const angle=clamp((b.y-mid)*height/Math.max(80,x-85),-48,48);
+    return move(p,85+height,mid+angle,own?80:100);
+  }
+
+  function support(s,p,rate){
+    const b=s.ball,x=local(p,b.x),y=b.y-mid;
+    const side=p.slot===2?-1:1;
+    const wave=Math.sin(s.clock*1.6+p.slot*2);
+    let u,v;
+    if(p.slot===1){
+      // Cover the centre against a counter, but give the wing a return pass.
+      u=clamp(x-190,202,540);
+      v=mid+y*.37+wave*30;
+    }else if(p.slot===4){
+      // Occupy the space beside the central defender, on the far shoulder.
+      u=clamp(x+202,464,803);
+      v=mid-clamp(y*.52,-72,72)+wave*47;
+    }else{
+      // Opposite wing pushes forward. Near wing gives a shorter option.
+      const near=side*y>30;
+      u=clamp(x+(near?49:119)+wave*20,307,near?693:769);
+      v=mid+side*(x>670&&!near?112:167)+y*.13+wave*21;
+      if(near&&s.owner?.slot===4)u-=60;
+    }
+    if(s.flight?.kind==='pass'&&s.flight.from===p&&p.slot!==1){
+      u=Math.max(u,Math.min(812,local(p,p.x)+90));
+    }
+    // Step away from a marking opponent, without collapsing into the carrier.
+    for(const q of s.teams[1-p.team]){
+      if(q.gk)continue;
+      const dx=u-local(p,q.x),dy=v-q.y,d=Math.hypot(dx,dy);
+      if(d<89){
+        u+=dx*.22;
+        v+=(dy>=0?1:-1)*(89-d)*.61;
+      }
+    }
+    if(Math.abs(x-u)<92&&Math.abs(b.y-v)<97){
+      v+=v>mid?-105:105;
+      if(p.slot!==4)u-=65;
+    }
+    return move(p,u,clamp(v,128,561),rate*.92);
+  }
+
+  function closest(s,p,b){
+    let best=null,cost=Infinity;
+    for(const q of s.teams[p.team]){
+      if(q.gk)continue;
+      const behind=local(q,q.x)>local(q,b.x)+36;
+      const score=dist(q,b)+(behind?37:0)+(q===s.user?8:0);
+      if(score<cost){cost=score;best=q}
+    }
+    return best;
+  }
+  function target(s,p){
+    if(p.gk)return keeper(s,p);
+    const b=s.ball,f=s.flight;
+    const skill=p.team?level(s):1;
+    const rate=p.team?(s.kid?94:124)+skill*23:s.kid?145:158;
+    if(!s.owner&&(!f||f.kind==='loose')&&closest(s,p,b)===p){
+      return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
+    }
+    if(s.possession===p.team)return support(s,p,rate);
+    const a=s.owner;
+    const x=local(p,b.x),y=b.y-mid;
+    // The closest player steps out, everyone else stays in a different lane.
+    if((a&&!a.gk||f?.kind==='pass')&&closest(s,p,b)===p){
+      const d=dist(p,b);
+      const dt=clamp((d-33)/420,0,.14+.066*skill);
+      let tx=b.x+dt*(a?.vx??f?.vx??0),ty=b.y+dt*(a?.vy??f?.vy??0);
+      if(a&&d<87&&(p.x-a.x)*a.dx+(p.y-a.y)*a.dy<-8){
+        const side=(p.y-a.y)*a.dx>(p.x-a.x)*a.dy?1:-1;
+        tx-=a.dy*38*side;ty+=a.dx*38*side;
+      }
+      return move(p,local(p,tx),ty,rate*(s.kid&&p.team?1:1.07));
+    }
+    if(p.slot===1){
+      return move(p,clamp(x-155,170,433),mid+clamp(y*.35,-72,72),rate);
+    }
+    if(p.slot===4){
+      return move(p,clamp(x+30,365,677),mid-y*.31,rate*.91);
+    }
+    const side=p.slot===2?-1:1;
+    const near=side*y>0;
+    const u=clamp(x-(near?61:98),194,570);
+    const v=mid+side*(x<350?84:128)+y*.27;
+    return move(p,u,v,rate);
+  }
+
+  // Clearance along a proposed pass. Defenders behind the kick do not
+  // obstruct it. Account for their visible movement during the ball's travel.
+  function gap(s,x,y,shot){
+    const b=s.ball,dx=x-b.x,dy=y-b.y,dd=dx*dx+dy*dy||1;
+    let result=170;
+    for(const p of s.teams[0]){
+      if(shot&&p.gk)continue;
+      const t=((p.x-b.x)*dx+(p.y-b.y)*dy)/dd;
+      if(t<0||t>1+64/Math.sqrt(dd))continue;
+      const lead=clamp(t*Math.sqrt(dd)/(shot?725:505),0,.23);
+      const px=p.x+(p.vx||0)*lead,py=p.y+(p.vy||0)*lead;
+      const k=clamp(((px-b.x)*dx+(py-b.y)*dy)/dd,0,1);
+      result=Math.min(result,Math.hypot(px-b.x-k*dx,py-b.y-k*dy));
+    }
+    return result;
+  }
+  function attack(s){
+    const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
+    const speed=(s.kid?89:114)+skill*21;
+    const goalDist=Math.hypot(b.x-85,b.y-mid);
+    let pressure=400;
+    for(const q of s.teams[0])pressure=Math.min(pressure,dist(q,b));
+    const pressured=pressure<111;
+    const settled=s.held>(s.kid ? .58 : .46)-skill*.105;
+    const urgent=pressure<66&&s.held>.13;
+    const ready=settled||urgent;
+    const range=187+skill*14+(pressured?58:0);
+    if(ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83)){
+      // Compare both corners. In a tight angle the near side may be blocked.
+      const corner=[-1,1].map(side=>{
+        const y=mid+side*(s.kid?48:52+skill),free=gap(s,85,y,true);
+        return {y,free,value:Math.abs(y-g.y)-Math.max(0,48-free)*2+s.random()*20};
+      }).sort((a,b)=>b.value-a.value)[0];
+      if(corner.free>32||goalDist<114||s.held>1.55){
+        const scatter=(s.kid?39:30)-skill*9;
+        return {kind:'shot',y:corner.y+(s.random()-.5)*scatter,power:.43+skill*.14+s.random()*.23};
+      }
+    }
+    if(ready){
+      let pick=null,value=-Infinity;
+      for(const q of s.teams[1]){
+        if(q===a||q.gk)continue;
+        const d=dist(q,b);
+        if(d<73||d>413)continue;
+        const ahead=b.x-q.x,free=gap(s,q.x,q.y,false);
+        if(free<27+skill*4)continue;
+        const score=ahead*.55+Math.min(85,free)*.7-Math.abs(q.y-mid)*.14-d*.10+s.random()*31;
+        if(score>value){value=score;pick=q}
+      }
+      const threshold=(pressured?6:102)-Math.min(50,s.held*22);
+      if(pick&&value>threshold){
+        const through=pick.x>293&&b.x-pick.x>38&&gap(s,pick.x-95,pick.y,false)>46&&s.random()<.22+.14*skill;
+        return {kind:'pass',receiver:pick,through,power:.38+skill*.11+s.random()*.28};
+      }
+    }
+    // Probe a few short dribble lanes. Retain the current heading if two
+    // routes are similarly safe, so a change of direction stays readable.
+    let best=-Infinity,x=140,y=mid;
+    const ideal=Math.atan2(mid-a.y,Math.max(25,a.x-129));
+    for(const offset of [0,-.68,.68,-1.2,1.2]){
+      const h=clamp(ideal+offset,-1.52,1.52);
+      const u=clamp(a.x-110*Math.cos(h),132,867);
+      const v=clamp(a.y+110*Math.sin(h),121,568);
+      const free=gap(s,u,v,false);
+      const cost=Math.hypot(u-125,v-mid)+Math.max(0,76-free)*(1.35+skill*.46);
+      const score=-cost+(a.dy*Math.sin(h)-a.dx*Math.cos(h))*16;
+      if(score>best){best=score;x=u;y=v}
+    }
+    return {kind:'carry',x,y,speed};
+  }
+  return {target,attack};
+})();

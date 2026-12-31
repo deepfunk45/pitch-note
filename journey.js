@@ -54,7 +54,8 @@ window.Journey=(()=>{
   }
   function note(kid,state,course,action,index,ok=true,today=day()){
     const {days,type}=plan(kid,state,course,today),r=days[today];
-    if(action==='play'){
+    if(action==='match'){r.plays++}
+    else if(action==='play'){
       r.plays++;
       if(ok){r.wins++;r.drills|=1<<index;if(type===index)r.mask|=4}
     }else{

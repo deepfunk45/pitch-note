@@ -12,6 +12,7 @@ window.Match=(()=>{
     mute:'M3 9h4l5-5v16l-5-5H3zm13 0 5 6m-5 0 5-6',sound:'M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
     star:'m12 2 3 6.5 7 .9-5.2 5 1.3 7-6.1-3.5-6.1 3.5 1.3-7L2 9.4l7-.9Z',
     mix:'M3 6h3c5 0 7 12 12 12h3M3 18h3c1.5 0 2.6-.8 3.6-2.1m4.7-7.8C15.4 6.6 16.4 6 18 6h3m-3-3 3 3-3 3m0 6 3 3-3 3',
+    football:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 8l4 3-1.5 4.5h-5L8 11Zm0 0V4l-3-1m3 1 3-1M8 11 4 10 3 7m1 3-2 2m14-1 4-1 1-3m-1 3 2 2M9.5 15.5 7 19l-3-1m3 1 .5 2M14.5 15.5 17 19l3-1m-3 1-.5 2',
     pass:'M3 11.5 21 3l-7.5 18-3-8-7.5-1.5Zm7.5 1.5L21 3',
     shoot:'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0M12 1v5m0 12v5M1 12h5m12 0h5M10 12a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
     arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M6 18 18 6', move:'M4 12h16M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3M7 9l-3 3 3 3m10-6 3 3-3 3',
@@ -69,6 +70,15 @@ window.Match=(()=>{
     const motif={goal:[523,659,784,1047],won:[523,784,1047],on:[660,880],practice:[523,659]}[what]||[300,229];
     motif.forEach((freq,i)=>pitch(freq,freq,.085,.24,i*.09));
   }
+  function enableAudio(){
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return false;
+      audio=audio||new Audio();
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+      return true;
+    }catch{return false}
+  }
   function menu(course){
     const kid=course==='kids',a=active,rec=a?.rec||B.read(kid);
     const lesson='#play/'+course+'/';
@@ -76,6 +86,7 @@ window.Match=(()=>{
     const day=window.practice.today();
     return '<div class="play-menu"><div class="row sides"><h2>'+(kid?'れんしゅう':'トレーニング')+'</h2>'+button('close',icon('close'),'close-drawer','とじる')+'</div>'+
       '<div class="collection">'+icon('star',19,true)+'<b>'+total+'</b><span>/ 30</span><progress value="'+total+'" max="30" aria-label="スター"></progress></div>'+
+      '<a class="match-menu-link" href="#match/'+course+'">'+icon('football',21)+(kid?'5たい5の しあい':'5対5の試合')+icon('arrow',17)+'</a>'+
       '<a class="mix-link '+(a?.solo==null?'on':'')+'" href="'+lesson+'mix">'+icon('mix',18)+(kid?'おまかせ 5ほん':'おまかせ 5本')+'</a>'+
       '<ol class="drill-list">'+B.drills.map((d,i)=>{
         const r=rec.scores[i],due=!!r.miss||r.due>0&&r.due<=day;
@@ -136,12 +147,7 @@ window.Match=(()=>{
     }
     function unlock(){
       if(!rec.sound)return;
-      try{
-        const Audio=window.AudioContext||window.webkitAudioContext;
-        if(!Audio)throw Error();
-        audio=audio||new Audio();
-        if(audio.state==='suspended')audio.resume().catch(()=>{});
-      }catch{rec.sound=false;soundUI();notify(text('この端末では効果音が使えません','おとが でないよ'))}
+      if(!enableAudio()){rec.sound=false;soundUI();notify(text('この端末では効果音が使えません','おとが でないよ'))}
     }
     soundUI();
     on(window,'storage',event=>{
@@ -754,5 +760,5 @@ window.Match=(()=>{
     raf=requestAnimationFrame(frame);
     if(action==='demo')showDemo();
   }
-  return {icon,start,menu,dispose(){active?.dispose()}};
+  return {icon,start,menu,enableAudio,ping,dispose(){active?.dispose()}};
 })();

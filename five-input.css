@@ -1,0 +1,16 @@
+/* Same button geometry in both phases so possession changes never displace a thumb. */
+.five-shell .actions .through-btn{grid-area:1/1}
+.five-shell .actions .dash-btn{grid-area:2/2}
+.five-shell .actions .pass-btn{grid-area:2/1}
+.five-shell .actions .shoot-btn{grid-area:1/2}
+.five-shell .actions{isolation:isolate}
+.five-shell .actions button:focus-visible{outline:3px solid #fff48a;outline-offset:3px}
+.five-shell .actions .buffered{outline:3px dashed #8efffb;outline-offset:2px}
+.five-shell .match-pad .touch-hint{max-width:15em;flex:1}
+.five-shell .match-pad .touch-hint svg{flex:none}
+.five-shell .match-pad .knob{transition:none}
+.five-shell .match-pad .stick,.five-shell .match-pad .actions{touch-action:none}
+.five-shell:has(.match-pad):after{display:none!important}
+@media(orientation:landscape) and (min-width:530px){
+ .match-focus .five-shell .actions{--face:min(clamp(50px,7.9vw,81px),calc((var(--wing) - var(--btn-gap))/2 - 3px))}
+}

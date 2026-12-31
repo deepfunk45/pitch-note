@@ -1,0 +1,244 @@
+'use strict';
+// A single action map for the match. A button means what it meant on press:
+// holding a tackle when possession changes must never release a pass or shot.
+window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
+  const F=window.Five,icon=window.Match.icon,gamepad=window.PlayPad();
+  const txt=(adult,kid)=>s.kid?kid:adult;
+  const on=(node,type,fn)=>node.addEventListener(type,fn,{signal});
+  const buttons=['through','shoot','pass','dash'];
+  const words={through:'スルー',shoot:'シュート',pass:'パス',dash:'ダッシュ',
+    switch:txt('切替','かえる'),press:txt('プレス','よせる'),contain:txt('対応','ふさぐ')};
+  const symbols={switch:'mix',press:'shield',contain:'shield'};
+  const keys={x:'pass',z:'shoot',c:'through',shift:'dash'};
+  const moves=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
+  const map={through:'switch',shoot:'contain',pass:'press',dash:'dash'};
+  pad.innerHTML='<div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
+    '<div class="touch-hint"></div><div class="actions">'+buttons.map(key=>
+      '<button type="button" class="'+key+'-btn" data-five-key="'+key+'"></button>').join('')+'</div>';
+  const stick=pad.querySelector('.stick'),knob=pad.querySelector('.knob');
+  const hint=pad.querySelector('.touch-hint'),actions=pad.querySelector('.actions');
+  const controls=[...actions.children],held=new Map(),pointers=new Map(),arrows=new Set();
+  let vector={x:0,y:0},lastAim,drag,thumb=null,charging,queued,connected=false,padMoving=false;
+  let attack;
+  const attacking=()=>s.possession===0&&s.flight?.kind!=='loose';
+  const passInFlight=()=>s.flight?.kind==='pass'&&s.flight.receiver?.team===0;
+  const waitingFor=()=>passInFlight()?s.flight.receiver:s.owner;
+  const down=kind=>{for(const k of held.values())if(k===kind)return true;return false};
+  function flags(){
+    s.press=!attack&&down('press');
+    s.contain=!attack&&down('contain');
+    s.dash=down('dash');
+  }
+  function light(){
+    for(const b of controls){
+      const key=b.dataset.fiveKey;
+      b.classList.toggle('pressed',down(attack?key:map[key]));
+      b.classList.toggle('buffered',queued?.kind===key);
+    }
+  }
+  function hintText(){
+    hint.innerHTML=(connected?icon('controller',18):'')+
+      (attack?txt('味方をタップでパス。右のゴールを狙おう。','なかまに パス！ みぎに シュート！'):
+      txt('対応で進路をふさぎ、プレスで奪おう。','ふさいで から よせよう！'));
+  }
+  function sync(){
+    if(attack===attacking())return;
+    attack=attacking();
+    charging=queued=null;
+    if(s.aim)F.aim(s,null,0,vector);
+    for(const [id,kind] of held)if(kind!=='dash')held.delete(id);
+    actions.dataset.mode=attack?'attack':'defend';
+    for(const b of controls){
+      const key=b.dataset.fiveKey,kind=attack?key:map[key];
+      b.innerHTML=icon(symbols[kind]||kind,19)+'<span>'+words[kind]+'</span>';
+    }
+    flags();hintText();light();
+  }
+  sync();
+  const aim=ms=>Math.hypot(vector.x,vector.y)>.18?vector:
+    lastAim&&ms-lastAim.time<125?lastAim.vector:{x:0,y:0};
+  const power=ms=>Math.max(0,Math.min(1,(ms-charging.start-60)/(s.kid?800:625)));
+  function fire(k){
+    if(!s.flight&&s.owner?.team===0&&s.owner===k.player){
+      F.kick(s,k.kind,k.power,k.vector,k.receiver,k.goalY);
+    }
+  }
+  function order(kind,power,vector,receiver=null,goalY=null){
+    const player=waitingFor();
+    if(!player||player.team!==0||player.gk||player===receiver)return;
+    const kick={kind,power,vector,receiver,goalY,player};
+    if(passInFlight())queued=kick;
+    else fire(kick);
+  }
+  function press(id,key,ms){
+    if(!enabled()||held.has(id))return;
+    sync();
+    const kind=attack?key:map[key];
+    if(kind==='switch')change();
+    else if(attack&&kind!=='dash'){
+      const player=waitingFor();
+      if(!player||player.team!==0||player.gk)return;
+      if(charging)held.delete(charging.id);
+      queued=null;
+      charging={id,kind,start:ms,player};
+    }
+    held.set(id,kind);
+    flags();light();
+  }
+  function release(id,cancel=false,ms=performance.now()){
+    if(!held.delete(id))return;
+    if(charging?.id===id){
+      const pending=charging,p=power(ms);
+      charging=null;
+      F.aim(s,null,0,vector);
+      if(!cancel&&enabled()&&attacking()&&waitingFor()===pending.player)
+        order(pending.kind,p,aim(ms));
+    }
+    flags();light();
+  }
+  // Each finger is independently captured. Sliding between buttons cancels the
+  // first command, so a sprint can turn into a shot without lifting the thumb.
+  on(pad,'contextmenu',e=>e.preventDefault());
+  on(actions,'pointerdown',e=>{
+    const b=e.target.closest('[data-five-key]');
+    if(!b||e.button!==0||!enabled())return;
+    e.preventDefault();
+    actions.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,b.dataset.fiveKey);
+    press(e.pointerId,b.dataset.fiveKey,performance.now());
+  });
+  on(actions,'pointermove',e=>{
+    const id=e.pointerId;
+    if(!pointers.has(id)||!enabled())return;
+    const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-five-key]');
+    if(!b||!actions.contains(b)||b.dataset.fiveKey===pointers.get(id))return;
+    release(id,true);
+    pointers.set(id,b.dataset.fiveKey);
+    press(id,b.dataset.fiveKey,performance.now());
+  });
+  on(actions,'click',e=>{
+    const b=e.target.closest('[data-five-key]');
+    if(!b||e.detail||!enabled())return;
+    press('click',b.dataset.fiveKey,performance.now());release('click');
+  });
+  function direct(x,y){
+    const length=Math.max(1,Math.hypot(x,y));
+    vector={x:x/length,y:y/length};
+    if(x||y)lastAim={time:performance.now(),vector};
+    knob.style.transform='translate('+(vector.x*49)+'%,'+(vector.y*49)+'%)';
+    stick.classList.toggle('active',!!(x||y));
+    F.direction(s,vector.x,vector.y);
+  }
+  function stickMotion(e){
+    if(thumb!==e.pointerId||!enabled())return;
+    const box=stick.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+    const d=Math.hypot(x,y),gain=Math.max(0,Math.min(1,(d-box.width*.05)/(box.width*.28)))/(d||1);
+    direct(x*gain,y*gain);
+  }
+  on(stick,'pointerdown',e=>{
+    if(!enabled()||thumb!==null||e.button!==0)return;
+    e.preventDefault();thumb=e.pointerId;stick.setPointerCapture(thumb);stickMotion(e);
+  });
+  on(stick,'pointermove',stickMotion);
+  const axis=()=>direct(
+    Number(arrows.has('arrowright')||arrows.has('d'))-Number(arrows.has('arrowleft')||arrows.has('a')),
+    Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')));
+  function point(e){
+    const box=canvas.getBoundingClientRect(),scale=Math.min(box.width/1000,box.height/640);
+    return {x:500+(e.clientX-box.left-box.width/2)/scale,y:320+(e.clientY-box.top-box.height/2)/scale};
+  }
+  function tap(p){
+    sync();
+    if(attack&&p.x>878&&p.y>245&&p.y<443){
+      const near=p.y<344?293:395;
+      const y=p.x>925&&Math.abs(near-p.y)<36?near:p.y;
+      order('shoot',.55,{x:1,y:0},null,y);return;
+    }
+    const dist=q=>Math.hypot(q.x-p.x,q.y-29-p.y);
+    const player=s.teams[0].filter(q=>!q.gk).sort((a,b)=>dist(a)-dist(b))[0];
+    if(player&&dist(player)<(s.kid?61:52)){
+      if(!attack)F.select(s,player);
+      else if(player===waitingFor())direct(0,0);
+      else order('pass',.28,{x:0,y:0},player);
+    }else F.run(s,p.x,p.y);
+  }
+  on(canvas,'pointerdown',e=>{
+    if(!enabled()||drag||e.button!==0)return;
+    e.preventDefault();
+    canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,p:point(e),moved:false};
+  });
+  on(canvas,'pointermove',e=>{
+    if(!enabled()||e.pointerId!==drag?.id)return;
+    const p=point(e);
+    if(Math.hypot(drag.p.x-p.x,drag.p.y-p.y)>18)drag.moved=true;
+    if(drag.moved)F.run(s,p.x,p.y);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']){
+    on(actions,name,e=>{if(pointers.delete(e.pointerId))release(e.pointerId,name!=='pointerup')});
+    on(stick,name,e=>{if(e.pointerId===thumb){thumb=null;axis()}});
+    on(canvas,name,e=>{
+      if(drag?.id!==e.pointerId)return;
+      const moved=drag.moved;drag=null;
+      if(name!=='pointerup'||!enabled())return;
+      const p=point(e);
+      if(moved)F.run(s,p.x,p.y);
+      else tap(p);
+    });
+  }
+  on(window,'keydown',e=>{
+    if(e.metaKey||e.ctrlKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable],dialog')||document.querySelector('dialog[open]'))return;
+    const key=e.key.toLowerCase();
+    if((key==='p'||key==='escape')&&s.phase==='play'){
+      e.preventDefault();if(!e.repeat)pause();return;
+    }
+    if(!enabled()||!(moves.includes(key)||Object.hasOwn(keys,key)))return;
+    if(key!=='shift')e.preventDefault();
+    if(e.repeat)return;
+    if(keys[key])press(key,keys[key],performance.now());
+    else {arrows.add(key);if(thumb===null)axis()}
+  });
+  on(window,'keyup',e=>{
+    const key=e.key.toLowerCase();
+    release(key);
+    if(arrows.delete(key)&&thumb===null&&enabled())axis();
+  });
+  function clear(){
+    held.clear();pointers.clear();arrows.clear();
+    thumb=drag=lastAim=charging=queued=null;padMoving=false;
+    gamepad.reset();flags();light();
+    direct(0,0);
+    F.aim(s,null,0,vector);
+  }
+  function poll(ms=performance.now()){
+    const g=gamepad.poll();
+    if(connected!==g.connected){
+      connected=g.connected;hintText();
+      if(!connected&&enabled()){clear();pause();return}
+    }
+    if(s.phase==='play'&&g.down.includes('pause')){pause();return}
+    if(!enabled())return;
+    sync();
+    flags();
+    if(g.connected){
+      if(g.down.includes('cancel')){clear();return}
+      if(thumb===null&&!arrows.size){
+        if(g.x||g.y){direct(g.x,g.y);padMoving=true}
+        else if(padMoving){direct(0,0);padMoving=false}
+      }
+      for(const k of g.down)if(buttons.includes(k))press('pad-'+k,k,ms);
+      for(const k of g.up)release('pad-'+k,false,ms);
+      if(g.dash)press('pad-dash','dash',ms);else release('pad-dash');
+      if(!attack&&g.matchup)press('pad-contain','shoot',ms);else release('pad-contain');
+    }
+    if(queued&&!passInFlight()){
+      const k=queued;queued=null;
+      fire(k);light();
+    }
+    if(charging){
+      if(charging.player!==waitingFor())release(charging.id,true);
+      else if(!s.flight)F.aim(s,charging.kind,power(ms),aim(ms));
+    }
+  }
+  return {poll,clear};
+};

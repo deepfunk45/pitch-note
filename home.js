@@ -33,12 +33,24 @@ window.Club=(()=>{
   }
   const stars=(score,icon)=>'<span class="tile-stars" aria-label="'+score+' / 3">'+
     [1,2,3].map(i=>'<i class="'+(i<=score?'earned':'')+'">'+icon('star',15,true)+'</i>').join('')+'</span>';
+  function matchBadge(){
+    const crest=(x,tilt,base,stripe)=>'<g transform="translate('+x+' 5) rotate('+tilt+' 20 24)">'+
+      '<path d="M1 5 20 0 39 5V22Q39 37 20 46 1 37 1 22Z" fill="'+base+'" stroke="white" stroke-width="3"/>'+
+      '<path d="M3 20 37 10V17L3 27Z" fill="white"/><path d="M3 26 37 16V21L5 31Z" fill="'+stripe+'"/>'+
+      '<path d="M17 34 20 29 23 34 20 39Z" fill="white"/></g>';
+    return '<svg class="match-badge" viewBox="-2 0 98 60" aria-hidden="true">'+
+      crest(3,-9,'#175afe','#ff4654')+crest(51,9,'#ff823a','#122957')+'</svg>';
+  }
   const active=r=>!!(r&&(r.mask||r.plays||r.answers));
   function home(main,kid,state,course,icon){
     const txt=(a,b)=>kid?b:a,B=window.Playbook,J=window.Journey;
     const rec=B.read(kid),p=J.plan(kid,state,course),session=J.resume(kid);
     const drill=B.drills[p.type],drillLink='#play/'+p.c+'/'+(p.type+1);
     const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
+    const matchLink='<a class="match-entry" href="#match/'+course+'">'+matchBadge()+
+      '<span class="match-entry-copy"><strong>'+txt('5対5の試合','5たい5の しあい')+'</strong>'+
+      '<small>'+txt('マリノスでCPUに挑戦','マリノスで あそぼう')+'</small></span>'+
+      '<span class="match-entry-go"><span>'+txt('キックオフ','あそぶ')+'</span>'+icon('right',18)+'</span></a>';
     const teamControl='<button type="button" data-act="shirts" class="team-open">'+
       '<span class="kit-number '+(chosen.pos==='GK'?'is-keeper':'')+'">'+chosen.num+'</span>'+
       '<span class="team-pick"><small>YOKOHAMA F・MARINOS　2026/27</small><strong>'+chosen.pos+'　'+(kid?chosen.kana:chosen.name)+'</strong></span>'+
@@ -86,7 +98,7 @@ window.Club=(()=>{
       '<h1 class="'+(gameTitle.length>8?'lengthy':'')+'">'+gameTitle+'</h1><p>'+drill.goal[+kid]+'</p>'+
       '<div class="start-buttons"><a class="start-primary" href="'+drillLink+'">'+Match.icon('controller',23)+txt('プレイする','あそぶ')+'</a>'+
       '<a class="start-demo" href="'+drillLink+'/demo">'+icon('play',16,true)+txt('お手本を見る','おてほん')+'</a></div></div></div>'+
-      teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
+      matchLink+teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
       (checked===3?icon('star',16,true)+txt('コンプリート！','ぜんぶ できた！'):checked+' / 3')+'</span></div><div class="today-steps">'+cards+'</div></section>'+
       '<section class="week-summary"><div class="home-heading"><h2>'+txt('今週の記録','こんしゅう')+'</h2><b>'+count+txt(' 日','にち')+'</b></div><ol>'+weekHTML+'</ol></section></div>'+
       '<section class="drill-library"><div class="home-heading"><h2>'+txt('トレーニング','れんしゅうを えらぶ')+'</h2><a class="mix-start" href="#play/'+course+'/mix">'+Match.icon('mix',18)+txt('おまかせ5本','おまかせ 5ほん')+'</a></div>'+

@@ -303,6 +303,32 @@ body[data-page=home] .layout{display:block;max-width:1280px;padding-top:clamp(16
   .hero-art{right:0}
   .hero-text h1{line-break:strict;text-wrap:balance}
 }
+/* Five-a-side match entrances */
+.match-entry,.play-menu .match-menu-link{width:100%;color:white;background:#075449}
+.match-entry{display:flex;justify-content:flex-start;position:relative;isolation:isolate;overflow:hidden;gap:18px;margin-top:16px;padding:13px 21px;border-radius:16px;box-shadow:var(--shadow);background-image:repeating-linear-gradient(105deg,transparent 0 58px,#ffffff09 58px 116px),linear-gradient(105deg,#064e44,#087252 72%,#085846)}
+.match-entry:before{content:'';position:absolute;inset:-5px 0;z-index:-1;opacity:.25;background:radial-gradient(circle at 66% 50%,white 0 3px,transparent 3.5px 34px,white 35px 36px,transparent 37px),linear-gradient(to right,transparent calc(66% - 1px),white calc(66% - 1px) calc(66% + 1px),transparent calc(66% + 1px))}
+.match-entry .match-badge{width:76px;filter:drop-shadow(0 3px 1px #032f3d55)}
+.match-entry-copy{display:grid;gap:2px;line-height:1.4}
+.match-entry-copy strong{font-size:20px;font-weight:850}
+.match-entry-copy small{color:#d4fff0;font-size:13px;font-weight:600}
+.match-entry-go{display:flex;align-items:center;gap:7px;margin-left:auto;padding:10px 14px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;line-height:1.5;font-weight:800}
+.play-menu .match-menu-link{min-height:44px;margin-bottom:8px;font-weight:750;font-size:14px;border-radius:11px}
+.play-menu .match-menu-link svg:last-child{color:var(--gold)}
+@media(hover:hover){
+  .match-entry:hover .match-entry-go{background:#ffea92}
+  .play-menu .match-menu-link:hover{background:#097252}
+}
+@media(max-width:610px){
+  .match-entry{margin-top:12px;gap:11px;padding:11px 12px}
+  .match-entry .match-badge{width:61px}
+  .match-entry-copy strong{font-size:17px}
+  .match-entry-copy small{font-size:12px}
+  .match-entry-go{font-size:13px;gap:4px;padding:9px 10px}
+}
+@media(max-width:470px){
+  .match-entry:before,.match-entry-go span{display:none}
+  .match-entry-go{padding:10px;border-radius:50%}
+}
 /* Player picker and selected shirt. */
 .team-open{width:100%;gap:14px;justify-content:flex-start;text-align:left;background:white;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);margin-top:16px;padding:13px 21px}
 .team-open:hover{border-color:#8db6ff}

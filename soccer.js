@@ -583,5 +583,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {goal,corner,pickSide,stickAim,make,run,guard,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
+  return {touchTime,goal,corner,pickSide,stickAim,make,run,guard,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();
