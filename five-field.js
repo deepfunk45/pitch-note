@@ -176,7 +176,8 @@
     c.lineCap='round';c.lineJoin='round';
     return function draw(s,t,reduceMotion){
       const b=s.ball,p=s.user,aim=s.aim;
-      const receiver=aim?.receiver||s.flight?.receiver;
+      const hint=s.hint;
+      const receiver=aim?.receiver||s.flight?.receiver||hint?.receiver;
       const live=s.phase==='play'||s.phase==='ready'||s.phase==='restart';
       if(reduceMotion)t=0;
       const pulse=.5+.5*Math.sin(t*5);
@@ -220,6 +221,7 @@
         c.restore();
       }
       if(live&&aim)guide(c,b,aim,aim.kind==='shoot'?yellow:mint,t,aim.kind!=='pass');
+      else if(live&&hint)guide(c,b,hint.receiver||hint,hint.kind==='shoot'?yellow:mint,t,false);
       else if(live&&s.target&&p)guide(c,p,s.target,'#fff',t,true);
       const order=s.players.slice().sort((a,b)=>a.y-b.y);
       for(const q of order){

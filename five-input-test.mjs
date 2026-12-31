@@ -20,7 +20,7 @@ const canvas=new Surface(),pad=new Surface(),actions=new Surface();
 actions.children=['through','shoot','pass','dash'].map(fiveKey=>({dataset:{fiveKey},classList:{toggle(){}}}));
 pad.querySelector=selector=>selector==='.actions'?actions:new Surface();
 const a={team:0,x:400,y:300},b={team:0,x:300,y:100},red={team:1};
-const s={phase:'play',teams:[[a,b]],owner:a,user:a,possession:0};
+const s={level:1,phase:'play',teams:[[a,b]],owner:a,user:a,possession:0};
 const kicks=[];
 window.Match={icon:()=>''};
 window.Five={
@@ -62,6 +62,46 @@ tap(950,305);assert.equal(kicks.pop().goalY,293);
 tap(950,380);assert.equal(kicks.pop().goalY,395);
 tap(600,260);assert.deepEqual(s.target,{x:600,y:260});
 
+// At phone size a 21px near miss is 70 pitch units. The shirt keeps moving
+// while the finger drifts 9px. Both pass and defender selection lock to it.
+canvas.getBoundingClientRect=()=>({width:300,height:224,left:16,top:12});
+const finger=(type,x,y)=>canvas.send(type,{button:0,pointerId:1,clientX:16+x*.3,clientY:28+y*.3});
+function smallTap(x,y){finger('pointerdown',x,y);finger('pointerup',x,y)}
+for(const kid of [false,true]){
+  s.kid=kid;s.level=0;s.target=null;
+  finger('pointerdown',230,71);finger('pointermove',200,71);
+  b.x=450;finger('pointerup',200,71);
+  assert.equal(kicks.pop().receiver,b);assert.equal(s.target,null);b.x=300;
+  s.owner=red;s.possession=1;
+  smallTap(230,71);assert.equal(s.user,b);
+  s.user=a;finger('pointerdown',300,71);
+  s.owner=a;s.possession=0;finger('pointerup',300,71);
+  assert.equal(kicks.length,0,'a defensive switch must not become a pass');
+  finger('pointerdown',300,71);s.owner=red;s.possession=1;input.poll();
+  finger('pointerup',300,71);assert.equal(s.user,a);
+  s.owner=a;s.possession=0;
+  finger('pointerdown',300,71);finger('pointermove',350,71);finger('pointerup',380,71);
+  assert.equal(s.target.x,380);assert.equal(kicks.length,0,'a deliberate drag still runs');
+  for(const [y,goalY] of [[252,293],[312,293],[340,null],[344,null],[356,null],[433,395]]){
+    smallTap(915,y);
+    const shot=kicks.pop();assert.equal(shot.kind,'shoot');assert.equal(shot.goalY,goalY);
+  }
+  s.flight={kind:'pass',receiver:b};s.owner=null;
+  finger('pointerdown',915,344);s.flight=null;s.owner=a;finger('pointerup',915,344);
+  assert.equal(kicks.length,0,'a different receiver cannot inherit a tap');
+  s.flight={kind:'pass',receiver:b};s.owner=null;
+  finger('pointerdown',915,344);s.flight=null;s.owner=b;finger('pointerup',915,344);
+  assert.equal(kicks.pop().kind,'shoot');s.owner=a;
+}
+for(const level of [1,2]){
+  s.level=level;
+  smallTap(915,340);assert.equal(kicks.pop().goalY,340);
+  smallTap(230,71);assert.equal(s.target.x,230);assert.equal(kicks.length,0);
+  finger('pointerdown',300,71);finger('pointermove',330,71);finger('pointerup',330,71);
+  assert.equal(s.target.x,330);assert.equal(kicks.length,0);
+}
+s.level=0;s.kid=false;
+
 // Physical gamepad edges, charge time and disconnection while aiming.
 connected=true;input.poll(0);
 gamepad.buttons[3]={pressed:true};input.poll(100);
@@ -72,4 +112,4 @@ assert(s.input.x>.7&&s.input.x<.8);assert.equal(s.aim,'shoot');
 connected=false;input.poll(1000);assert(paused);assert.equal(s.aim,null);
 assert.deepEqual(s.input,{x:0,y:0});assert.equal(kicks.length,0);
 down('p');assert(!paused);
-console.log('Five-a-side controls passed: keyboard, taps, buffered kicks, turnovers and gamepad.');
+console.log('Five-a-side controls passed: keyboard, phone taps, drags, aim assist, buffered kicks, turnovers and gamepad.');

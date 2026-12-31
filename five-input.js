@@ -44,6 +44,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   function sync(){
     if(attack===attacking())return;
     attack=attacking();
+    // A tap on a teammate must not become a change of defender (or vice versa).
+    if(s.level===0)drag=null;
     charging=queued=null;
     if(s.aim)F.aim(s,null,0,vector);
     for(const [id,kind] of held)if(kind!=='dash')held.delete(id);
@@ -145,18 +147,24 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')));
   function point(e){
     const box=canvas.getBoundingClientRect(),scale=Math.min(box.width/1000,box.height/640);
-    return {x:500+(e.clientX-box.left-box.width/2)/scale,y:320+(e.clientY-box.top-box.height/2)/scale};
+    return {x:500+(e.clientX-box.left-box.width/2)/scale,y:320+(e.clientY-box.top-box.height/2)/scale,scale};
   }
-  function tap(p){
+  function teammate(p){
+    const dist=q=>Math.hypot(q.x-p.x,q.y-29-p.y);
+    const player=s.teams[0].filter(q=>!q.gk).sort((a,b)=>dist(a)-dist(b))[0];
+    const radius=Math.max(s.kid?61:52,s.level===0?22/p.scale:0);
+    return player&&dist(player)<radius?player:null;
+  }
+  function tap(p,player){
     sync();
     if(attack&&p.x>878&&p.y>245&&p.y<443){
       const near=p.y<344?293:395;
-      const y=p.x>925&&Math.abs(near-p.y)<36?near:p.y;
+      // A central tap on easy lets the engine pick the open corner.
+      const y=s.level===0?(Math.abs(p.y-344)<=20?null:near):
+        p.x>925&&Math.abs(near-p.y)<36?near:p.y;
       order('shoot',.55,{x:1,y:0},null,y);return;
     }
-    const dist=q=>Math.hypot(q.x-p.x,q.y-29-p.y);
-    const player=s.teams[0].filter(q=>!q.gk).sort((a,b)=>dist(a)-dist(b))[0];
-    if(player&&dist(player)<(s.kid?61:52)){
+    if(player){
       if(!attack)F.select(s,player);
       else if(player===waitingFor())direct(0,0);
       else order('pass',.28,{x:0,y:0},player);
@@ -166,12 +174,17 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!enabled()||drag||e.button!==0)return;
     e.preventDefault();
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,p:point(e),moved:false};
+    if(s.level===0)sync();
+    const p=point(e);
+    // On easy remember the shirt under the finger while it is still moving.
+    drag={id:e.pointerId,p,moved:false,player:s.level===0?teammate(p):null,source:waitingFor()};
   });
   on(canvas,'pointermove',e=>{
     if(!enabled()||e.pointerId!==drag?.id)return;
+    if(s.level===0&&attack!==attacking()){sync();return}
     const p=point(e);
-    if(Math.hypot(drag.p.x-p.x,drag.p.y-p.y)>18)drag.moved=true;
+    const threshold=s.level===0?Math.max(18,11/drag.p.scale):18;
+    if(Math.hypot(drag.p.x-p.x,drag.p.y-p.y)>threshold)drag.moved=true;
     if(drag.moved)F.run(s,p.x,p.y);
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
@@ -179,11 +192,13 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     on(stick,name,e=>{if(e.pointerId===thumb){thumb=null;axis()}});
     on(canvas,name,e=>{
       if(drag?.id!==e.pointerId)return;
-      const moved=drag.moved;drag=null;
+      const {moved,p,player,source}=drag;drag=null;
       if(name!=='pointerup'||!enabled())return;
-      const p=point(e);
-      if(moved)F.run(s,p.x,p.y);
-      else tap(p);
+      if(s.level===0&&attack!==attacking()){sync();return}
+      const end=point(e);
+      if(moved)F.run(s,end.x,end.y);
+      else if(s.level!==0)tap(end,teammate(end));
+      else if(!attack||source===waitingFor())tap(p,player);
     });
   }
   on(window,'keydown',e=>{

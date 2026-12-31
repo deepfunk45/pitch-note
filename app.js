@@ -321,7 +321,7 @@
     nav();updateMenu();
     const today=Journey.plan(kid,state,course);
     if(page==='home')Club.home(main,kid,state,course,icon);
-    else if(page==='match')FiveScreen.start(main,course,notice,note);
+    else if(page==='match')FiveScreen.start(main,course,notice,note,n);
     else if(page==='play'){
       if(action==='demo'||action==='resume'){
         const keeper=n==='9'&&(action==='resume'?Journey.resume(kid):replay)?.teamCode?.startsWith('g');
@@ -360,7 +360,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='match'?'#match/'+c:page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
+    const target=page==='match'?'#match/'+c+(location.hash.endsWith('/easy')?'/easy':''):page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function playerInfo(el){

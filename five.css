@@ -142,3 +142,16 @@ body.match-focus :is(header.top,footer){display:none}
   .five-lower p{margin-top:3px}
   .five-go{min-height:45px}
 }
+
+.five-config .five-group:first-child{margin-bottom:0}
+.five-level-hint{color:#315788;font-size:clamp(11px,1.35vw,13px);min-height:1.5em;margin:5px 0 12px}
+@media(max-width:760px){
+  .five-level-hint{margin:3px 0 5px}
+}
+@media(max-height:690px) and (max-width:450px){
+  .five-config>p{display:none}
+  .five-title{margin-bottom:5px}
+}
+@media(max-height:490px) and (min-width:741px){
+  .five-strip{position:static;translate:none;width:100%;height:auto;min-height:16px;line-height:1.2}
+}

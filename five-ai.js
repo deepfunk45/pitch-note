@@ -13,7 +13,8 @@ window.FiveAI=(()=>{
   function keeper(s,p){
     const b=s.ball,f=s.flight,x=local(p,b.x);
     const skill=p.team?level(s):1;
-    const delay=(p.team&&s.kid ? .31 : .26)-skill*.021;
+    const delay=(p.team&&s.kid ? .31 : .26)-skill*.021+
+      (p.team?[.15,.121,0][s.level]:0);
     if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
       if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
       const t=clamp((p.x-b.x)/f.vx,0,.48);
@@ -80,15 +81,26 @@ window.FiveAI=(()=>{
     if(p.gk)return keeper(s,p);
     const b=s.ball,f=s.flight;
     const skill=p.team?level(s):1;
-    const rate=p.team?(s.kid?94:124)+skill*23:s.kid?145:158;
+    const rate=p.team?(s.kid?[72,102,140]:[88,114,170])[skill]:s.kid?145:158;
     if(!s.owner&&(!f||f.kind==='loose')&&closest(s,p,b)===p){
       return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
     }
     if(s.possession===p.team)return support(s,p,rate);
     const a=s.owner;
     const x=local(p,b.x),y=b.y-mid;
+    // Give the receiver room to make a decision. Defenders still block a pass
+    // that is played straight at them, and do not retreat through the goal.
+    const holding=p.team&&((a&&s.space>0)||(f?.kind==='pass'&&(skill===0||skill===1&&f.elapsed<.22)));
+    if(holding){
+      const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
+      const gap=skill?81:110;
+      if(d<gap){
+        return move(p,local(p,b.x+dx*gap/d),b.y+dy*gap/d,rate);
+      }
+      if(p.slot===4)return move(p,clamp(x+80,335,654),mid-y*.35,rate*.72);
+    }
     // The closest player steps out, everyone else stays in a different lane.
-    if((a&&!a.gk||f?.kind==='pass')&&closest(s,p,b)===p){
+    if(!holding&&(a&&!a.gk||f?.kind==='pass')&&closest(s,p,b)===p){
       const d=dist(p,b);
       const dt=clamp((d-33)/420,0,.14+.066*skill);
       let tx=b.x+dt*(a?.vx??f?.vx??0),ty=b.y+dt*(a?.vy??f?.vy??0);
@@ -129,15 +141,15 @@ window.FiveAI=(()=>{
   }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
-    const speed=(s.kid?89:114)+skill*21;
+    const speed=(s.kid?[86,94,131]:[106,112,156])[skill];
     const goalDist=Math.hypot(b.x-85,b.y-mid);
     let pressure=400;
     for(const q of s.teams[0])pressure=Math.min(pressure,dist(q,b));
     const pressured=pressure<111;
     const settled=s.held>(s.kid ? .58 : .46)-skill*.105;
-    const urgent=pressure<66&&s.held>.13;
+    const urgent=pressure<66&&s.held>[.31,.285,.13][skill];
     const ready=settled||urgent;
-    const range=187+skill*14+(pressured?58:0);
+    const range=[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
     if(ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83)){
       // Compare both corners. In a tight angle the near side may be blocked.
       const corner=[-1,1].map(side=>{

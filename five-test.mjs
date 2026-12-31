@@ -4,7 +4,7 @@ const store=new Map();
 globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
 for(const file of ['soccer','five-ai','five','squad','playbook','match','five-screen'])await import('./'+file+'.js');
 const F=window.Five,options=window.FiveScreen.settings;
-assert.equal(options(false).level,1);
+assert.equal(options(false).level,0);
 assert.equal(options(true).level,0);
 Squad.select(false,'cf',23);
 assert.equal(options(false).nums[4],23);
@@ -16,6 +16,11 @@ assert.equal(options(false).seconds,45);
 store.set(key,JSON.stringify({nums:[21,27,8,14,9],level:2,seconds:90,record:[3,4,5]}));
 assert.deepEqual(options(false).nums,[21,27,8,14,9]);
 assert.deepEqual(options(true).record,[0,0,0]);
+assert.equal(options(false).level,2);
+assert.equal(options(false,'easy').level,0);
+assert.deepEqual(options(false,'easy').nums,options(false).nums);
+assert.deepEqual(options(false,'easy').record,[3,4,5]);
+assert.equal(options(false).level,2,'opening a link alone does not change saved preferences');
 const members=options(false).nums.map(n=>Squad.byNum.get(n));
 function setup(kid=false,level=1,seconds=30,seed=12){
   const s=F.make(kid,level,seconds,members,seed);
@@ -146,3 +151,55 @@ const timeline=hz=>{
 assert.deepEqual(timeline(30),timeline(60));
 assert.deepEqual(timeline(30),timeline(120));
 console.log('✓ 18 full matches, half-time, results, mirrored saves, posts, goals, restarts, last shots, clock rates, selection and profiles');
+
+// Delayed inputs are typical when a beginner scans the pitch after receiving a pass.
+for(const kid of [false,true]){
+  const easy=setup(kid,0);
+  const hard=setup(kid,2);
+  const opening=F.suggestion(easy);
+  assert.equal(opening.kind,'pass');
+  assert.equal(F.suggestion(hard),null);
+  F.advance(easy,1.5);F.advance(hard,1.5);
+  assert.equal(easy.owner,easy.user);
+  assert(hard.stats[1].steals>0);
+  assert(F.kick(easy,'pass',0));
+  F.advance(easy,.7);
+  assert.equal(easy.stats[0].completed,1);
+  const receiver=easy.owner;
+  F.advance(easy,1.2);
+  assert.equal(easy.owner,receiver);
+  assert.equal(easy.owner.team,0);
+  // On defence the selected player moves to cover without input; manual control wins.
+  const defend=setup(kid,0);
+  defend.phase='half';defend.clock=defend.seconds;F.start(defend);
+  const d=defend.user,x=d.x;
+  F.advance(defend,.15);
+  assert(d.x>x);
+  F.direction(defend,-1,0);
+  F.advance(defend,.14);
+  assert(d.vx<0);
+  const scores=[];
+  for(let i=0;i<8;i++){
+    const s=setup(kid,0,30,i*7439);
+    let touches=0;
+    for(let t=0;t<6000&&s.phase!=='end';t++){
+      if(s.phase==='half')F.start(s);
+      if(s.phase==='play'&&s.owner===s.user&&s.held>1.35){
+        const hint=F.suggestion(s);
+        if(hint||s.held>1.8){
+          const kind=hint?.kind||'pass';
+          assert(F.kick(s,kind,0));
+          if(hint?.receiver)assert.equal(s.flight.receiver,hint.receiver);
+          if(kind==='shoot')assert.equal(s.flight.y,hint.y);
+          touches++;
+        }
+      }
+      F.advance(s,1/30);
+    }
+    assert.equal(s.phase,'end');
+    assert(touches>5,'player needs time to respond');
+    scores.push(s.stats[0].shots);
+  }
+  assert(scores.filter(n=>n>0).length>=6,'beginners should get shooting opportunities');
+}
+console.log('✓ Guided passing, delayed controls, automatic cover, manual override and 16 beginner matches');

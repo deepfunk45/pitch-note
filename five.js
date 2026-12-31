@@ -67,6 +67,9 @@ window.Five=(()=>{
     }
     s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=s.target=null;
     s.think=0;s.choice=null;s.shield=restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
+    // Give a receiver time to look up. Running at the defence uses the space sooner.
+    s.space=!p.team&&!p.gk?[s.kid?3:2.45,s.kid?1.75:1.51,0][s.level]:0;
+    if(s.space)s.shield=Math.max(s.shield,s.level===0?.56:.4);
     s.press=s.contain=false;
     if(!p.team&&!p.gk)select(s,p);
     else if(p.team&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
@@ -88,6 +91,7 @@ window.Five=(()=>{
     phase(s,'play');message(s,'whistle');
   }
   function outlet(s,carrier,v){
+    const easy=!carrier.team&&s.level===0;
     const ux=v?.x||0,uy=v?.y||0,mag=Math.hypot(ux,uy);
     let best=-Infinity,pick;
     for(const q of s.teams[carrier.team]){
@@ -99,11 +103,34 @@ window.Five=(()=>{
         risk+=Math.max(0,72-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
       }
       const directed=mag>.2;
-      const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*.27)
-        -d*.145-risk*(directed?.65:1.75)-(q.gk?(directed?55:220):0);
+      const blocked=easy&&!directed&&lane(s,q.x,q.y)<34;
+      const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
+        -(blocked?95:0)-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
       if(value>best){pick=q;best=value}
     }
     return pick;
+  }
+  // Clearance from the ball to a proposed destination. Only defenders between
+  // the two points matter. The keeper's angle is evaluated separately.
+  function lane(s,x,y){
+    const b=s.ball,dx=x-b.x,dy=y-b.y,dd=dx*dx+dy*dy||1;
+    let clear=120;
+    for(const q of s.teams[1]){
+      if(q.gk)continue;
+      const t=((q.x-b.x)*dx+(q.y-b.y)*dy)/dd;
+      if(t>=0&&t<=1)clear=Math.min(clear,Math.hypot(q.x-b.x-dx*t,q.y-b.y-dy*t));
+    }
+    return clear;
+  }
+  function suggestion(s){
+    if(s.level!==0||s.phase!=='play'||s.owner!==s.user||s.aim)return null;
+    const shot=plan(s,'shoot',0,{});
+    const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
+    if(range<=(s.kid?332:300)&&lane(s,right,shot.y)>32)return shot;
+    if(s.target||s.user.speed>.36)return null;
+    const pass=plan(s,'pass',0,{});
+    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>31)return pass;
+    return null;
   }
   function plan(s,kind,power,v,receiver,goalY){
     const p=s.owner;
@@ -111,7 +138,12 @@ window.Five=(()=>{
     const dir=sign(p);
     if(kind==='shoot'){
       const g=s.teams[1-p.team][0];
-      const side=Math.abs(v?.y||0)>.2?Math.sign(v.y):(g.y>=mid?-1:1);
+      const directed=Math.abs(v?.y||0)>.2;
+      let side=directed?Math.sign(v.y):(g.y>=mid?-1:1);
+      if(!p.team&&s.level===0&&!directed&&goalY==null){
+        // A neutral kick uses the unmarked corner when the far one is blocked.
+        if(lane(s,right,mid+side*53)<32&&lane(s,right,mid-side*53)>38)side*=-1;
+      }
       const shift=s.kid||!s.level||Math.abs(v?.y||0)>.2?53:51;
       const y=goalY==null?mid+side*shift:clamp(goalY,246,442);
       return {kind,x:p.team?left:right,y,receiver:null,power};
@@ -119,7 +151,12 @@ window.Five=(()=>{
     const q=receiver||outlet(s,p,v);
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(68+power*66,dist(p,q)*.57):0;
-    const anticipation=Math.min(.24,dist(q,s.ball)/1100);
+    let anticipation=Math.min(.24,dist(q,s.ball)/1100);
+    if(!p.team&&s.level===0&&kind==='pass'){
+      // Don't lead a teammate into an opponent if the ball can reach their feet.
+      const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
+      if(ahead<50&&lane(s,q.x,q.y)>ahead)anticipation=0;
+    }
     return {kind,x:clamp(q.x+lead*dir+q.vx*anticipation,105,895),
       y:clamp(q.y+q.vy*anticipation,108,579),receiver:q,power};
   }
@@ -129,7 +166,9 @@ window.Five=(()=>{
   function release(s,a){
     const p=s.owner,shot=a.kind==='shoot',b=s.ball;
     const dx=shot?sign(p)*Math.max(6,sign(p)*(a.x-b.x)):a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1;
-    const speed=shot?540+290*a.power:400+190*a.power;
+    const floor=p.team?0:(shot?[.73,.61,0]:[.51,.39,0])[s.level];
+    const power=Math.max(a.power,floor);
+    const speed=shot?540+290*power:400+190*power;
     s.flight={kind:shot?'shot':'pass',from:p,x:a.x,y:a.y,vx:dx/d*speed,vy:dy/d*speed,
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d};
     s.stats[p.team][shot?'shots':'passes']++;
@@ -158,6 +197,12 @@ window.Five=(()=>{
   function steer(s,p,dt){
     const v=s.input,d=Math.min(1,Math.hypot(v.x,v.y)),base=s.kid?164:188;
     let x=p.x+v.x*180,y=p.y+v.y*180,speed=base*d*(s.dash?1.4:1);
+    // Assist the selected defender until the user takes over. Hard stays manual.
+    if(s.level<2&&!d&&!s.target&&!s.press&&!s.contain&&
+        (s.possession===1||s.flight?.kind==='loose')){
+      const t=window.FiveAI.target(s,p);
+      move(p,t.x,t.y,t.speed*(s.level===0?.62:.48),dt);return;
+    }
     if(s.target){
       x=s.target.x;y=s.target.y;speed=base*(s.dash?1.4:1);
       if(dist(p,s.target)<5)s.target=null;
@@ -174,6 +219,7 @@ window.Five=(()=>{
     const p=s.owner;
     if(!p)return;
     s.held+=dt;
+    if(s.space>0)s.space-=dt*(1+p.speed*(s.level===0?1.6:1.2));
     if(p.gk){
       if(s.held>.68)release(s,plan(s,'pass',.55,{}));
       return;
@@ -261,9 +307,10 @@ window.Five=(()=>{
     for(const x of [left,right])for(const y of [goalTop,goalBottom]){
       check(hit(b,x,y,x,y,r+postR),'post',{x,y});
     }
-    if(!p||(!p.gk&&s.shield<=0)){
+    if(!p||!p.gk){
       for(const q of s.players){
         if(p?.team===q.team||q.recover>0)continue;
+        if(p&&s.shield>0&&(!q.gk||s.level===2))continue;
         if(f?.from===q&&f.elapsed<.17)continue;
         if(f?.kind==='shot'&&f.from.team===q.team)continue;
         check(hit(b,q.ox,q.oy,q.x,q.y,r+q.reach),'take',q);
@@ -333,5 +380,5 @@ window.Five=(()=>{
       s.acc-=tick;step(s,tick);
     }
   }
-  return {make,start,advance,select,change,direction,run,kick,aim};
+  return {make,start,advance,select,change,direction,run,kick,aim,suggestion};
 })();
