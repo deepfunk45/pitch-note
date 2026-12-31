@@ -3,6 +3,10 @@ window.Match=(()=>{
   const S=window.Soccer,B=window.Playbook;
   let active=null,audio;
   const paths={
+    pause:'M8 5v14M16 5v14',resume:'M6 4l13 8-13 8Z',
+    expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',shrink:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
+    through:'M3 17l3-3m3-3 3-3m4-3h5v5m-8 3 8-8M9 20h4m4 0h4',
+    dash:'m3 5 7 7-7 7m10-14 7 7-7 7',
     controller:'M7 6h10c3 0 4 4 5 12 0 3-3 3-5 0l-2-2H9l-2 2c-2 3-5 3-5 0C3 10 4 6 7 6Zm-1 5h4M8 9v4m7-1h.1m2.8-2h.1',
     redo:'M3 5v6h6M4 10a8 8 0 1 1 2 8', help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9.3 9a2.8 2.8 0 1 1 4.4 2.5c-1 .7-1.7 1.1-1.7 2.5M12 17h.01',
     mute:'M3 9h4l5-5v16l-5-5H3zm13 0 5 6m-5 0 5-6',sound:'M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
@@ -50,27 +54,35 @@ window.Match=(()=>{
     const solo=Number.isInteger(+slot)&&+slot>0&&+slot<=9?+slot-1:null;
     const rec=B.read(kid),history=[],results=[],abort=new AbortController(),keys=new Set();
     const on=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:abort.signal});
-    let s,raf,last=0,drawn=-1,doneAt=null,reported=false,joystick=null,drag=null,aim=null;
+    let s,raf,last=0,drawn=-1,doneAt=null,reported=false,joystick=null,drag=null,controls;
+    const pref=B.key(kid)+':pace',pad=window.PlayPad(),fingers=new Map();
+    let live=true,paused=false,padMoving=false,padPresent=false,opened=false;
+    try{live=localStorage.getItem(pref)!=='study'}catch{}
+    const orientation=window.matchMedia('(orientation:landscape) and (max-height:540px) and (min-width:530px)');
     const ctx=active={rec,solo,type:0,dispose(){
-      abort.abort();cancelAnimationFrame(raf);active=null;
+      document.body.classList.remove('match-focus');abort.abort();cancelAnimationFrame(raf);active=null;
     }};
     const info=$('#info'),drawer=$('#drawer');
     main.innerHTML='<div class="game-shell">'+
-      '<div class="game-meta"><div class="rounds"></div><div class="game-tools">'+
+      '<div class="game-meta"><div class="game-progress"><div class="rounds"></div>'+button('pace','','pace')+'</div><div class="game-tools">'+
         button('sound','','game-tool')+button('restart',icon('redo',19),'game-tool',text('配置をリセット','やりなおす'))+
-        button('help',icon('help',20),'game-tool',text('操作方法','あそびかた'))+'</div></div>'+
+        button('help',icon('help',20),'game-tool',text('操作方法','あそびかた'))+
+        button('pause',icon('pause',18),'game-tool',text('一時停止','とめる'))+
+        button('expand','','game-tool')+'</div></div>'+
       '<div class="game-head"><h1></h1><span class="game-badge"></span></div>'+
       '<div class="mission"><span></span>'+(kid?button('listen',icon('sound',17),'say','きく'):'')+'</div>'+
       '<div class="game-card"><div class="ground">'+
         '<canvas width="1500" height="960" tabindex="0" role="application"></canvas>'+
         '<div class="clock" hidden></div><div class="banner" hidden></div></div>'+
-      '<div class="match-pad"><div class="stick" aria-hidden="true"><div class="knob">'+icon('move',24)+'</div></div>'+
+      '<div class="match-pad"><div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
       '<div class="touch-hint"></div><div class="actions">'+
-        button('pass','','pass-btn')+button('shoot','','shoot-btn')+'</div></div>'+
-      '<div class="match-pad aim-pad" aria-live="polite" hidden></div>'+
+        button('through','','through-btn')+button('shoot','','shoot-btn')+
+        button('pass','','pass-btn')+button('dash',icon('dash',20)+'<span>ダッシュ</span>','dash-btn')+'</div></div>'+
+      '<div class="pause-layer" hidden>'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+'</div>'+
       '<div class="outcome" aria-live="polite" hidden></div></div>'+
       '<div class="game-lower"><a id="back-lesson"></a><button type="button" data-game="help">'+icon('controller',19)+text('操作方法','あそびかた')+'</button></div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
+    const shell=$('.game-shell'),buttons=$('.actions'),hint=$('.touch-hint');
     const render=window.makeArena(canvas,kid);
     const soundBtn=main.querySelector('[data-game=sound]');
     function soundUI(){
@@ -99,50 +111,65 @@ window.Match=(()=>{
         '<b>'+round+' <span>/ 5</span></b><div class="round-track">'+Array.from({length:5},(_,i)=>'<i class="'+(i<results.length?(results[i]?'hit':'miss'):i===round-1?'here':'')+'"></i>').join('')+'</div>';
       $('.game-badge').innerHTML=starRow(B.stars(rec.scores[s.type]));
     }
+    const tool=name=>shell.querySelector('[data-game="'+name+'"]');
+    function paceUI(){
+      const el=tool('pace');
+      el.classList.toggle('live',live);
+      el.textContent=live?'ライブ':'じっくり';
+      el.title=live?text('じっくりに切替','とまって かんがえる'):text('ライブに切替','ライブに する');
+      el.setAttribute('aria-pressed',String(live));
+    }
+    function focusView(on){
+      opened=on;
+      document.body.classList.toggle('match-focus',on);
+      const btn=tool('expand');
+      btn.title=on?text('元の画面へ','もどる'):text('画面を広げる','おおきくする');
+      btn.setAttribute('aria-label',btn.title);
+      btn.setAttribute('aria-pressed',String(on));
+      btn.innerHTML=icon(on?'shrink':'expand',18);
+    }
+    function pause(value){
+      paused=value&&!s.end;
+      release();last=0;
+      $('.pause-layer').hidden=!paused;
+      const el=tool('pause');
+      el.title=paused?text('再開','つづける'):text('一時停止','とめる');
+      el.setAttribute('aria-label',el.title);
+      el.innerHTML=icon(paused?'resume':'pause',18);
+    }
     function actions(){
-      const come=s.type===7 && s.owner!==s.user;
+      const come=s.type===7&&s.owner!==s.user&&!s.flight;
       const defense=s.type===8;
-      const a=$('.pass-btn'),b=$('.shoot-btn');
-      a.hidden=s.type===0||defense;
+      const mode=defense?'defend':come?'call':s.type===0?'finish':'attack';
+      buttons.dataset.mode=mode;
+      const a=tool('pass'),b=tool('shoot'),c=tool('through');
+      a.hidden=s.type===0;
       b.hidden=come;
-      a.innerHTML=icon('pass',19)+'<span>'+(come?text('呼ぶ','よぶ'):'パス')+'</span>';
-      b.innerHTML=icon(defense?'shield':'shoot',21)+'<span>'+(defense?text('寄せる','よせる'):'シュート')+'</span>';
-      $('.touch-hint').innerHTML=defense?text('相手の前へ移動<br>近づくと自動で奪う','まえに でよう！'):
-        come?text('移動してパスを呼ぶ','うごいて よぼう！'):text('ピッチをタップで移動<br>味方でパス・ゴールでシュート','いく ところを<br>タップ！');
-      const keys=defense?'Zで寄せる。':come?'Xでパスを呼ぶ。':(a.hidden?'':'Xでパス、')+'Zでシュート。';
+      c.hidden=come||defense||s.type===0;
+      a.innerHTML=icon(defense?'shield':'pass',19)+'<span>'+(come?text('呼ぶ','よぶ'):defense?text('プレス','よせる'):'パス')+'</span>';
+      b.innerHTML=icon(defense?'shield':'shoot',20)+'<span>'+(defense?text('対応','ふさぐ'):'シュート')+'</span>';
+      c.innerHTML=icon('through',20)+'<span>スルー</span>';
+      showHint();
+      const keys=defense?'Xでプレス、Zで対応。':come?'Xでパスを呼ぶ。':(a.hidden?'':'Xでパス、Cでスルーパス、')+'Zでシュート。';
       canvas.setAttribute('aria-label',$('.mission span').textContent+' '+text('矢印キーで移動。'+keys,'いく ところを タップ。'));
     }
+    function showHint(){
+      const mode=buttons.dataset.mode;
+      const hints={
+        defend:text('プレスで追う · 対応でコースを切る','よせる・ふさぐ'),
+        call:text('線を見てパスを呼ぶ','せんを みて よぼう'),
+        finish:text('上下で狙い、離してシュート','すみを ねらおう'),
+        attack:text('スティックで狙い、離してキック','むけて はなそう')
+      };
+      hint.innerHTML=padPresent?icon('controller',18)+text('パッド接続中','つながったよ！'):hints[mode];
+    }
     function release(){
-      joystick=drag=null;keys.clear();knob.style.transform='';
-      if(s)S.steer(s,0,0);
+      joystick=drag=null;keys.clear();knob.style.transform='';stick.classList.remove('active');
+      controls?.clear();fingers.clear();padMoving=false;pad.reset();
+      for(const b of buttons.children)b.classList.remove('pressed','buffered');
     }
-    // On repeat attempts, the player makes the decision previously assisted
-    // by the pass/shot button. Direct taps on the field still work in one step.
-    const pad=$('.match-pad'),chooser=$('.aim-pad');
-    function aimMode(action){
-      release();
-      aim=action;
-      chooser.hidden=!aim;
-      pad.hidden=!!aim;
-      if(!aim)return;
-      const pass=aim==='pass';
-      const targets=S.candidates(s).sort((a,b)=>a.y-b.y);
-      chooser.classList.toggle('pass',pass);
-      const choices=[0,1].map(i=>{
-        const where=i?text('下','した'):text('上','うえ');
-        const label=pass?targets[i].num+text('番','ばん'):where;
-        return button(i?'lower':'upper','<span>'+(i?'↓':'↑')+'</span>'+label,'pick');
-      });
-      chooser.innerHTML=button('cancel',icon('close'),'cancel-aim',text('戻る','もどる'))+
-        '<strong>'+(pass?text('誰にパス？','だれに パス？'):text('どちらに打つ？','どっちへ？'))+'</strong>'+choices.join('');
-      if(document.activeElement===document.body)chooser.querySelector('.pick').focus({preventScroll:true});
-    }
-    function aimAt(bottom){
-      const pass=aim==='pass';
-      aimMode(null);
-      if(pass)S.pass(s,S.candidates(s).sort((a,b)=>a.y-b.y)[+bottom]);
-      else S.shoot(s,bottom?418:270);
-    }
+    paceUI();focusView(orientation.matches);
+    on(orientation,'change',e=>focusView(e.matches));
     function begin(same=false){
       release();
       if(!same){
@@ -151,8 +178,8 @@ window.Match=(()=>{
         history.push(ctx.type);
       }
       const seed=same?s.seed:Math.floor(Math.random()*4294967296);
-      s=S.make(ctx.type,seed,kid,same?s.rank:B.stars(rec.scores[ctx.type]));
-      reported=false;doneAt=null;drawn=-1;aimMode(null);
+      s=S.make(ctx.type,seed,kid,same?s.rank:B.stars(rec.scores[ctx.type]),live);
+      reported=false;doneAt=null;drawn=-1;controls=window.FootControls(s);pause(false);tool('pause').disabled=false;
       const d=B.drills[s.type];
       $('.game-head h1').textContent=d.title[k];$('.mission span').textContent=d.goal[k];
       if(kid){delete $('.mission .say').dataset.hint;$('.mission .say').setAttribute('aria-label','きく')}
@@ -173,7 +200,7 @@ window.Match=(()=>{
         lessonLink.innerHTML=icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[c][+i-1].title;
       }
       actions();updateRounds();updateMenu();
-      if(same||history.length>1)main.scrollIntoView({block:'nearest'});
+      if(!opened&&(same||history.length>1))main.scrollIntoView({block:'nearest'});
     }
     function offsideGuide(){
       release();
@@ -192,27 +219,27 @@ window.Match=(()=>{
     function help(){
       release();
       const lines=kid?[
-        ['move','きいろの ▼ が きみ。いきたい ところを タップ。'],
-        ['pass','あおの なかまを タップで パス。'],
-        ['shoot','ゴールの すみを タップ！'],
-        ['controller','ほしを とると、パスや シュートの むきを えらべるよ。'],
-        ['star','できたら ほし。ちがう ばしょで 3かい やろう。']
+        ['move','ひだりの ○ で うごこう。'],
+        ['dash','ダッシュを おしながら はしろう。'],
+        ['pass','パスは あしもと。スルーは なかまの まえへ！'],
+        ['shoot','ながく おすと つよくなるよ。はなすと キック！'],
+        ['shield','よせて おいかけよう。ふさいで ゴールを まもろう。']
       ]:[
-        ['move','黄色い▼が操作する選手。ピッチをタップ、または左のスティックで移動。'],
-        ['pass','味方をタップしてパス。受け手に操作が移る。ボタンなら空いた味方を優先。'],
-        ['shoot','ゴールをタップして狙う。シュートボタンはGKから遠い側を狙う。'],
-        ['controller','星を取ったら、パス先が2人のときとGKとの1対1では、ボタンでも方向を選ぼう。上下キーでも選択できます。'],
-        ['controller','キーボードは矢印かWASDで移動、Xでパス、Zでシュート。守備ではZで寄せる。'],
-        ['star','各テーマで3回成功すると星が3つ。おまかせでは苦手な場面を繰り返す。']
+        ['move','左スティックで移動。ダッシュを押しながら走り、そのままキックへ指を滑らせられます。'],
+        ['pass','味方に向けてパス。スルーなら走る先へ。ボールが来る前に次のキックも入力できます。'],
+        ['shoot','上下でコースを狙い、長押しで強さを決め、離してキック。方向を入れないと自動で狙います。'],
+        ['shield','守備はプレス長押しで追い、対応でゴールへの道をふさぎます。'],
+        ['controller','矢印かWASDで移動、Shiftでダッシュ。Xでパス、Cでスルー、Zでシュート、Pで一時停止。守備はXでプレス、Zで対応。'],
+        ['controller','標準ゲームパッドは左スティックで移動、右トリガーでダッシュ。右側の下でパス、上でスルー、左でシュート。守備は下でプレス、左トリガーで対応。']
       ];
       info.innerHTML='<div class="row sides"><h2 id="info-title">'+text('操作方法','あそびかた')+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
         lines.map(([i,l])=>'<p class="game-how">'+icon(i)+'<span>'+l+'</span></p>').join('')+
-        '<p class="rule-note">'+text('操作を休むと時間も止まります。少人数の練習用ルールで、オフサイド判定は専用の練習のみです。','とまると あいても とまるよ。')+'</p>';
+        '<p class="rule-note">'+text('「ライブ」は一度動くと試合が進みます。押すと「じっくり」に切り替わり、止まって考えられます。ピッチをタップする操作も使えます。','ライブを おすと「じっくり」。とまると あいても とまるよ。')+'</p>';
       info.showModal();
     }
     function report(t){
       if(reported)return;
-      reported=true;doneAt=t;release();
+      reported=true;doneAt=t;release();tool('pause').disabled=true;
       results.push(s.end.win);B.mark(rec,s,window.practice.today());
       if(!B.save(kid,rec))notify(text('この端末では記録は一時的です','きろくが のこらないよ'));
       updateRounds();updateMenu();
@@ -246,37 +273,82 @@ window.Match=(()=>{
       if(cmd==='listen'){speak($('.mission .say').dataset.hint||$('.mission span').textContent);return}
       if(cmd==='help'){help();return}
       if(cmd==='offside'){offsideGuide();return}
-      if(cmd==='cancel'){aimMode(null);return}
-      if(cmd==='upper'||cmd==='lower'){if(aim)aimAt(cmd==='lower');return}
-      if(cmd==='next'||cmd==='retry'){next(cmd==='retry');return}
-      if(cmd==='restart'){if(s.end)next(!s.end.win);else begin(true);return}
-      if(s.end||s.flight||aim)return;
-      if(cmd==='pass'){
-        if(s.rank&&S.candidates(s).length>1)aimMode(cmd);
-        else S.pass(s);
+      if(cmd==='pace'){
+        live=!live;s.live=live;
+        try{localStorage.setItem(pref,live?'live':'study')}catch{}
+        paceUI();
+        notify(live?text('ライブ　操作後も試合が進みます','ライブ　あいても うごくよ'):text('じっくり　止まって考えられます','とまって かんがえよう'));
         return;
       }
-      if(cmd==='shoot'){
-        if(s.type===8)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
-        else if(s.owner!==s.user)S.pass(s);
-        else if(s.rank&&s.type===0)aimMode(cmd);
-        else S.shoot(s);
+      if(cmd==='expand'){focusView(!opened);return}
+      if(cmd==='pause'){if(!s.end)pause(!paused);return}
+      if(cmd==='next'||cmd==='retry'){next(cmd==='retry');return}
+      if(cmd==='restart'){if(s.end)next(!s.end.win);else begin(true)}
+    }
+    function translate(kind){
+      if(s.type!==8)return kind;
+      if(kind==='pass')return 'press';
+      if(kind==='shoot')return 'match';
+      return kind;
+    }
+    const blocked=()=>s.end||paused||drawer.open||info.open||document.hidden;
+    // A button has its own pointer. Releasing one thumb never releases the other.
+    function down(id,kind){
+      if(blocked())return;
+      unlock();controls.press(id,translate(kind),performance.now());
+    }
+    function up(id,cancel=false){
+      controls.lift(id,performance.now(),cancel);
+    }
+    function lightButtons(){
+      for(const b of buttons.children){
+        const kind=translate(b.dataset.game);
+        b.classList.toggle('pressed',controls.holding(kind));
+        b.classList.toggle('buffered',controls.buffered()===kind);
       }
     }
     on(document,'click',e=>{
       const el=e.target.closest('[data-game]');
       if(!el)return;
+      if(buttons.contains(el)){
+        // Assistive technologies/space/enter generate a click without pointer input.
+        if(!e.detail){down('click',el.dataset.game);up('click')}
+        return;
+      }
       unlock();command(el.dataset.game);
+    });
+    on(buttons,'contextmenu',e=>e.preventDefault());
+    on(buttons,'pointerdown',e=>{
+      const el=e.target.closest('button');
+      if(!el||e.button!==0||blocked())return;
+      e.preventDefault();
+      const id=e.pointerId;
+      buttons.setPointerCapture(id);
+      fingers.set(id,el.dataset.game);
+      down(id,el.dataset.game);lightButtons();
+    });
+    on(buttons,'pointermove',e=>{
+      const id=e.pointerId;
+      if(!fingers.has(id)||blocked())return;
+      const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('button');
+      if(!el||!buttons.contains(el)||el.dataset.game===fingers.get(id))return;
+      up(id,true);
+      fingers.set(id,el.dataset.game);down(id,el.dataset.game);
+      lightButtons();
+    });
+    for(const name of ['pointerup','lostpointercapture','pointercancel'])on(buttons,name,e=>{
+      if(!fingers.delete(e.pointerId))return;
+      up(e.pointerId,name!=='pointerup');lightButtons();
     });
     function point(e){
       const r=canvas.getBoundingClientRect();
-      return {x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*640/r.height};
+      const scale=Math.min(r.width/1000,r.height/640);
+      return {x:500+(e.clientX-r.left-r.width/2)/scale,y:320+(e.clientY-r.top-r.height/2)/scale};
     }
     function tap(p){
-      if(s.end||s.flight)return;
-      if(aim)aimMode(null);
+      if(blocked()||s.flight)return;
       if(s.type===8){
-        if(S.dist(s.owner,p)<64)command('shoot');
+        if(S.dist(s.owner,p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
         else S.run(s,p.x,p.y);
         return;
       }
@@ -292,8 +364,7 @@ window.Match=(()=>{
       else S.run(s,p.x,p.y);
     }
     on(canvas,'pointerdown',e=>{
-      if(s.end||s.flight||e.button!==0)return;
-      if(aim)aimMode(null);
+      if(blocked()||s.flight||e.button!==0||drag)return;
       unlock();canvas.focus({preventScroll:true});
       canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,start:point(e),moved:false};
     });
@@ -309,65 +380,117 @@ window.Match=(()=>{
       else S.run(s,point(e).x,point(e).y);
       drag=null;
     });
-    on(canvas,'pointercancel',release);
-    const joystickMove=e=>{
+    on(canvas,'pointercancel',()=>{drag=null});
+    function direct(x,y){
+      const d=Math.max(1,Math.hypot(x,y));
+      const radius=stick.clientWidth*.285;
+      knob.style.transform='translate('+(x/d*radius)+'px,'+(y/d*radius)+'px)';
+      stick.classList.toggle('active',!!(x||y));
+      controls.direction(x/d,y/d,performance.now());
+    }
+    function joystickMove(e){
       if(e.pointerId!==joystick)return;
       const r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
-      const radius=r.width*.28,d=Math.max(radius,Math.hypot(x,y));
-      knob.style.transform='translate('+(x/d*radius)+'px,'+(y/d*radius)+'px)';
-      S.steer(s,x/d,y/d);
-    };
+      const dead=r.width*.055, len=Math.hypot(x,y);
+      const scale=Math.max(0,Math.min(1,(len-dead)/(r.width*.29)))/(len||1);
+      direct(x*scale,y*scale);
+    }
     on(stick,'pointerdown',e=>{
-      if(s.end||e.button!==0)return;
-      unlock();joystick=e.pointerId;stick.setPointerCapture(e.pointerId);joystickMove(e);
+      if(blocked()||e.button!==0||joystick!==null)return;
+      e.preventDefault();unlock();joystick=e.pointerId;stick.setPointerCapture(e.pointerId);joystickMove(e);
     });
     on(stick,'pointermove',joystickMove);
-    for(const name of ['pointerup','lostpointercapture','pointercancel'])on(stick,name,e=>{if(e.pointerId===joystick)release()});
-    const axis=()=>S.steer(s,
+    for(const name of ['pointerup','lostpointercapture','pointercancel'])on(stick,name,e=>{
+      if(e.pointerId===joystick){joystick=null;axis()}
+    });
+    const axis=()=>direct(
       Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),
       Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w')));
+    const commands={x:'pass',z:'shoot',c:'through',shift:'dash'};
+    const arrows=['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'];
     on(window,'keydown',e=>{
       if(info.open||drawer.open||e.metaKey||e.ctrlKey||e.altKey)return;
       const key=e.key.toLowerCase();
       if(e.target?.dataset?.game==='offside'&&['enter',' '].includes(key)){e.preventDefault();offsideGuide();return}
-      if(aim){
-        if(['arrowup','arrowdown','w','s','escape'].includes(key)){
-          e.preventDefault();
-          if(!e.repeat){if(key==='escape')aimMode(null);else aimAt(key==='arrowdown'||key==='s')}
-        }
-        return;
-      }
-      if(!['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d','x','z','r'].includes(key))return;
-      e.preventDefault();
+      if(!(arrows.includes(key)||commands[key]||['p','r','escape'].includes(key)))return;
+      if(key!=='shift')e.preventDefault();
       if(e.repeat)return;
-      unlock();
-      if(key==='x'||key==='z'||key==='r')command(({x:'pass',z:'shoot',r:'restart'})[key]);
+      if(key==='escape'&&opened){focusView(false);return}
+      if(key==='p'||key==='escape'){command('pause');return}
+      if(key==='r'){command('restart');return}
+      if(blocked())return;
+      if(commands[key])down(key,commands[key]);
       else {keys.add(key);axis()}
     });
-    on(window,'keyup',e=>{if(keys.delete(e.key.toLowerCase()))axis()});
-    on(window,'blur',release);
-    on(document,'visibilitychange',()=>{last=0;release()});
+    on(window,'keyup',e=>{
+      const key=e.key.toLowerCase();
+      if(commands[key])up(key);
+      if(keys.delete(key)&&joystick===null)axis();
+    });
+    function checkPad(){
+      const p=pad.poll();
+      if(padPresent!==p.connected){
+        padPresent=p.connected;showHint();
+        if(!padPresent){
+          if(s.live&&s.started&&!s.end)pause(true);
+          else release();
+        }
+      }
+      if(!p.connected)return;
+      if(s.end){
+        if(p.down.includes('pass'))next(false);
+        else if(p.down.includes('restart')||p.down.includes('shoot'))next(!s.end.win);
+        return;
+      }
+      if(p.down.includes('pause')){command('pause');return}
+      if(p.down.includes('restart')){command('restart');return}
+      if(paused)return;
+      if(p.down.includes('cancel')){release();return}
+      if(joystick===null&&!keys.size){
+        if(p.x||p.y){padMoving=true;direct(p.x,p.y)}
+        else if(padMoving){padMoving=false;direct(0,0)}
+      }
+      for(const kind of p.down)down('pad-'+kind,kind);
+      for(const kind of p.up)up('pad-'+kind);
+      if(p.dash){if(!controls.holding('dash'))down('pad-dash','dash')}else up('pad-dash');
+      if(p.matchup&&s.type===8){if(!controls.holding('match'))down('pad-mark','match')}else up('pad-mark');
+    }
+    function suspend(){
+      if(s.live&&s.started&&!s.end)pause(true);
+      else release();
+    }
+    on(window,'blur',suspend);
+    on(document,'visibilitychange',()=>{last=0;if(document.hidden)suspend()});
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let obscured=false;
     function frame(ms){
-      const t=ms/1000,dt=Math.min(.06,last?t-last:0);last=t;
-      if(!drawer.open&&!info.open&&!document.hidden&&!aim){
-        const resting=!s.target&&!s.flight&&!s.input.x&&!s.input.y&&!s.events.length;
-        if(resting&&drawn>=0&&t-drawn<1/12&&(!s.end||t-doneAt>2.6)){
-          raf=requestAnimationFrame(frame);return;
-        }
-        drawn=t;
-        S.advance(s,dt);
-        for(const event of s.events){
-          ping(rec,event);
-          if(event==='receive')actions();
-        }
-        s.events.length=0;
-        if(s.type===5)$('.clock').textContent=Math.max(0,s.timeLimit-s.clock).toFixed(1)+' s';
-        if(s.end&&!reported)report(t);
-        const age=doneAt===null?0:t-doneAt;
-        render(s,reduce?0:t,reduce&&s.end?4:age);
-      }else release();
+      const t=ms/1000,dt=Math.min(.075,last?t-last:0);last=t;
       raf=requestAnimationFrame(frame);
+      if(drawer.open||info.open||document.hidden){
+        if(!obscured)release();
+        obscured=true;return;
+      }
+      obscured=false;checkPad();
+      if(paused)return;
+      controls.update(ms);
+      const resting=!(s.live&&s.started&&!s.end)&&!s.charge&&!s.target&&!s.flight&&!s.input.x&&!s.input.y&&!s.events.length&&!s.dash;
+      if(resting&&drawn>=0&&t-drawn<1/15&&(!s.end||t-doneAt>2.6))return;
+      drawn=t;
+      S.advance(s,dt);
+      controls.update(ms);
+      for(const event of s.events){
+        ping(rec,event);
+        if(event==='receive'||event==='pass'&&s.type===7)actions();
+      }
+      s.events.length=0;
+      lightButtons();
+      if(s.type===5){
+        const clock=$('.clock'),time=Math.max(0,s.timeLimit-s.clock).toFixed(1)+' s';
+        if(clock.textContent!==time)clock.textContent=time;
+      }
+      if(s.end&&!reported)report(t);
+      const age=doneAt===null?0:t-doneAt;
+      render(s,reduce?0:t,reduce&&s.end?4:age);
     }
     begin();raf=requestAnimationFrame(frame);
   }

@@ -13,7 +13,7 @@ const {Soccer:S,Playbook:P}=window;
 const seedFor=i=>(Math.imul(2654435761,i)+2831)>>>0;
 const mirror=(s,y)=>s.flip?688-y:y;
 const positions=s=>JSON.stringify(s.players.map(p=>[p.num,p.x,p.y]));
-const id=s=>JSON.stringify({type:s.type,seed:s.seed,kid:s.kid,rank:s.rank});
+const id=s=>JSON.stringify({type:s.type,seed:s.seed,kid:s.kid,rank:s.rank,live:s.live});
 
 // Each action corresponds to a pitch tap, a teammate number or a button.
 // Mirror the reference moves when a drill starts on the opposite wing.
@@ -66,9 +66,9 @@ for(const [type,route] of routes.entries()){
       layouts.add(initialPositions);
       flips.add(initial.flip);
       marks.add(initial.mark);
-      for(let rank=0;rank<=3;rank++){
-        const s=S.make(type,seed,kid,rank);
-        assert.equal(positions(s),positions(S.make(type,seed,kid,rank)),'Seed and rank must reproduce the layout');
+      for(const live of [false,true])for(let rank=0;rank<=3;rank++){
+        const s=S.make(type,seed,kid,rank,live);
+        assert.equal(positions(s),positions(S.make(type,seed,kid,rank,live)),'Seed and rank must reproduce the layout');
         if(type===7)assert.equal(s.user.x>s.reds[1].x,rank>=1 && s.mark);
         play(s,route(s),[120,60,30,45][i%4]);
         if(!s.end?.win)assert.fail(id(s)+' '+(s.end?.kind||'unfinished'));
@@ -90,8 +90,8 @@ for(const [type,route] of routes.entries()){
     assert.equal(marks.size,2);
   }
 }
-assert.equal(scenarios,21600);
-console.log('✓ 21,600 routes completed (9 drills × 2 modes × 300 layouts × 4 ranks).');
+assert.equal(scenarios,43200);
+console.log('✓ 43,200 routes completed (9 drills × 2 age groups × 300 layouts × 4 ranks × 2 clock modes).');
 
 for(const kid of [true,false]){
   // Judge position at release. Being level is legal, running past later is legal.

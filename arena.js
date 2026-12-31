@@ -54,13 +54,100 @@
     ellipse(c,spot.x,spot.y,6,5,'#7bffbd');
     c.restore();
   }
-  function goals(c,pulse){
+  const mint='#6bffdc',sky='#82e4ff';
+  function direction(c,p,input,scale,dash){
+    const angle=Math.atan2(input.y,input.x);
+    // Offset toward the shoulders when heading upfield, clear of the player.
+    const lift=Math.max(0,-Math.sin(angle));
+    c.save();
+    c.translate(p.x,p.y-5*scale);
+    c.rotate(angle);
+    const reach=(dash?69:59)*scale+lift*lift*55*scale;
+    // Along the touchlines keep the chevron in view.
+    const xLimit=(Math.cos(angle)>0?W-p.x-15:p.x-15)/Math.abs(Math.cos(angle));
+    const yLimit=(Math.sin(angle)>0?H-p.y-10:p.y-20)/Math.abs(Math.sin(angle));
+    c.translate(Math.min(reach,xLimit,yLimit),0);
+    c.scale(scale,scale);
+    c.beginPath();c.moveTo(-10,-13);c.lineTo(8,0);c.lineTo(-10,13);
+    if(dash){c.moveTo(-23,-13);c.lineTo(-5,0);c.lineTo(-23,13)}
+    stroke(c,'#03213eb0',10);
+    stroke(c,dash?gold:white,5.7);
+    c.restore();
+  }
+  function turf(c,p,t){
+    if(p.speed<.35||!t)return;
+    c.save();
+    c.translate(p.x,p.y-11);c.rotate(Math.atan2(p.dy,p.dx));
+    for(const sign of [-1,1]){
+      const tail=72+sign*12*Math.sin(t*22);
+      c.beginPath();c.moveTo(-13,sign*11);c.lineTo(-tail,sign*15);
+      c.lineTo(-25,sign*17);c.closePath();
+      c.fillStyle='#fff7b291';c.fill();
+    }
+    for(let i=0;i<8;i++){
+      const phase=(t*3.6+i*.37)%1;
+      const y=(i%2?1:-1)*(8+phase*(9+i));
+      c.globalAlpha=1-phase;
+      c.fillStyle=i%3?'#bdec70':'#247838';
+      c.fillRect(-21-58*phase,y,8,4);
+    }
+    c.restore();
+  }
+  function receiver(c,p,scale,color){
+    const r=32*scale;
+    ellipse(c,p.x,p.y,r,r*.48,'#0c688488');
+    ellipse(c,p.x,p.y,r,r*.48,dark,9);
+    ellipse(c,p.x,p.y,r,r*.48,color,5.5);
+    for(const sign of [-1,1]){
+      c.beginPath();
+      c.moveTo(p.x+sign*(r+17),p.y-8);
+      c.lineTo(p.x+sign*(r+9),p.y);
+      c.lineTo(p.x+sign*(r+17),p.y+8);
+      stroke(c,dark,8);stroke(c,color,4.4);
+    }
+  }
+  function guide(c,origin,target,color,t,through){
+    if(!target)return;
+    c.save();
+    c.beginPath();c.moveTo(origin.x,origin.y);c.lineTo(target.x,target.y);
+    c.setLineDash([13,13]);c.lineDashOffset=-t*42;
+    stroke(c,'#00213a95',9);stroke(c,color,4.6);
+    c.setLineDash([]);
+    if(through){
+      ellipse(c,target.x,target.y,17,12,dark,8);
+      ellipse(c,target.x,target.y,17,12,color,4.6);
+      ellipse(c,target.x,target.y,6,4.5,white);
+    }
+    c.restore();
+  }
+  function gauge(c,p,charge,scale){
+    const width=106*scale;
+    const y=Math.max(8,p.y-119*scale);
+    const x=Math.max(10,Math.min(W-width-10,p.x-width/2));
+    const power=Math.max(0,Math.min(1,charge.power));
+    c.save();c.translate(x,y);
+    c.beginPath();
+    if(c.roundRect)c.roundRect(-5,-5,width+10,24,7);
+    else c.rect(-5,-5,width+10,24);
+    c.fillStyle='#031732f7';c.fill();stroke(c,'#ffffffc9',2);
+    const colors=['#7deeff',mint,'#aff95e',gold,'#ffa83c'];
+    const unit=width/colors.length;
+    for(let i=0;i<colors.length;i++){
+      c.fillStyle='#415778';c.fillRect(i*unit,0,unit-2,14);
+      c.fillStyle=colors[i];
+      c.fillRect(i*unit,0,(unit-2)*Math.max(0,Math.min(1,power*colors.length-i)),14);
+    }
+    c.fillStyle=white;c.fillRect(width*power-2,-1,4,16);
+    c.restore();
+  }
+  function goals(c,pulse,aim){
     for(const y of [270,418]){
+      if(aim&&aim!==y)continue;
       const x=950;
       ellipse(c,x,y,19+pulse*3,19+pulse*3,'#acf5754a');
       ellipse(c,x,y,15,15,'#0c4261e6');
-      ellipse(c,x,y,15,15,white,2.8);
-      ellipse(c,x,y,6.8,6.8,'#99ff90');
+      ellipse(c,x,y,15,15,aim?gold:white,aim?5:2.8);
+      ellipse(c,x,y,6.8,6.8,aim?gold:'#99ff90');
       c.beginPath();
       c.moveTo(x-21,y);c.lineTo(x-12,y);c.moveTo(x+12,y);c.lineTo(x+21,y);
       c.moveTo(x,y-21);c.lineTo(x,y-12);c.moveTo(x,y+12);c.lineTo(x,y+21);
@@ -130,13 +217,32 @@
       const b=s.ball;
       if(b.x!==lastX||b.y!==lastY){lastX=b.x;lastY=b.y;moved=t}
       if(s.type===7&&!s.passes.length)boundary(c,s.reds[1].x);
-      if(!defense&&!s.end&&!s.flight&&s.owner===s.user)goals(c,pulse);
-      trace(c,s.trail,Math.max(0,1-(t-moved)*3.5),s.flight?.kind==='shot');
-      destination(c,s.user,s.target,pulse);
+      const control=!s.flight&&!s.end;
+      const stick=control&&Math.hypot(s.input.x,s.input.y)>.18;
+      const charge=control?s.charge:null;
+      const shot=charge?.kind==='shoot';
+      const through=charge?.kind==='through';
+      const color=through?mint:sky;
+      const selected=control&&!defense&&!shot&&(charge||stick&&s.user===s.owner)?window.Soccer.choose(s):null;
+      if(t)trace(c,s.trail,Math.max(0,1-(t-moved)*3.5),s.flight?.kind==='shot');
+      if(!charge)destination(c,s.user,s.target,pulse);
+      if(control&&s.dash)turf(c,s.user,t);
+      if(control&&!defense){
+        const aim=shot?(Math.abs(s.input.y)>.22?344+74*Math.sign(s.input.y):window.Soccer.shotTarget(s)):0;
+        const origin=s.live?s.ball:s.owner;
+        if(shot)guide(c,origin,{x:915,y:aim},gold,t,false);
+        if(s.owner===s.user&&(!charge||shot))goals(c,pulse,aim);
+        if(selected&&charge){
+          const target=window.Soccer.passTarget(s,selected,through,charge.power);
+          guide(c,origin,target,color,t,through||s.user!==s.owner);
+        }
+      }
+      if(stick&&!charge)direction(c,s.user,s.input,scale,s.dash);
       if(!s.end){
         // A thin white ring is a viable receiver; the yellow one is you.
         if(!s.flight && s.owner===s.user){
           for(const p of s.blues)if(p!==s.user&&!p.gk){
+            if(p===selected){receiver(c,p,scale,color);continue}
             ellipse(c,p.x,p.y,27*scale,12*scale,'#1254d748');
             ellipse(c,p.x,p.y,27*scale,12*scale,'#eafaffda',3.4);
           }
@@ -154,6 +260,7 @@
       if(!s.end)pointer(c,s.user,pulse,scale);
       ellipse(c,b.x+1,b.y+8,15,9,'#002a3a75');
       window.drawMatchBall(c,b.x,b.y,b.angle,kid?15.5:14.5);
+      if(charge)gauge(c,s.user,charge,scale);
       if(s.end?.win)cheer(c,celebrationAge);
       c.restore();
     };

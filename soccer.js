@@ -1,5 +1,5 @@
-// Self-paced soccer. World coordinates are the players' feet, in a 1000 x 640 field.
-// The world moves during a run or a kick. No reaction timer runs while deciding.
+// Coordinates are the players' feet, in a 1000 x 640 field.
+// Live play starts at the first movement or kick. Practice pauses between actions.
 window.Soccer = (() => {
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -7,7 +7,7 @@ window.Soccer = (() => {
     let n=seed>>>0;
     return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296};
   }
-  function make(type,seed,kid=false,rank=0){
+  function make(type,seed,kid=false,rank=0,live=false){
     const random=rng(seed);
     const jitter=n=>Math.round(n*(random()*2-1));
     const flip=random()<.5;
@@ -70,13 +70,12 @@ window.Soccer = (() => {
         e=red(661+shift,242+jitter(53),9);
         break;
     }
-    const s={type,seed,kid,rank,flip,mark,blues,reds,gk,clock:0,passes:[],flight:null,
+    const s={type,seed,kid,rank,live,dash:false,vx:0,vy:0,flip,mark,blues,reds,gk,clock:0,passes:[],flight:null,
       user:type===7?b:a,owner:keep?e:a,ball:{x:0,y:0,angle:0},target:null,
       input:{x:0,y:0},end:null,trail:[],events:[],first:a,started:false,flash:0,
       timeLimit:kid?8:5,runSpeed:kid?190:226,
       cpuSpeed:(kid?72:97)+Math.min(rank,3)*(kid?4:8)};
     s.players=blues.concat(reds);
-    s.players.forEach(p=>{p.dx=p.gk?(p.team?-1:1):p.team?-1:1});
     attach(s);return s;
   }
   function attach(s){
@@ -104,10 +103,60 @@ window.Soccer = (() => {
   function follow(p,target,rate,dt){
     stepPlayer(p,target.x-p.x,target.y-p.y,Math.min(rate,dist(p,target)/dt),dt);
   }
+  function dribble(s,dt){
+    const p=s.user,b=s.ball;
+    if(!s.live&&!s.dash){
+      attach(s);
+      return;
+    }
+    // Alternate a touch and a short roll in sync with the stride. A long
+    // sprint touch is harder to protect, especially when changing direction.
+    const run=Math.min(1,Math.hypot(s.vx,s.vy)/s.runSpeed);
+    const roll=(1+Math.sin(p.step-1))*.5;
+    const reach=26+run*(s.dash?10+16*roll:8*roll);
+    const dx=clamp(p.x+p.dx*reach,74,908)-b.x;
+    const dy=clamp(p.y+p.dy*reach*.82+2,97,598)-b.y;
+    const d=Math.hypot(dx,dy);
+    if(d>0){
+      const moved=Math.min(d,dt*(s.dash?720:610));
+      b.x+=dx*moved/d;b.y+=dy*moved/d;b.angle+=moved/14;
+    }
+  }
+  function moveUser(s,x,y,moving,dt){
+    const p=s.user,d=Math.hypot(x,y);
+    const max=s.runSpeed*(s.dash?1.42:1);
+    const speed=!moving?0:s.target?Math.min(d/dt,max):Math.min(1,d)*max;
+    const vx=speed?x*speed/d:0,vy=speed?y*speed/d:0;
+    if(s.live){
+      // Steering responds immediately but takes a few frames to reach top
+      // speed. Braking and reversing are faster than accelerating.
+      const ax=vx-s.vx,ay=vy-s.vy;
+      const braking=ax*s.vx+ay*s.vy<0;
+      const gain=Math.min(1,dt*s.runSpeed*(braking?15:10)/(Math.hypot(ax,ay)||1));
+      s.vx+=ax*gain;s.vy+=ay*gain;
+    }else{
+      s.vx=vx;s.vy=vy;
+    }
+    const rate=Math.hypot(s.vx,s.vy);
+    if(s.target&&d<=rate*dt){
+      stepPlayer(p,x,y,d/dt,dt);
+      s.vx=s.vy=0;
+      s.target=null;
+    }else {
+      stepPlayer(p,s.vx,s.vy,rate,dt);
+    }
+    if(p.x===86||p.x===895)s.vx=0;
+    if(p.y===121||p.y===585)s.vy=0;
+    if(s.owner===p){
+      dribble(s,dt);
+      if(!s.live&&!s.dash)s.ball.angle+=rate*dt/14;
+    }
+  }
   const opponents=s=>s.reds.filter(p=>!p.gk);
   function finish(s,kind,win=false){
     if(s.end)return;
     s.end={kind,win,goal:kind==='goal'||kind==='practice'};
+    s.vx=s.vy=0;
     s.flight=null;s.target=null;s.input={x:0,y:0};
     s.events.push(kind);
     for(const p of s.players){p.speed=0;p.celebrate=win && !p.team}
@@ -122,13 +171,16 @@ window.Soccer = (() => {
     if(s.type===7)return s.passes.length>0;
     return true;
   }
-  function launch(s,target,kind,receiver=null){
+  const passSpeed=power=>650+clamp(power,0,1)*185;
+  function launch(s,target,kind,receiver=null,power=0){
     const p=s.owner;
     const len=dist(p,target)||1;
     p.dx=(target.x-p.x)/len;p.dy=(target.y-p.y)/len;
-    p.kick=1;attach(s);
+    p.kick=1;
+    if(!s.live)attach(s);
+    s.vx=s.vy=0;
     s.trail=[];s.target=null;s.started=true;
-    const speed=kind==='pass'?650:kind==='against'?480:812;
+    const speed=kind==='pass'?passSpeed(power):kind==='against'?480:812+clamp(power,0,1)*365;
     s.flight={from:p,origin:{...s.ball},x:target.x,y:target.y,kind,receiver,speed,elapsed:0};
     s.events.push(kind);
   }
@@ -153,31 +205,48 @@ window.Soccer = (() => {
     }
     return others.sort((a,b)=>value(b)-value(a))[0];
   }
-  function pass(s,to){
+  function passTarget(s,to,through=false,power=0){
+    if(s.type===8)return null;
+    const p=to||choose(s);
+    if(!p||!candidates(s).includes(p))return null;
+    const call=s.type===7&&s.owner!==s.user;
+    const wall=s.type===3&&p===s.first;
+    const lead=through?110+clamp(power,0,1)*95:call?145:wall?115:0;
+    const limit=through?835:call?818:815;
+    const target={x:p.x+clamp(lead,0,Math.max(0,limit-p.x)),y:p.y};
+    // A lead ball into space has to be reachable before it gets away.
+    if(lead&&(through||s.live)){
+      const ratio=(s.kid?304:343)/passSpeed(power);
+      const dx=p.x-s.ball.x,dy=p.y-s.ball.y,k=1-ratio*ratio;
+      // Solve lead / runnerSpeed = distanceToTarget / ballSpeed.
+      const reachable=ratio*(ratio*dx+Math.sqrt(dx*dx+k*dy*dy))/k;
+      target.x=Math.min(target.x,p.x+reachable);
+    }
+    return target;
+  }
+  function pass(s,to,through=false,power=0){
     if(s.end||s.flight||s.type===8)return false;
     const p=to||choose(s);
-    if(!p||!candidates(s).includes(p))return false;
-    if(s.type===7 && s.owner!==s.user){
-      const off=p.x>Math.max(s.reds[1].x,s.ball.x,125);
-      const lead=Math.min(p.x+145,818);
-      launch(s,{x:lead,y:p.y},'pass',p);
-      s.flight.off=off;
-      s.flight.sprint=dist(s.flight,p)*650/Math.max(1,dist(s.ball,s.flight));
-      return true;
-    }
-    if(s.type===3 && p===s.first){
-      const to={x:Math.min(p.x+115,815),y:p.y};
-      launch(s,to,'pass',p);
-      s.flight.sprint=dist(to,p)*650/Math.max(1,dist(s.ball,to));
-      return true;
-    }
-    launch(s,p,'pass',p);return true;
+    const target=passTarget(s,p,through,power);
+    if(!target)return false;
+    const call=s.type===7&&s.owner!==s.user;
+    const off=call&&p.x>Math.max(s.reds[1].x,s.ball.x,125);
+    launch(s,target,'pass',p,power);
+    const f=s.flight;
+    f.through=through;
+    if(call)f.off=off;
+    f.sprint=dist(target,p)*f.speed/Math.max(1,dist(s.ball,target));
+    return true;
   }
-  function shoot(s,goalY){
+  function shotTarget(s,goalY){
+    // If the keeper covers both sides equally, the near corner has a shorter path.
+    const aimNear=s.live&&Math.abs(s.gk.y-344)<10;
+    const y=goalY??((aimNear?s.ball.y<344:s.gk.y>=344)?270:418);
+    return clamp(y,266,422);
+  }
+  function shoot(s,goalY,power=0){
     if(s.end||s.flight||s.type===8||s.owner!==s.user)return false;
-    // A tap aims at the indicated corner. The button aims away from the keeper.
-    const y=goalY??(s.gk.y>=344?270:418);
-    launch(s,{x:915,y:clamp(y,266,422)},'shot');
+    launch(s,{x:915,y:shotTarget(s,goalY)},'shot',null,power);
     // Only shots whose entire ball clears the goal line can score.
     const f=s.flight;
     f.aim=f.y;
@@ -199,15 +268,16 @@ window.Soccer = (() => {
     if(s.type===4 && to===s.blues[1])s.switched=true;
     s.owner=s.user=to;to.dx=1;to.dy=0;
     s.flight=null;s.flash=.4;s.events.push('receive');
-    attach(s);s.players.forEach(p=>p.speed=0);
+    if(!s.live)attach(s);
+    s.players.forEach(p=>p.speed=0);
   }
   function fly(s,dt){
     const f=s.flight,ball=s.ball;
     f.elapsed+=dt;
     if(f.kind==='pass'){
       if(f.sprint)follow(f.receiver,f,f.sprint,dt);
-      if(s.type===3&&f.from===s.first)follow(f.from,{x:f.from.x+140,y:s.flip?486:202},238,dt);
-      if(s.type===6&&f.from===s.first)follow(s.blues[2],{x:719,y:s.blues[2].y},148,dt);
+      if(s.type===3&&f.from===s.first)follow(f.from,{x:f.from.x+140,y:s.flip?486:202},s.live?294:238,dt);
+      if(s.type===6&&f.from===s.first&&f.receiver!==s.blues[2])follow(s.blues[2],{x:719,y:s.blues[2].y},148,dt);
     }
     const d=dist(ball,f),k=Math.min(1,dt*f.speed/(d||1));
     ball.x+=(f.x-ball.x)*k;ball.y+=(f.y-ball.y)*k;ball.angle+=k*d/14;
@@ -241,7 +311,7 @@ window.Soccer = (() => {
     if(s.flight){fly(s,dt);return}
     if(dist(s.user,a)<55||dist(s.user,s.ball)<39){finish(s,'won',true);return}
     const y=344+(s.flip?1:-1)*35;
-    follow(a,{x:94,y},s.kid?101:133+s.rank*4,dt);
+    follow(a,{x:94,y},(s.kid?101:133+s.rank*4)*(s.live?(s.kid ? .77 : .91):1),dt);
     attach(s);
     if(a.x<255)launch(s,{x:69,y:s.gk.y>344?273:415},'against');
   }
@@ -264,15 +334,19 @@ window.Soccer = (() => {
     for(const p of opponents(s)){
       if(s.type===7 && !s.passes.length)continue;
       if(s.flight?.kind==='shot')continue;
-      const rate=s.cpuSpeed*(p.chase?1.62:p.hold ? .53 : 1);
+      const rate=s.cpuSpeed*(p.chase?1.62:p.hold ? .53 : 1)*(s.live?(s.kid ? .72 : .9):1);
       let t=target;
-      if(p.mark && s.owner!==p.mark && !s.flight && s.owner.x<p.x+50)t=p.mark;
+      if(p.mark && s.owner!==p.mark && !s.flight && s.owner.x<p.x+50){
+        t=s.live?{x:p.mark.x-50,y:p.mark.y+(s.flip?40:-40)}:p.mark;
+      }
       if(p.wall && s.owner===s.first && !s.wall)t=s.owner;
       if(p.wall && s.owner!==s.first)t=s.owner;
       if(p.wall && s.flight?.kind==='pass')t=s.owner;
       if(p.hold && dist(p,t)>175)t=p.home;
       follow(p,t,rate,dt);
-      if(!s.flight && dist(s.owner,p)<(s.kid?40:48)){finish(s,'tackle');return}
+      if(!s.flight&&(dist(s.owner,p)<(s.kid?40:48)||(s.dash&&dist(s.ball,p)<(s.kid?24:30)))){
+        finish(s,'tackle');return;
+      }
     }
   }
   function tick(s,dt){
@@ -281,18 +355,17 @@ window.Soccer = (() => {
     let {x,y}=s.input;
     if(s.target){
       x=s.target.x-p.x;y=s.target.y-p.y;
-      if(Math.hypot(x,y)<3){s.target=null;x=y=0}
+      if(Math.hypot(x,y)<3){s.target=null;x=y=0;s.vx=s.vy=0}
     }
     const moving=Math.hypot(x,y)>.08;
     s.flash=Math.max(0,s.flash-dt);
     for(const q of s.players){q.kick=Math.max(0,q.kick-dt*3.9);q.speed=0}
-    if(!moving&&!s.flight)return;
-    s.started=true;s.clock+=dt;
-    if(moving&&(!s.flight||s.type===8)){
-      const speed=s.target?Math.min(Math.hypot(x,y)/dt,s.runSpeed):Math.min(1,Math.hypot(x,y))*s.runSpeed;
-      stepPlayer(p,x,y,speed,dt);
-      if(s.owner===p){attach(s);s.ball.angle+=speed*dt/14}
+    if(!moving&&!s.flight&&!(s.live&&s.started)){
+      s.vx=s.vy=0;
+      return;
     }
+    s.started=true;s.clock+=dt;
+    if(!s.flight||s.type===8)moveUser(s,x,y,moving,dt);
     if(s.type===8)defend(s,dt);
     else {
       ai(s,dt);
@@ -308,5 +381,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {make,run,steer,pass,shoot,choose,advance,candidates,objective,dist};
+  return {make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();
