@@ -213,8 +213,6 @@
   .rounds .kicker{display:none}
   .game-shell:has(.match-pad:not([hidden])):after{content:"左で移動  ·  右は長押しで強く、離してキック";display:block;font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
   .kid .game-shell:has(.match-pad:not([hidden])):after{content:"ひだりで うごく　みぎで キック"}
-  .game-shell:has(.actions[data-mode=defend]):after{content:"プレスで追う  ·  対応でゴールへの道をふさぐ"}
-  .kid .game-shell:has(.actions[data-mode=defend]):after{content:"ゴールの まえに はいろう"}
 }
 @media(max-width:430px){
   .game-tools [data-game=help]{display:none}
@@ -288,4 +286,37 @@ body.match-focus .game-shell{max-width:none;position:fixed;inset:0;z-index:8;ove
   .replay-tools input{flex-basis:85px}
   .match-focus .verdict-link{font-size:12px}
   .match-focus .outcome{justify-content:safe center}
+}
+/* The roster control occupies the grandstand, outside the touchline. */
+.active-kit,.press-cue{position:absolute;top:2%;display:flex;align-items:center;background:#081c41f2;color:#fff;border:1px solid #8ab5e6aa;box-shadow:0 2px 5px #04193345;border-radius:9px;min-height:30px;gap:7px;padding:3px 9px 3px 4px;font-weight:750;line-height:1.2;font-size:clamp(13px,1.3vw,16px)}
+.active-kit{left:1.7%;max-width:63%}
+.active-kit b{background:#1c62f7;font:900 17px/1.4 Arial,sans-serif;min-width:31px;border-radius:6px}
+.active-kit.keeper b{background:#ffce31;color:#0b193b}
+.active-kit span{color:#b9d5ff;font:bold .8em Arial,sans-serif}
+.active-kit strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.active-kit svg{flex-shrink:0}
+.active-kit:focus-visible{outline:3px solid #ffea4f}
+.active-kit:hover{border-color:white}
+.press-cue{right:2%;padding:5px 13px;background:#ffed58;color:#102850;border-color:#ffe18d;pointer-events:none}
+.actions .pounce{box-shadow:0 0 0 4px #fff365,0 0 20px #fff470bd}
+.actions[data-mode=keeper]{grid-template-columns:var(--face)}
+.actions[data-mode=keeper] .kick-start{align-self:center}
+.goalie-link,.keeper-extra{display:flex;gap:9px;align-items:center;background:#fff8e0;border:1px solid #f2dea5;border-radius:12px;color:#60450d;font-size:14px;font-weight:750;padding:11px 12px;margin-top:10px}
+.goalie-link .medals,.keeper-extra .tile-stars{margin-left:auto}
+.goalie-link.now,.goalie-link:hover,.keeper-extra:hover{background:#ffefb3}
+.keeper-extra{font-size:16px;min-height:56px;padding-inline:18px;margin-top:14px}
+.keeper-extra>span:not(.tile-stars){font-weight:550;font-size:14px}
+.game-card:has(.active-kit) .clock{left:auto;right:2%;transform:none}
+@media(max-width:740px),(orientation:landscape) and (max-height:560px){
+ .active-kit,.press-cue{top:1%;font-size:11px;min-height:23px;border-radius:7px;padding:2px 6px;gap:4px}
+ .active-kit b{min-width:21px;font-size:13px;line-height:1.38;border-radius:4px}
+ .active-kit span{font-size:10px}
+ .active-kit{padding-left:2px}
+ .keeper-extra{font-size:14px;padding-inline:10px;gap:6px}
+ .keeper-extra>span:not(.tile-stars){font-size:12px}
+ .game-shell:has(.actions[data-mode=defend]):after{content:"対応で待つ  →  プレスで奪う"}
+ .kid .game-shell:has(.actions[data-mode=defend]):after{content:"ふさぐ → ボールが はなれたら よせる"}
+ .game-shell:has(.actions[data-mode=keeper]):after{content:"開始 → ボールを見て上か下をタップ"}
+ .kid .game-shell:has(.actions[data-mode=keeper]):after{content:"スタート → たまが くる ほうを おそう"}
+ .game-card:has(.active-kit) .banner{top:15%}
 }

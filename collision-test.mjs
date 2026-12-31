@@ -1,6 +1,8 @@
 // Run with node collision-test.mjs. All distances use pitch coordinates.
 import assert from 'node:assert/strict';
 globalThis.window={};
+await import('./squad.js');
+await import('./goalkeeping.js');
 await import('./soccer.js');
 const S=window.Soccer;
 

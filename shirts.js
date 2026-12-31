@@ -1,59 +1,128 @@
-// A fictional 4-3-3. A number stays with the player even when roles change.
+// A practice XI. Registration positions come from the club, role descriptions
+// describe this 4-3-3, not a claim about a player's usual match assignment.
 window.Shirts=(()=>{
-  const spots=[
-    [1,10,50,'GK','ゴールキーパー','ゴールを守る。味方へのパスで攻撃を始めることもある。','キーパー','ゴールを まもるよ。'],
-    [3,30,14,'SB','左サイドバック','左の端を守り、攻めるときは前へ走って味方を助ける。','ひだりの まもり','ひだりの はしを まもるよ。'],
-    [5,26,38,'CB','センターバック','守備の中央で、ゴール前に入ってくるボールをはね返す。','まんなかの まもり','ゴールの まえで ボールを とめるよ。'],
-    [4,26,62,'CB','センターバック','守備の中央で相手を止める。奪ったら中盤につなぐ。','まんなかの まもり','ボールを とって なかまに わたすよ。'],
-    [2,30,86,'SB','右サイドバック','右の端を守り、味方を追い越してパスを受けることもある。','みぎの まもり','みぎの はしを まもるよ。'],
-    [6,46,50,'MF','中盤の底','守備の前に立って中央を守る。攻撃では後ろからパスを受ける。','うしろの つなぎやく','うしろから パスを もらって つなぐよ。'],
-    [8,58,26,'MF','中盤の左','味方がパスを出せる位置に動き、前線へボールを運ぶ。','ひだりの つなぎやく','パスを もらって まえへ はこぶよ。'],
-    [10,58,74,'MF','中盤の右','前線の味方へ決定的なパスを狙う。10番が必ず司令塔とは限らない。','みぎの つなぎやく','まえの なかまに パスを だすよ。'],
-    [11,78,14,'WG','左ウイング','前線の左端でパスを受け、縦に突破したり中央へ切り込んだりする。','ひだりの せめ','ひだりから ゴールに むかうよ。'],
-    [9,85,50,'CF','センターフォワード','前線の中央でパスに合わせて得点を狙う。伝統的な9番のイメージ。','まんなかの せめ','ゴールの まえで シュート！'],
-    [7,78,86,'WG','右ウイング','前線の右端に広がる。相手を抜いてゴール前にパスを送る。','みぎの せめ','みぎから ゴールの まえへ パス！']
-  ];
+  'use strict';
+  const tips={
+    gk:['シュートを止め、味方につなぐ。','シュートを とめよう！'],
+    lb:['左を守り、味方の攻撃を助ける。','ひだりを まもろう。'],
+    lcb:['ゴールの前で相手を止める。','ゴールの まえで とめよう。'],
+    rcb:['中央を守り、奪ったら味方へ。','とったら なかまに パス！'],
+    rb:['右を守り、味方の攻撃を助ける。','みぎを まもろう。'],
+    dm:['守備の前でボールを受けてつなぐ。','うしろから パスを つなごう。'],
+    lm:['パスを受けて前へ運ぶ。','もらったら まえに はこぼう。'],
+    rm:['ゴールに近い味方へパスを狙う。','まえの なかまに パス！'],
+    lw:['左から相手のゴールへ向かう。','ひだりから せめよう！'],
+    cf:['ゴール前で味方のパスに合わせる。','ゴールの まえで シュート！'],
+    rw:['右からゴール前へパスを送る。','みぎから パスを おくろう。']
+  };
   const uniform='<svg viewBox="0 0 48 44" aria-hidden="true"><path d="M16 3Q24 9 32 3L41 7 47 18 39 23 36 19V41H12V19L9 23 1 18 7 7Z" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path fill="#fff" d="M15 4Q24 8 33 4Q24 17 15 4ZM13 36H35V40H13Z"/><path fill="#ff4054" d="M13 36H35V38H13ZM3 16 5 13 12 17 10 20ZM45 16 43 13 36 17 38 20Z"/></svg>';
   const grass='<svg viewBox="0 0 500 320" preserveAspectRatio="none" aria-hidden="true"><g stroke="#ffffff96" fill="none" stroke-width="2"><path d="M19 10H481V310H19ZM250 10V310M19 72H92V248H19M481 72H408V248H481M19 122H48V198H19M481 122H452V198H481M19 133H5V187H19M481 133H495V187H481"/><circle cx="250" cy="160" r="44"/><circle cx="250" cy="160" r="3" fill="#fff"/><path d="M92 124Q132 160 92 196M408 124Q368 160 408 196"/></g></svg>';
-  function open(dialog,kid){
+  const swap='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7H21L16 2M21 17H3L8 22"/></svg>';
+  const play='<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1v14l12-7Z"/></svg>';
+  function open(dialog,kid=false,onchange,initialSlot){
     if(dialog.open)return;
+    const S=window.Squad;
     const say=(adult,child)=>kid?child:adult;
-    let selected=9,swapped=false;
-    dialog.innerHTML='<section class="shirt-guide">'+
-      '<div class="row sides"><h2 id="info-title">'+say('背番号とポジション','せばんごう')+'</h2>'+
-      '<button type="button" class="ctl" aria-label="とじる" data-dismiss><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>'+
-      '<div class="shirt-caption">'+say('マリノスを例にした架空の配置','れんしゅうの ならびかた')+'<strong>4-3-3</strong></div>'+
-      '<div class="shirt-board"><div class="shirt-instruction">'+say('番号をタップ','ばんごうを おそう')+'<span>'+say('攻撃方向','せめる')+' →</span></div>'+
-      '<div class="shirt-field" role="group" aria-label="'+say('背番号を選ぶ','ばんごうを えらぶ')+'">'+grass+
-      spots.map(([n])=>'<button type="button" data-number="'+n+'">'+uniform+'<b>'+n+'</b></button>').join('')+'</div></div>'+
-      '<div class="shirt-role" aria-live="polite" aria-atomic="true"></div>'+
-      '<button class="shirt-swap" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7H21L16 2M21 17H3L8 22"/></svg>'+say('9番と7番を入れ替える','9ばんと 7ばんを いれかえる')+'</button>'+
-      '<p class="shirt-note">'+say('背番号は選手を見分ける目印。役割は立つ場所や動きで見よう。','おなじ ばんごうでも やることは かわるよ。')+'</p></section>';
+    const slotById=S.slot;
+    const positions={GK:'gk',DF:'lcb',MF:'dm',FW:'cf'};
+    const labels={GK:'キーパー',DF:'まもる',MF:'つなぐ',FW:'せめる'};
+    const title=p=>kid?p.kana:p.name;
+    const tag=p=>p.num+say('番','ばん')+' '+title(p);
+    let slot=slotById(initialSlot)||slotById(S.preferred(kid))||slotById('cf');
+    dialog.innerHTML=`<section class="shirt-guide">
+      <div class="shirt-head">
+        <h2 id="info-title">${say('マリノスの選手','マリノスの せんしゅ')}</h2>
+        <span>2026/27</span>
+        <button type="button" class="ctl" aria-label="とじる" data-dismiss><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+      </div>
+      <div class="shirt-board">
+        <div class="shirt-instruction"><b>4-3-3</b> ${say('背番号を選択','ばんごうを おそう')}<span>${say('攻撃','せめる')} →</span></div>
+        <div class="shirt-field" role="group" aria-label="${say('練習用のメンバー','れんしゅうの なかま')}">${grass}
+          ${S.slots.map(s=>`<button type="button" data-slot="${s.id}" style="left:${s.x}%;top:${s.y}%">
+            ${uniform}<b></b><span></span></button>`).join('')}
+        </div>
+      </div>
+      <div class="shirt-detail" aria-live="polite" aria-atomic="true"></div>
+      <div class="shirt-list">
+        <div class="shirt-groups" role="group" aria-label="${say('登録ポジション','ポジション')}">
+          ${Object.keys(positions).map(pos=>`<button type="button" data-group="${pos}">${say(pos,labels[pos])}</button>`).join('')}
+        </div>
+        <div class="shirt-options" role="group"></div>
+      </div>
+      <div class="shirt-actions"><button class="shirt-swap" type="button" aria-expanded="false"></button><a class="shirt-launch"></a></div>
+      <div class="shirt-footer"><span>${say('登録はクラブ発表・配置は練習用','れんしゅうの ならびかた')}</span><a href="https://www.f-marinos.com/player" target="_blank" rel="noopener noreferrer">${say('公式選手一覧','せんしゅ いちらん')} ↗</a></div>
+    </section>`;
     const guide=dialog.querySelector('.shirt-guide');
-    const swap=guide.querySelector('.shirt-swap');
+    const find=selector=>guide.querySelector(selector);
+    const picker=find('.shirt-options'),toggle=find('.shirt-swap'),launch=find('.shirt-launch');
+    const changeView=expanded=>{
+      guide.classList.toggle('shirt-picking',expanded);
+      toggle.setAttribute('aria-expanded',String(expanded));
+      toggle.innerHTML=expanded?say('配置に戻る','もどる'):swap+say('選手交代','こうたい');
+    };
     function show(){
-      for(const button of guide.querySelectorAll('[data-number]')){
-        const n=+button.dataset.number;
-        const changed=swapped&&(n===7||n===9);
-        const [,x,y,code,role,description,simple,tip]=spots.find(row=>row[0]===(changed?16-n:n));
-        const label=n+say('番','ばん')+'　'+say(role,simple);
-        button.style.left=x+'%';button.style.top=y+'%';
-        button.setAttribute('aria-label',label);
-        button.setAttribute('aria-pressed',String(n===selected));
-        if(n===selected){
-          let words=say(description,tip);
-          if(changed)words=n===9?say('同じ9番が右端から攻める。今の役割はウイング。','9ばんが みぎから せめるよ！'):
-            say('7番が中央に移り、ゴール前で得点を狙う役割になった。','7ばんが まんなかで シュート！');
-          guide.querySelector('.shirt-role').innerHTML='<strong>'+(kid?'':'<b>'+code+'</b>')+label+'</strong><p>'+words+'</p>';
-        }
+      const xi=S.lineup(kid),player=xi[slot.id];
+      positions[slot.pos]=slot.id;
+      for(const b of guide.querySelectorAll('[data-slot]')){
+        const s=slotById(b.dataset.slot),p=xi[s.id];
+        b.dataset.number=p.num;
+        b.querySelector('b').textContent=p.num;
+        b.querySelector('span').textContent=kid?p.kana:p.short;
+        b.setAttribute('aria-label',tag(p)+' '+p.pos+' '+say(s.role,s.krole));
+        b.setAttribute('aria-pressed',String(s===slot));
       }
+      for(const b of guide.querySelectorAll('[data-group]')){
+        b.setAttribute('aria-pressed',String(b.dataset.group===slot.pos));
+      }
+      find('.shirt-detail').innerHTML=`<strong><b>${player.pos}</b>${tag(player)}</strong>
+        <div><span>${say(slot.role,slot.krole)}</span>${tips[slot.id][+kid]}</div>`;
+      const keeper=slot.pos==='GK';
+      launch.href='#play/'+(kid?'kids':'intro')+'/'+(keeper?'9/keeper':slot.drill+1);
+      launch.innerHTML=play+(keeper?say('セーブに挑戦','とめよう！'):player.num+say('番でプレイ','ばんで あそぶ'));
+      picker.setAttribute('aria-label',slot.pos+say('の交代候補','の なかま'));
+      const starters=Object.values(xi).map(p=>p.num);
+      picker.innerHTML=S.list.filter(p=>p.pos===slot.pos).map(p=>{
+        const active=p.num===player.num;
+        const other=!active&&starters.includes(p.num);
+        const verb=active?say('選択中','いまの せんしゅ'):other?say('位置を交換','ばしょを かえる'):say('交代','こうたい');
+        return `<button type="button" data-pick="${p.num}" aria-label="${tag(p)}　${verb}" aria-pressed="${active}">
+          <b>${p.num}</b><span>${title(p)}</span>${active?'<i aria-hidden="true">✓</i>':other?swap:''}
+        </button>`;
+      }).join('');
+      picker.scrollTop=0;
     }
-    guide.querySelector('[data-dismiss]').onclick=()=>dialog.close();
-    for(const button of guide.querySelectorAll('[data-number]')){
-      button.onclick=()=>{selected=+button.dataset.number;show()};
-    }
-    swap.onclick=()=>{swapped=!swapped;selected=9;show()};
-    show();dialog.showModal();
+    find('[data-dismiss]').onclick=()=>dialog.close();
+    launch.onclick=()=>{
+      S.focus(kid,slot.id);
+      dialog.close();
+      onchange?.();
+    };
+    toggle.onclick=()=>{
+      const expanded=!guide.classList.contains('shirt-picking');
+      changeView(expanded);
+      if(expanded)picker.scrollTop=0;
+      find(expanded?'[data-group][aria-pressed=true]':'[data-slot][aria-pressed=true]').focus({preventScroll:true});
+    };
+    guide.addEventListener('click',event=>{
+      const b=event.target.closest('button');
+      if(!b)return;
+      if(b.dataset.slot||b.dataset.group){
+        slot=slotById(b.dataset.slot||positions[b.dataset.group]);
+        show();
+      }else if(b.dataset.pick){
+        const num=Number(b.dataset.pick);
+        if(num!==S.lineup(kid)[slot.id].num&&S.select(kid,slot.id,num)){
+          onchange?.();
+        }
+        changeView(false);
+        show();
+        find('[data-slot][aria-pressed=true]').focus({preventScroll:true});
+      }
+    });
+    changeView(false);
+    show();
+    dialog.showModal();
+    dialog.scrollTop=0;
   }
   return {open};
 })();

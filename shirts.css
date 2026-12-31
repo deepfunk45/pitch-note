@@ -1,45 +1,137 @@
-#info:has(.shirt-guide){width:min(95vw,560px);padding:12px clamp(12px,3vw,22px) 18px}
-#info .shirt-guide h2{margin:0}
-.shirt-guide .ctl{width:44px;height:44px}
-.shirt-caption,.shirt-instruction{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;line-height:1.4}
-.shirt-caption{margin:2px 0 10px;color:var(--muted)}
-.shirt-caption strong{color:var(--ink);font:800 15px Arial,sans-serif;letter-spacing:.08em}
-.shirt-board{border-radius:14px;overflow:hidden;background:#0b624f;color:white}
-.shirt-instruction{padding:8px 13px;font-weight:700}
-.shirt-instruction span{color:#fff599}
-.shirt-field{position:relative;width:100%;aspect-ratio:500/320;min-height:202px;background:repeating-linear-gradient(90deg,#11835a 0 10%,#147755 10% 20%);isolation:isolate}
+#info:has(.shirt-guide){
+  width:min(95vw,920px);max-width:96vw;max-height:96dvh;
+  padding:12px 20px 10px;scrollbar-width:thin
+}
+.shirt-guide{
+  display:grid;gap:10px 18px;line-height:1.35;
+  grid-template-areas:"header header" "board detail" "board list" "board actions" "foot foot";
+  grid-template-columns:minmax(0,1.23fr) minmax(0,1fr);
+  grid-template-rows:auto auto 1fr auto auto
+}
+.shirt-head,.shirt-instruction,.shirt-footer,.shirt-detail strong,.shirt-actions,.shirt-groups{
+  display:flex;align-items:center;gap:9px
+}
+.shirt-head{grid-area:header}
+#info .shirt-head h2{margin:0;line-height:1.25;font-weight:850}
+.shirt-head>span{border-radius:6px;background:var(--light);color:#1548b8;padding:4px 7px;font:800 12px/1.2 Arial,sans-serif}
+.shirt-head .ctl{margin-left:auto;width:44px;height:44px;background:#f3f6f9}
+.shirt-board{grid-area:board;display:flex;flex-direction:column;border-radius:15px;overflow:hidden;background:#095947;color:white}
+.shirt-instruction{padding:8px 14px;font-size:13px;font-weight:700}
+.shirt-instruction b{font:800 14px/1 Arial,sans-serif;letter-spacing:.04em;border-right:1px solid #fff6;padding-right:9px}
+.shirt-instruction span{color:#fff28f;margin-left:auto}
+.shirt-field{
+  position:relative;width:100%;aspect-ratio:1.31;min-height:280px;flex:1 0 auto;isolation:isolate;
+  background:repeating-linear-gradient(90deg,#12865e 0 10%,#137856 10% 20%)
+}
 .shirt-field>svg{width:100%;height:100%;position:absolute;inset:0}
-.shirt-field button{display:grid;grid-template:100% / 100%;place-items:center;position:absolute;transform:translate(-50%,-50%);width:clamp(44px,11%,57px);aspect-ratio:1;line-height:1;color:#1550dd;transition:top .45s ease,left .45s ease}
-.shirt-field button svg{grid-area:1/1;width:94%;filter:drop-shadow(0 2px 1px #07255099)}
-.shirt-field button b{grid-area:1/1;z-index:1;color:white;font:900 clamp(15px,4vw,19px)/1 Arial,sans-serif;letter-spacing:-.04em;transform:translateY(7%)}
-.shirt-field [data-number="1"]{color:#ffce3c}
-.shirt-field [data-number="1"] b{color:#0b2049}
-.shirt-field button[aria-pressed=true]{z-index:2}
-.shirt-field button[aria-pressed=true]:before{content:"";position:absolute;inset:-1%;border-radius:50%;background:#ffe85955;outline:3px solid #ffe859}
-.shirt-field button:focus-visible{outline:3px dashed white;outline-offset:3px}
-.shirt-role{margin:13px 0 10px}
-.shirt-role strong{display:flex;align-items:center;gap:8px;line-height:1.4;font-size:clamp(15px,4vw,18px)}
-.shirt-role b{border-radius:7px;display:inline-grid;place-items:center;width:36px;height:26px;font:800 14px Arial,sans-serif;background:var(--light);color:var(--blue);flex:none}
-#info .shirt-role p{min-height:3.1em;line-height:1.55;font-size:14px;margin:5px 0;color:var(--ink)}
-.kid #info .shirt-role p{font-size:16px;font-weight:650;min-height:1.55em}
-.shirt-swap{width:100%;min-height:46px;padding:6px 12px;border-radius:13px;background:var(--light);color:var(--blue);font-size:15px}
-.shirt-note{font-size:13px;margin-top:10px;line-height:1.55}
-@media(max-width:365px){
-  .shirt-caption{font-size:12px}
-  .shirt-field button svg{width:87%}
-  .shirt-field button b{font-size:14px}
-  .shirt-role strong{gap:5px;font-size:14px}
+.shirt-field button{
+  position:absolute;display:grid;grid-template:70% 30% / 100%;gap:0;place-items:center;
+  transform:translate(-50%,-50%);width:17%;height:21%;min-width:44px;min-height:44px;max-height:80px;
+  line-height:1;color:#1447cc
 }
-@media(orientation:landscape) and (max-height:600px) and (min-width:580px){
-  #info:has(.shirt-guide){width:min(96vw,860px);padding:10px 14px}
-  .shirt-guide{display:grid;grid-template-columns:1.4fr 1fr;column-gap:18px;align-items:center}
-  .shirt-guide>.row{grid-area:1/1/2/3}
-  .shirt-board{grid-area:2/1/6/2}
-  .shirt-field{max-height:calc(92dvh - 99px);width:100%}
-  .shirt-role{margin:3px 0 9px}
-  .shirt-role strong{font-size:14px;gap:5px}
-  .shirt-role p,.shirt-caption,.shirt-note{font-size:12px}
-}
-@media(prefers-reduced-motion:reduce){.shirt-field button{transition:none}}
-
 .shirt-field button:active:not(:disabled){transform:translate(-50%,-50%) scale(.96)}
+.shirt-field button svg{grid-area:1/1;width:100%;height:100%;filter:drop-shadow(0px 2px 2px #0019307a)}
+.shirt-field button b{
+  grid-area:1/1;z-index:1;color:white;font:900 clamp(15px,2vw,20px)/1 Arial,sans-serif;
+  letter-spacing:-.035em;transform:translateY(5%)
+}
+.shirt-field button span{
+  grid-area:2/1;white-space:nowrap;width:max-content;max-width:145%;padding:2px 4px;background:#07352fe8;
+  overflow:hidden;text-overflow:ellipsis;letter-spacing:-.02em;color:#fff;font-size:12px;border-radius:5px
+}
+.shirt-field [data-slot=gk]{color:#ffce3c}
+.shirt-field [data-slot=gk] span{max-width:108%}
+.shirt-field [data-slot=gk] b{color:#0a1e46}
+.shirt-field button[aria-pressed=true]{z-index:2}
+.shirt-field button[aria-pressed=true]:before{
+  content:"";grid-area:1/1;position:absolute;height:98%;aspect-ratio:1.1;border-radius:50%;
+  outline:3px solid #ffe859;background:#ffe85965
+}
+.shirt-field button[aria-pressed=true] span{color:#0b2546;background:#ffdf54;position:relative;font-weight:850}
+.shirt-field button:focus-visible{outline:2px dashed white;outline-offset:1px}
+.shirt-detail{grid-area:detail;align-self:center}
+.shirt-detail strong{font-size:clamp(16px,2.3vw,20px);line-height:1.4;letter-spacing:-.02em}
+.shirt-detail b{border-radius:7px;display:grid;place-items:center;width:37px;min-height:26px;font:800 14px Arial,sans-serif;background:var(--light);color:var(--blue);flex:none}
+.shirt-detail div{font-size:13px;line-height:1.55;color:var(--muted);margin-top:6px}
+.shirt-detail div span{font-weight:750;display:inline-block;color:#173566;margin-right:9px}
+.shirt-list{grid-area:list;display:flex;flex-direction:column;gap:7px;min-height:155px;min-width:0}
+.shirt-groups{background:#eef2f8;border-radius:12px;gap:2px;padding:3px}
+.shirt-groups button{font:750 14px/1 Arial,sans-serif;min-height:36px;flex:1;border-radius:9px;color:#52657d}
+.kid .shirt-groups button{font-family:inherit;font-size:13px;line-height:1.2}
+.shirt-groups button[aria-pressed=true]{color:#fff;background:var(--blue);box-shadow:0 2px 4px #06357024}
+.shirt-options{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px;
+  height:0;flex:1 1 auto;padding:3px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.shirt-options button{
+  border:1px solid #dce4ee;border-radius:10px;text-align:left;font-size:13px;min-height:44px;
+  line-height:1.2;letter-spacing:-.02em;gap:6px;padding:6px;justify-content:flex-start;
+}
+.shirt-options b{font:850 16px/1 Arial,sans-serif;color:var(--blue);width:24px;text-align:center;flex:none}
+.shirt-options i,.shirt-options svg{margin-left:auto;color:#516a87}
+.shirt-options button[aria-pressed=true]{border-color:#215cf8;background:#eff5ff;color:#153c98}
+.shirt-options i{font-size:14px;line-height:1;font-style:normal;color:var(--blue)}
+.shirt-options button:focus-visible{outline-offset:0}
+.shirt-actions{grid-area:actions}
+.shirt-actions>*{padding:6px 12px;min-height:48px;font-size:15px;font-weight:800;border-radius:13px}
+.shirt-actions .shirt-swap{display:none;color:#123f9a;background:var(--light)}
+.shirt-launch{flex:auto;background:#ffdc54;color:#102345;box-shadow:inset 0 -2px #f1c631}
+.shirt-launch:active{transform:translateY(1px)}
+.shirt-footer{grid-area:foot;justify-content:space-between;font-size:12px;color:var(--muted)}
+.shirt-footer a{font-weight:700;color:#174fc3;min-height:28px}
+@media(hover:hover){
+  .shirt-launch:hover{background:#ffea86}
+  .shirt-field button:hover svg{filter:brightness(1.22)}
+  .shirt-options button:hover{border-color:var(--blue)}
+}
+@media(max-width:749px){
+  #info:has(.shirt-guide){width:min(95vw,500px);padding:10px 14px}
+  .shirt-guide{
+    grid-template-areas:"header" "panel" "detail" "actions" "foot";grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto clamp(262px,min(79vw,96dvh - 238px),390px) auto auto auto;gap:10px
+  }
+  .shirt-board,.shirt-list{grid-area:panel}
+  .shirt-field{min-height:0;aspect-ratio:auto}
+  .shirt-field button b{font-size:clamp(13px,3.55vw,18px)}
+  .shirt-field button span{font-size:clamp(10px,2.6vw,12px);padding:2px 3px}
+  .shirt-guide:where(:not(.shirt-picking)) .shirt-list,.shirt-picking .shirt-board{display:none}
+  .shirt-actions .shirt-swap{display:inline-flex}
+  .shirt-detail strong{font-size:17px}
+  .shirt-detail div{margin-top:4px}
+  .shirt-list{gap:5px}
+}
+@media(max-width:374px){
+  #info:has(.shirt-guide){padding:8px 10px}
+  #info .shirt-head h2,.shirt-detail strong{font-size:16px}
+  .shirt-head{gap:6px}
+  .shirt-guide{gap:7px}
+  .shirt-detail div,.shirt-instruction{font-size:12px}
+  .shirt-actions>*{padding-inline:9px;font-size:14px;min-height:46px;gap:6px}
+  .shirt-options button{font-size:12px;padding:5px 3px;gap:3px}
+  .shirt-options b{font-size:15px;width:20px}
+  .shirt-field button span{padding-inline:2px}
+  .shirt-footer{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:550px){
+  #info:has(.shirt-guide){width:min(96vw,850px);padding:6px 12px}
+  .shirt-guide{
+    grid-template-areas:"header header" "board detail" "board list" "board actions" "foot foot";
+    grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px 12px;grid-template-rows:auto auto 1fr auto auto
+  }
+  .shirt-guide .shirt-board{display:flex;grid-area:board}
+  .shirt-field{min-height:195px;height:calc(96dvh - 126px);aspect-ratio:auto}
+  .shirt-guide .shirt-list{display:flex;grid-area:list;gap:3px;min-height:86px}
+  .shirt-actions .shirt-swap{display:none}
+  .shirt-field button b{font-size:clamp(12px,3.5vh,17px)}
+  .shirt-field button span{font-size:10px;padding:1px 2px}
+  .shirt-options{gap:4px}
+  .shirt-options button{font-size:12px;gap:3px;min-height:38px;padding:5px 3px}
+  .shirt-options b{width:20px;font-size:14px}
+  .shirt-actions>*{min-height:40px}
+  .shirt-groups button{min-height:29px}
+  .shirt-head .ctl{height:35px;width:35px}
+  .shirt-instruction{padding:5px 10px;font-size:12px}
+  .shirt-detail div,.shirt-footer{font-size:12px}
+  .shirt-detail strong{font-size:15px}
+  .shirt-detail div{margin-top:3px}
+}

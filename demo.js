@@ -3,13 +3,17 @@ window.DrillDemo=(()=>{
   'use strict';
   const S=window.Soccer;
   const dt=1/60;
-  const fresh=s=>S.make(s.type,s.seed,s.kid,s.rank,s.live);
+  const fresh=s=>S.make(s.type,s.seed,s.kid,s.rank,s.live,s.teamCode);
   const point=p=>({x:p.x,y:p.y});
   function route(s){
     const say=(adult,kid)=>s.kid?kid:adult;
     const y=v=>s.flip?688-v:v;
     const run=(x,y,label,tip)=>({action:'run',x,y,label,tip});
-    const pass=(num,tip)=>({action:'pass',num,label:say(num+'番にパス',num+'ばんに パス'),tip});
+    const pass=(index,tip)=>{
+      const {num,member}=s.blues[index];
+      const target=member?window.Squad.tag(member,s.kid):num+say('番','ばん');
+      return {action:'pass',num,label:target+say('にパス','に パス'),tip};
+    };
     const shot={action:'shot'};
     const middle=run(720,344,say('中央へドリブル','まんなかへ はこぶ'),say('ゴールの正面まで運ぼう。','ゴールの まえまで いこう。'));
     switch(s.type){
@@ -17,47 +21,54 @@ window.DrillDemo=(()=>{
         run(720,344,say('キーパーに近づく','すこし ちかづく'),say('キーパーの動きを見よう。','キーパーは どっちに うごく？')),shot
       ];
       case 1:return s.mark?[
-        run(720,344,say('自分で突破','じぶんで すすむ'),say('相手は9番の近く。前が空いている。','あいては 9ばんの そば。まえが あいた！')),shot
+        run(720,344,say('自分で突破','じぶんで すすむ'),say('相手は味方の近く。前が空いている。','あいては なかまの そば。まえが あいた！')),shot
       ]:[
-        pass(9,say('相手が前をふさいだら、味方へ。','まえに あいてが いるよ。なかまへ！')),middle,shot
+        pass(1,say('相手が前をふさいだら、味方へ。','まえに あいてが いるよ。なかまへ！')),middle,shot
       ];
       case 2:return [
-        pass(s.mark?7:11,say('相手がいない方の味方をタップ。','みちが あいた ほうを タップ。')),
+        pass(s.mark?1:2,say('相手がいない方の味方をタップ。','みちが あいた ほうを タップ。')),
         run(s.kid?640:665,y(s.mark?200:488),say('サイドを進む','はしを すすむ'),say('中央の相手から離れて運ぼう。','まんなかに あいてが いるよ。')),shot
       ];
       case 3:return [
-        pass(9,say('パスを出した10番の動きに注目。','10ばんは パスの あと はしるよ。')),
-        pass(10,say('走り出した10番へすぐに返そう。','はしった 10ばんに すぐ かえす！')),middle,shot
+        pass(1,say('パスを出した選手に注目。','パスを だしたら はしるよ。')),
+        pass(0,say('走り出した味方へすぐに返そう。','はしった こに すぐ かえす！')),middle,shot
       ];
       case 4:return [
-        pass(11,say('相手が少ない逆サイドを使おう。','はんたいがわの なかまを タップ。')),
+        pass(1,say('相手が少ない逆サイドを使おう。','はんたいがわの なかまを タップ。')),
         run(772,y(525),say('サイドを突破','はしを はしる'),say('空いたサイドを奥まで進もう。','あいた ところを すすもう。')),
         run(777,344,say('中央へ切り込む','まんなかへ'),say('相手の後ろからゴール前へ。','あいての うしろから ゴールへ！')),shot
       ];
       case 5:return [
-        pass(s.mark?9:11,say('相手が戻る前に、空いた味方へ。','あいてが もどる まえに パス！')),middle,shot
+        pass(s.mark?2:1,say('相手が戻る前に、空いた味方へ。','あいてが もどる まえに パス！')),middle,shot
       ];
       case 6:return [
-        pass(10,say('9番への道には相手。まず10番へ。','9ばんの まえに あいて。まず 10ばん！')),
-        pass(9,say('角度が変わったら、3人目へ。','みちが あいた！ 3にんめへ。')),middle,shot
+        pass(1,say('前に相手がいる。横の味方を経由しよう。','まえに あいて。まず よこへ！')),
+        pass(2,say('角度が変わったら、3人目へ。','みちが あいた！ 3にんめへ。')),middle,shot
       ];
       case 7:{
         const back=s.user.x>s.reds[1].x;
         const steps=back?[run(s.reds[1].x-45,s.user.y,say('いったん戻る','すこし もどる'),say('黄色の線より左に戻っておこう。','きいろい せんの ひだりへ。'))]:[];
         return [...steps,
-          {action:'call',num:9,label:say('パスを呼ぶ','「よぶ」を おす'),tip:say('味方が蹴る瞬間は線の手前。','せんの てまえで よぼう。')},
+          {action:'call',num:s.user.num,label:say('パスを呼ぶ','「よぶ」を おす'),tip:say('味方が蹴る瞬間は線の手前。','せんの てまえで よぼう。')},
           run(747,344,say('ゴール前へ走る','ゴールの まえへ'),say('パスが出たら、線を越えてOK。','けった あとは せんを こえて いいよ。')),shot
         ];
       }
       case 8:return [
-        run(410,(s.owner.y+344)/2,say('進路をふさぐ','みちを ふさぐ'),say('相手と左のゴールの間に入ろう。','あいてと ゴールの あいだに はいるよ。')),
-        run(s.owner.x,s.owner.y,say('ボールを奪う','ボールを とる'),say('進路をふさいだらボールに寄せよう。','ボールを めがけて ちかづこう。'))
+        {action:'run',hold:'match',until:'cut',label:say('「対応」を長押し','「ふさぐ」を おす'),
+          tip:say('飛び込まず、相手とゴールの間に入る。','あいてと ゴールの あいだに はいろう。')},
+        {action:'run',hold:'match',until:'touch',label:say('ボールに注目','ボールを みよう'),
+          tip:say('まだ「対応」。切り返しに付いていこう。','まだ「ふさぐ」だよ。あいてに ついていこう。')},
+        {action:'run',hold:'press',label:say('ここで「プレス」','いま！「よせる」'),
+          tip:say('ボールが足から離れた。押し替えて奪おう。','ボールが はなれた！「よせる」に かえよう。')}
       ];
     }
   }
 
   function issue(s,step){
+    if(step.hold){S.guard(s,step.hold);return}
     switch(step.action){
+      case 'ready':window.Goalkeeping.start(s);return;
+      case 'dive':window.Goalkeeping.dive(s,step.side);return;
       case 'run':S.run(s,step.x,step.y);return;
       case 'shot':S.shoot(s,step.aim);return;
       default:S.pass(s,s.blues.find(p=>p.num===step.num));
@@ -66,6 +77,7 @@ window.DrillDemo=(()=>{
 
   function plan(state){
     const s=fresh(state),steps=[];
+    if(s.keeperMode)return window.Goalkeeping.plan(s);
     for(const step of route(s)){
       if(s.end)break;
       if(step.action==='shot'){
@@ -81,9 +93,11 @@ window.DrillDemo=(()=>{
       if(!s.flight&&!s.target)return null;
       step.target=point(s.flight||s.target);
       step.frames=0;
-      while((s.flight||s.target)&&!s.end){
+      while((step.hold||s.flight||s.target)&&!s.end){
         if(++step.frames>8/dt)return null;
         S.advance(s,dt);
+        if(step.until==='cut'&&s.duel.phase==='cut')break;
+        if(step.until==='touch'&&s.duel.phase==='touch'&&S.dist(s.ball,s.owner)>50)break;
       }
       if(step.action==='run')step.target=point(s.user);
       steps.push(step);
@@ -134,7 +148,7 @@ window.DrillDemo=(()=>{
   function open({state,dialog,onTry}){
     if(dialog.open)return;
     const demo=plan(state),kid=state.kid,say=(a,b)=>kid?b:a;
-    const name=window.Playbook.drills[state.type].title[+kid];
+    const name=(state.keeperMode?window.Goalkeeping:window.Playbook.drills[state.type]).title[+kid];
     const wrap='<section class="drill-demo"><header><h2 id="info-title"><span>'+say('お手本','おてほん')+'</span>'+name+'</h2>'+
       '<button type="button" data-demo="close" aria-label="とじる">'+icon('close')+'</button></header>';
     const tryButton='<button type="button" data-demo="try">'+say('自分でやる','やってみる')+icon('go')+'</button>';
@@ -172,7 +186,7 @@ window.DrillDemo=(()=>{
     }
     function caption(){
       const step=steps[index];
-      const label=done?(state.type===8?say('ボール奪取！','とれた！'):'ゴール！'):step.label;
+      const label=done?(state.keeperMode?'セーブ！':state.type===8?say('ボール奪取！','とれた！'):'ゴール！'):step.label;
       const tip=done?say('同じ配置で試してみよう。','つぎは きみの ばん！'):step.tip;
       root.querySelector('strong').innerHTML='<b>'+(index+1)+' / '+steps.length+'</b>'+label;
       root.querySelector('p').textContent=tip;

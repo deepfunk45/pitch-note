@@ -16,17 +16,14 @@ window.FootControls=function(s){
   }
   function support(){
     s.dash=holding('dash');
-    if(s.type!==8||s.end)return;
+    if(s.type!==8||s.keeperMode||s.end)return;
     const press=holding('press'),match=holding('match');
     if(press||match){
-      const a=s.owner;
-      // Contain on the line between attacker and goal. Steer to shade one side.
-      const dx=match?-120:-35, t=match ? .41 : .13;
-      const x=Math.max(114,a.x+dx+vector.x*60);
-      S.run(s,x,a.y+(344-a.y)*t+vector.y*68);
+      S.guard(s,press?'press':'match',vector);
       autoRun=true;
     }else if(autoRun){
       autoRun=false;
+      S.guard(s,null);
       S.steer(s,vector.x,vector.y);
     }
   }
@@ -42,6 +39,11 @@ window.FootControls=function(s){
     return S.pass(s,receiver,kind==='through',power);
   }
   function press(id,kind,now){
+    if(s.keeperMode){
+      if(!s.started&&['press','match','dash'].includes(kind))window.Goalkeeping.start(s);
+      else if(kind==='match'||kind==='press')window.Goalkeeping.dive(s,kind==='match'?-1:1);
+      return;
+    }
     if(s.end||holds.has(id)||s.flight&&s.flight.kind!=='pass')return;
     if(kind==='dash'||kind==='match'||kind==='press'){
       holds.set(id,kind);
@@ -94,6 +96,7 @@ window.FootControls=function(s){
   }
   function clear(){
     holds.clear();s.dash=autoRun=false;
+    if(s.type===8)S.guard(s,null);
     s.charge=lastAim=charging=queued=null;
     direction(0,0,0);
   }

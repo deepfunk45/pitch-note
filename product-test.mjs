@@ -5,7 +5,7 @@ const values=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)
 }});
-for(const name of ['intro','advanced','kids','practice','playbook','soccer','journey','homeart','home']){
+for(const name of ['intro','advanced','kids','practice','playbook','squad','goalkeeping','soccer','journey','homeart','home']){
   await import('./'+name+'.js');
 }
 const {Journey:J,Playbook:B,Soccer:S,practice:P}=window;

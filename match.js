@@ -72,16 +72,16 @@ window.Match=(()=>{
   function menu(course){
     const kid=course==='kids',a=active,rec=a?.rec||B.read(kid);
     const lesson='#play/'+course+'/';
-    const total=rec.scores.reduce((n,r)=>n+B.stars(r),0);
+    const total=B.stars(rec.keeper)+rec.scores.reduce((n,r)=>n+B.stars(r),0);
     const day=window.practice.today();
     return '<div class="play-menu"><div class="row sides"><h2>'+(kid?'れんしゅう':'トレーニング')+'</h2>'+button('close',icon('close'),'close-drawer','とじる')+'</div>'+
-      '<div class="collection">'+icon('star',19,true)+'<b>'+total+'</b><span>/ 27</span><progress value="'+total+'" max="27" aria-label="スター"></progress></div>'+
+      '<div class="collection">'+icon('star',19,true)+'<b>'+total+'</b><span>/ 30</span><progress value="'+total+'" max="30" aria-label="スター"></progress></div>'+
       '<a class="mix-link '+(a?.solo==null?'on':'')+'" href="'+lesson+'mix">'+icon('mix',18)+(kid?'おまかせ 5ほん':'おまかせ 5本')+'</a>'+
       '<ol class="drill-list">'+B.drills.map((d,i)=>{
         const r=rec.scores[i],due=!!r.miss||r.due>0&&r.due<=day;
-        return '<li><a class="'+(a?.type===i?'now':'')+'" href="'+lesson+(i+1)+'"'+(a?.type===i?' aria-current="true"':'')+'><b>'+fmt(i+1)+'</b><span>'+d.title[+kid]+'</span>'+
+        return '<li><a class="'+(!a?.keeper&&a?.type===i?'now':'')+'" href="'+lesson+(i+1)+'"'+(!a?.keeper&&a?.type===i?' aria-current="true"':'')+'><b>'+fmt(i+1)+'</b><span>'+d.title[+kid]+'</span>'+
           (due?'<span class="training-due" aria-label="'+(kid?'もういちど':'復習')+'">'+icon('redo',13)+'</span>':'')+starRow(B.stars(r))+'</a></li>';
-      }).join('')+'</ol><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
+      }).join('')+'</ol><a href="'+lesson+'9/keeper" class="goalie-link '+(a?.keeper?'now':'')+'">'+icon('shield',18)+window.Goalkeeping.title[+kid]+starRow(B.stars(rec.keeper))+'</a><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
   }
   function start(main,course,slot,updateMenu,notify,speak,action,note,replay,plan){
     const kid=course==='kids',k=+kid;
@@ -91,6 +91,8 @@ window.Match=(()=>{
     const previous=action==='resume'?Journey.resume(kid):null;
     const resume=previous?.course===course&&previous.solo===solo?previous:null;
     if(resume){history.push(...resume.history);results.push(...resume.results);details.push(...resume.details)}
+    const keeperSet=solo===8&&(action==='keeper'||(resume||replay)?.teamCode?.startsWith('g'));
+    const scoreRow=()=>s.keeperMode?rec.keeper:rec.scores[s.type];
     const on=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:abort.signal});
     let s,raf,last=0,drawn=-1,doneAt=null,reported=false,joystick=null,drag=null,controls;
     const pref=B.key(kid)+':pace',pad=window.PlayPad(),fingers=new Map();
@@ -98,7 +100,7 @@ window.Match=(()=>{
     try{const pace=localStorage.getItem(pref);if(pace)live=pace==='live'}catch{}
     if(replay)live=replay.live;
     const orientation=window.matchMedia('(orientation:landscape) and (max-height:540px) and (min-width:530px)');
-    const ctx=active={rec,solo,type:0,dispose(){
+    const ctx=active={rec,solo,keeper:keeperSet,type:0,dispose(){
       document.body.classList.remove('match-focus');abort.abort();cancelAnimationFrame(raf);active=null;
     }};
     const info=$('#info'),drawer=$('#drawer');
@@ -112,6 +114,7 @@ window.Match=(()=>{
       '<div class="mission"><span></span>'+(kid?button('listen',icon('sound',17),'say','きく'):'')+'</div>'+
       '<div class="game-card"><div class="ground">'+
         '<canvas width="1500" height="960" tabindex="0" role="application"></canvas>'+
+        button('roster','','active-kit')+'<span class="press-cue" hidden></span>'+
         '<div class="clock" hidden></div><div class="banner" hidden></div></div>'+
       '<div class="match-pad"><div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
       '<div class="touch-hint"></div><div class="actions">'+
@@ -150,7 +153,7 @@ window.Match=(()=>{
       const round=history.length;
       $('.rounds').innerHTML='<span class="kicker">'+text(solo===null?'MIX':'PLAY',solo===null?'おまかせ':'れんしゅう')+'</span>'+
         '<b>'+round+' <span>/ 5</span></b><div class="round-track">'+Array.from({length:5},(_,i)=>'<i class="'+(i<results.length?(results[i]?'hit':'miss'):i===round-1?'here':'')+'"></i>').join('')+'</div>';
-      $('.game-badge').innerHTML=starRow(B.stars(rec.scores[s.type]));
+      $('.game-badge').innerHTML=starRow(B.stars(scoreRow()));
     }
     const tool=name=>shell.querySelector('[data-game="'+name+'"]');
     function paceUI(){
@@ -178,7 +181,26 @@ window.Match=(()=>{
       el.setAttribute('aria-label',el.title);
       el.innerHTML=icon(paused?'resume':'pause',18);
     }
+    function displayMember(){
+      const p=s.user.member,b=tool('roster');
+      b.innerHTML='<b>'+p.num+'</b><span>'+p.pos+'</span><strong>'+text(p.name,p.kana)+'</strong>'+icon('arrow',13);
+      b.setAttribute('aria-label',text('選手を選ぶ　','せんしゅを えらぶ　')+p.pos+' '+window.Squad.tag(p,kid));
+      b.classList.toggle('keeper',!!s.user.gk);
+    }
     function actions(){
+      displayMember();
+      if(s.keeperMode){
+        buttons.dataset.mode='keeper';
+        tool('dash').hidden=tool('through').hidden=true;
+        const up=tool('shoot'),down=tool('pass');
+        up.hidden=!s.started;down.hidden=false;
+        up.innerHTML='<span>▲ '+text('上','うえ')+'</span>';
+        down.innerHTML=s.started?'<span>▼ '+text('下','した')+'</span>':icon('resume',17)+text('開始','スタート');
+        down.classList.toggle('kick-start',!s.started);
+        canvas.setAttribute('aria-label',text('Xで開始。シュートが来たら上か下を入力。','タップで スタート。うえか したを おそう！'));
+        showHint();return;
+      }
+      tool('dash').hidden=false;tool('pass').classList.remove('kick-start');
       const come=s.type===7&&s.owner!==s.user&&!s.flight;
       const defense=s.type===8;
       const mode=defense?'defend':come?'call':s.type===0?'finish':'attack';
@@ -197,7 +219,8 @@ window.Match=(()=>{
     function showHint(){
       const mode=buttons.dataset.mode;
       const hints={
-        defend:text('プレスで追う · 対応でコースを切る','よせる・ふさぐ'),
+        defend:text('対応で待つ → プレスで奪う','ふさぐ → よせる'),
+        keeper:text('Xで開始。蹴ったら↑か↓でセーブ','スタート → うえか した！'),
         call:text('線を見てパスを呼ぶ','せんを みて よぼう'),
         finish:text('上下で狙い、離してシュート','すみを ねらおう'),
         attack:text('スティックで狙い、離してキック','むけて はなそう')
@@ -224,17 +247,20 @@ window.Match=(()=>{
         history.push(ctx.type);
       }
       const seed=replay?replay.seed:recover?resume.seed:same?s.seed:Math.floor(Math.random()*4294967296);
-      const rank=replay?replay.rank:recover?resume.rank:same?s.rank:B.stars(rec.scores[ctx.type]);
-      s=S.make(ctx.type,seed,kid,rank,live);replay=null;
+      const rank=replay?replay.rank:recover?resume.rank:same?s.rank:B.stars(keeperSet?rec.keeper:rec.scores[ctx.type]);
+      const savedTeam=replay?.teamCode??(recover?resume.teamCode:same?s.teamCode:undefined);
+      s=S.make(ctx.type,seed,kid,rank,live,savedTeam??(keeperSet?'g':undefined));replay=null;
+      $('.press-cue').hidden=true;tool('pass').classList.remove('pounce');
       savedKickoff=false;
       reported=false;doneAt=null;drawn=-1;controls=window.FootControls(s);pause(false);tool('pause').disabled=false;
-      const d=B.drills[s.type];
+      const d=s.keeperMode?window.Goalkeeping:B.drills[s.type];
       $('.game-head h1').textContent=d.title[k];$('.mission span').textContent=S.pickSide(s)?
-        text('遠くからは上下で狙おう。ゴールの丸をタップしてもOK。','あいている ほうの まるを タップ！'):d.goal[k];
+        text('遠くからは上下で狙おう。ゴールの丸をタップしてもOK。','あいている ほうの まるを タップ！'):
+        s.type===4?text(s.blues[1].num+'番の'+s.blues[1].member.short+'へ展開してゴール。',s.blues[1].num+'ばんに パスして ゴール！'):d.goal[k];
       if(kid){delete $('.mission .say').dataset.hint;$('.mission .say').setAttribute('aria-label','きく')}
       $('.banner').hidden=true;$('.clock').hidden=s.type!==5;
       out.hidden=true;out.innerHTML='';$('.match-pad').hidden=false;
-      const target=plan.type===s.type&&plan.c===course?plan.c+'/'+(plan.i+1):d.lesson[k];
+      const target=s.keeperMode?(kid?'kids/1':'intro/1'):plan.type===s.type&&plan.c===course?plan.c+'/'+(plan.i+1):d.lesson[k];
       const lessonLink=$('#back-lesson');
       if(!target){
         lessonLink.removeAttribute('href');
@@ -273,12 +299,14 @@ window.Match=(()=>{
         ['dash','ダッシュを おしながら はしろう。'],
         ['pass','パスは あしもと。スルーは なかまの まえへ！'],
         ['shoot','ながく おすと つよくなるよ。はなすと キック！'],
-        ['shield','よせて おいかけよう。ふさいで ゴールを まもろう。']
+        ['shield','「ふさぐ」で まとう。ボールが はなれたら「よせる」！'],
+        ['shield','キーパーは スタートを おして うえか した！']
       ]:[
         ['move','左スティックで移動。ダッシュを押しながら走り、そのままキックへ指を滑らせられます。'],
         ['pass','味方に向けてパス。スルーなら走る先へ。ボールが来る前に次のキックも入力できます。'],
         ['shoot','上下でコースを狙い、長押しで強さを決め、離してキック。GK戦は慣れてきたら、遠くからのシュートを自分で狙います。'],
-        ['shield','守備はプレス長押しで追い、対応でゴールへの道をふさぎます。'],
+        ['shield','「対応」で相手の切り返しについていき、足からボールが離れたら「プレス」に切り替えます。'],
+        ['shield','GK練習は「開始」（X）。相手が蹴ったら上下キーか画面の上下で移動。最初に選んだ方向に飛びます。じっくりでは球速が下がります。'],
         ['controller','矢印かWASDで移動、Shiftでダッシュ。Xでパス、Cでスルー、Zでシュート、Pで一時停止。守備はXでプレス、Zで対応。'],
         ['controller','標準ゲームパッドは左スティックで移動、右トリガーでダッシュ。右側の下でパス、上でスルー、左でシュート。守備は下でプレス、左トリガーで対応。']
       ];
@@ -383,14 +411,14 @@ window.Match=(()=>{
       if(!s.end||results.length!==5||info.open)return;
       const total=results.filter(Boolean).length,miss=history.find((type,i)=>!results[i]);
       const title=total===5?text('全クリア！','ぜんぶ できた！'):text('5本の振り返り','5ほんの きろく');
-      const rewatch=i=>'#play/'+course+'/'+(history[i]+1)+'/demo/'+details[i].seed+'/'+details[i].rank+'/'+Number(details[i].live);
+      const rewatch=i=>'#play/'+course+'/'+(history[i]+1)+'/demo/'+details[i].seed+'/'+details[i].rank+'/'+Number(details[i].live)+(details[i].teamCode?'/'+details[i].teamCode:'');
       const labels={save:'セーブ',post:'ポスト',wide:'枠外',tackle:'ボールロスト',block:'ブロック',cut:'パスカット',offside:'オフサイド',practice:'課題未達',lost:'失点',late:'時間切れ'};
       const rows=history.map((type,i)=>{
         const d=details[i],outcome=results[i]?text((d.time/100).toFixed(2)+' 秒','できた！'):text(labels[d.kind]||'復習','もういちど');
-        return '<li><a href="'+rewatch(i)+'"><b>'+fmt(i+1)+'</b><span>'+B.drills[type].title[k]+'</span>'+
+        return '<li><a href="'+rewatch(i)+'"><b>'+fmt(i+1)+'</b><span>'+(d.teamCode?.startsWith('g')?window.Goalkeeping:B.drills[type]).title[k]+'</span>'+
           '<em class="'+(results[i]?'cleared':'')+'">'+outcome+'</em>'+icon('resume',14)+'</a></li>';
       }).join('');
-      const lesson=B.drills[miss??ctx.type].lesson[k];
+      const lesson=keeperSet?(kid?'kids/1':'intro/1'):B.drills[miss??ctx.type].lesson[k];
       const learn=lesson?'<a class="recap-learn" href="#learn/'+lesson+'">'+icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[lesson.split('/')[0]][Number(lesson.split('/')[1])-1].title+'</a>':'';
       const retry=miss==null?'':'<a class="recap-weak" href="'+rewatch(results.indexOf(false))+'">'+icon('redo',16)+text('苦手な練習のお手本','おてほんを みる')+'</a>';
       info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
@@ -402,10 +430,10 @@ window.Match=(()=>{
     function report(t){
       if(reported)return;
       reported=true;doneAt=t;release();tool('pause').disabled=true;
-      const oldBest=rec.scores[s.type].best;
-      details.push({seed:s.seed,rank:s.rank,live:s.live,kind:s.end.kind,time:Math.round(s.clock*100)});
+      const oldBest=scoreRow().best;
+      details.push({seed:s.seed,rank:s.rank,live:s.live,teamCode:s.teamCode,kind:s.end.kind,time:Math.round(s.clock*100)});
       results.push(s.end.win);B.mark(rec,s,window.practice.today());
-      note('play',s.type,s.end.win);checkpoint();
+      note('play',s.keeperMode?9:s.type,s.end.win);checkpoint();
       if(!B.save(kid,rec))notify(text('この端末では記録は一時的です','きろくが のこらないよ'));
       updateRounds();updateMenu();
       $('.match-pad').hidden=true;
@@ -413,7 +441,11 @@ window.Match=(()=>{
       const keeper=s.contact?.player===s.gk;
       const title=keeper?'セーブ！':kind==='post'?'ポスト！':kind==='lost'?text('失点','あいての ゴール！'):
         kind==='wide'?text('枠の外','そとに でたよ'):kind==='won'?'STOP!':s.end.goal?'GOAL!':text('もう一度！','もういちど！');
-      const hint=kind==='practice'?text('得点！ 課題に再挑戦。','はいった！ つぎは ')+B.drills[s.type].goal[k]:
+      const hint=s.keeperMode?(won?text('ボールを見て、コースに入れた！','ボールを みて とめたね！'):
+        s.saveSide&&s.shotSide!==s.saveSide?text('反対の隅だった。蹴ったあとの向きを見よう。','ぎゃくの ほうだよ。ボールを みよう！'):
+        text('シュートが離れたら、すぐに上下どちらかを押そう。','けったら すぐ うえか したを おそう。')):
+        s.type===8&&kind==='lost'&&s.duel.phase==='escape'?text('寄せるのが早かった。切り返すまでは「対応」で待とう。','はやすぎたよ。「ふさぐ」で まってみよう。'):
+        kind==='practice'?text('得点！ 課題に再挑戦。','はいった！ つぎは ')+B.drills[s.type].goal[k]:
         s.type===0&&won&&!s.review.shot?text('GKをかわして、そのままボールを運べた。','キーパーを かわして はこべたね！'):
         keeper&&won?text('味方のGKがセーブ。次はシュートの前に寄せよう。','キーパーが とめた！ つぎは さきに とろう。'):
         s.type===0&&keeper&&s.review.shot?(
@@ -431,7 +463,7 @@ window.Match=(()=>{
       const last=results.length===5;
       const label=last?text('振り返る','きろくを みる'):text('次の1本','つぎへ');
       const summary=last?'<strong class="summary">'+text('今回の記録　','きろく　')+results.filter(Boolean).length+' / 5</strong>':'';
-      const record=rec.scores[s.type];
+      const record=scoreRow();
       const score=won&&!last?'<strong class="round-best">'+icon('star',14,true)+' '+Math.min(3,record.wins)+' / 3'+
         (kid?'':('　'+s.clock.toFixed(2)+' 秒'+(oldBest&&oldBest>record.best?'　自己ベスト！':'')))+'</strong>':'';
       out.hidden=false;
@@ -455,6 +487,17 @@ window.Match=(()=>{
         return;
       }
       if(cmd==='listen'){speak($('.mission .say').dataset.hint||$('.mission span').textContent);return}
+      if(cmd==='roster'){
+        if(s.started&&!s.end)pause(true);
+        window.Shirts.open(info,kid,()=>{
+          if(!s.started&&!s.end){
+            window.Squad.assign(s,s.keeperMode?'g':undefined);
+            if(s.type===4)$('.mission span').textContent=text(s.blues[1].num+'番の'+s.blues[1].member.short+'へ展開してゴール。',s.blues[1].num+'ばんに パスして ゴール！');
+            actions();
+          }
+        },s.user.slot);
+        return;
+      }
       if(cmd==='help'){help();return}
       if(cmd==='demo'){showDemo();return}
       if(cmd==='newset'){info.close();begin();canvas.focus({preventScroll:true});return}
@@ -464,7 +507,8 @@ window.Match=(()=>{
         live=!live;s.live=live;
         try{localStorage.setItem(pref,live?'live':'study')}catch{}
         paceUI();
-        notify(live?text('ライブ　操作後も試合が進みます','ライブ　あいても うごくよ'):text('じっくり　止まって考えられます','とまって かんがえよう'));
+        notify(s.keeperMode?(live?text('ライブ　通常の球速','ライブ　ふつうの はやさ'):text('じっくり　球速が下がります','たまが ゆっくりに なるよ')):
+          live?text('ライブ　操作後も試合が進みます','ライブ　あいても うごくよ'):text('じっくり　止まって考えられます','とまって かんがえよう'));
         return;
       }
       if(cmd==='expand'){focusView(!opened);return}
@@ -533,7 +577,13 @@ window.Match=(()=>{
       return {x:500+(e.clientX-r.left-r.width/2)/scale,y:320+(e.clientY-r.top-r.height/2)/scale};
     }
     function tap(p){
-      if(blocked()||s.flight)return;
+      if(blocked())return;
+      if(s.keeperMode){
+        if(!s.started)window.Goalkeeping.start(s);
+        else window.Goalkeeping.dive(s,p.y<344?-1:1);
+        return;
+      }
+      if(s.flight)return;
       if(s.type===8){
         if(S.dist({x:s.owner.x,y:s.owner.y-28},p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
         else S.run(s,p.x,p.y);
@@ -558,7 +608,7 @@ window.Match=(()=>{
       else S.run(s,p.x,p.y);
     }
     on(canvas,'pointerdown',e=>{
-      if(blocked()||s.flight||e.button!==0||drag)return;
+      if(blocked()||s.flight&&!s.keeperMode||e.button!==0||drag)return;
       unlock();canvas.focus({preventScroll:true});
       canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,start:point(e),moved:false};
     });
@@ -566,11 +616,11 @@ window.Match=(()=>{
       if(drag?.id!==e.pointerId)return;
       const p=point(e);
       if(S.dist(p,drag.start)>17)drag.moved=true;
-      if(drag.moved)S.run(s,p.x,p.y);
+      if(drag.moved&&!s.keeperMode)S.run(s,p.x,p.y);
     });
     on(canvas,'pointerup',e=>{
       if(drag?.id!==e.pointerId)return;
-      if(!drag.moved)tap(point(e));
+      if(!drag.moved||s.keeperMode)tap(point(e));
       else S.run(s,point(e).x,point(e).y);
       drag=null;
     });
@@ -627,7 +677,7 @@ window.Match=(()=>{
       if(padPresent!==p.connected){
         padPresent=p.connected;showHint();
         if(!padPresent){
-          if(s.live&&s.started&&!s.end)pause(true);
+          if((s.live||s.keeperMode)&&s.started&&!s.end)pause(true);
           else release();
         }
       }
@@ -652,7 +702,7 @@ window.Match=(()=>{
       if(p.matchup&&s.type===8){if(!controls.holding('match'))down('pad-mark','match')}else up('pad-mark');
     }
     function suspend(){
-      if(s.live&&s.started&&!s.end)pause(true);
+      if((s.live||s.keeperMode)&&s.started&&!s.end)pause(true);
       else release();
     }
     on(window,'blur',suspend);
@@ -669,8 +719,8 @@ window.Match=(()=>{
       obscured=false;checkPad();
       if(paused)return;
       controls.update(ms);
-      const resting=!(s.live&&s.started&&!s.end)&&!s.charge&&!s.target&&!s.flight&&!s.input.x&&!s.input.y&&!s.events.length&&!s.dash;
-      if(resting&&drawn>=0&&t-drawn<1/15&&(!s.end||t-doneAt>2.6))return;
+      const resting=!((s.live||s.keeperMode)&&s.started&&!s.end)&&!s.charge&&!s.target&&!s.flight&&!s.input.x&&!s.input.y&&!s.events.length&&!s.dash;
+      if(resting&&drawn>=0&&((s.end&&t-doneAt>3.2)||(!s.end&&t-drawn<1/15)))return;
       drawn=t;
       S.advance(s,dt);
       if(!savedKickoff&&s.started&&!s.end){savedKickoff=true;checkpoint()}
@@ -680,6 +730,17 @@ window.Match=(()=>{
         if(event==='receive'||event==='pass'&&s.type===7)actions();
       }
       s.events.length=0;
+      if(s.keeperMode&&s.started&&tool('shoot').hidden)actions();
+      if(s.type===8){
+        const cue=$('.press-cue');
+        const coach=kid||s.rank<2;
+        const now=!s.end&&(s.keeperMode?s.flight&&!s.saveSide:coach&&s.duel.phase==='touch'&&!s.flight);
+        if(cue.hidden===!!now){
+          cue.hidden=!now;
+          cue.textContent=s.keeperMode?text('上下を選ぼう！','うえ？ した？'):text('今だ！ プレス','いま！ よせる');
+          tool('pass').classList.toggle('pounce',!!now&&!s.keeperMode);
+        }
+      }
       lightButtons();
       if(s.type===5){
         const clock=$('.clock'),time=Math.max(0,s.timeLimit-s.clock).toFixed(1)+' s';

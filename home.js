@@ -38,6 +38,11 @@ window.Club=(()=>{
     const txt=(a,b)=>kid?b:a,B=window.Playbook,J=window.Journey;
     const rec=B.read(kid),p=J.plan(kid,state,course),session=J.resume(kid);
     const drill=B.drills[p.type],drillLink='#play/'+p.c+'/'+(p.type+1);
+    const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
+    const teamControl='<button type="button" data-act="shirts" class="team-open">'+
+      '<span class="kit-number '+(chosen.pos==='GK'?'is-keeper':'')+'">'+chosen.num+'</span>'+
+      '<span class="team-pick"><small>YOKOHAMA F・MARINOS　2026/27</small><strong>'+chosen.pos+'　'+(kid?chosen.kana:chosen.name)+'</strong></span>'+
+      '<span class="team-change">'+txt('選手を選ぶ','せんしゅを えらぶ')+icon('right',16)+'</span></button>';
     const lesson=window[p.c][p.i],learnLink='#learn/'+p.c+'/'+(p.i+1);
     const checked=[1,2,4].filter(bit=>p.mask&bit).length;
     const date=new Date(p.day*86400000),monday=p.day-(date.getUTCDay()+6)%7;
@@ -61,12 +66,12 @@ window.Club=(()=>{
         '</i><span><strong>'+label+'</strong><small>'+(done?txt('達成！','できた！'):sub)+'</small></span>'+icon('right',16)+'</a>';
     }).join('');
     const keep=session?'<a class="resume-set" href="#play/'+session.course+'/'+(session.solo===null?'mix':session.solo+1)+'/resume">'+
-      icon('again',17)+txt('続きから','つづきから')+' <b>'+(session.solo===null?txt('おまかせ','おまかせ'):B.drills[session.solo].title[+kid])+'</b><span>'+(session.results.length+1)+' / 5</span>'+icon('right',16)+'</a>':'';
+      icon('again',17)+txt('続きから','つづきから')+' <b>'+(session.solo===null?'おまかせ':session.teamCode?.startsWith('g')?window.Goalkeeping.title[+kid]:B.drills[session.solo].title[+kid])+'</b><span>'+(session.results.length+1)+' / 5</span>'+icon('right',16)+'</a>':'';
     const lessons=kid?['kids']:['intro','advanced'];
     const due=lessons.flatMap(c=>window[c].flatMap((l,i)=>
       state[c].retry.includes(i)||window.practice.due(state[c],i)?['#quiz/'+c+'/'+(i+1)]:[]));
     const mastered=lessons.reduce((n,c)=>n+window[c].filter((l,i)=>window.practice.complete(state[c],i)).length,0);
-    const allStars=rec.scores.reduce((total,v)=>total+B.stars(v),0);
+    const allStars=B.stars(rec.keeper)+rec.scores.reduce((total,v)=>total+B.stars(v),0);
     const intro=txt('今日の練習','きょうの れんしゅう');
     const gameTitle=drill.title[+kid];
     const dateLabel=(date.getUTCMonth()+1)+' / '+date.getUTCDate();
@@ -81,14 +86,15 @@ window.Club=(()=>{
       '<h1 class="'+(gameTitle.length>8?'lengthy':'')+'">'+gameTitle+'</h1><p>'+drill.goal[+kid]+'</p>'+
       '<div class="start-buttons"><a class="start-primary" href="'+drillLink+'">'+Match.icon('controller',23)+txt('プレイする','あそぶ')+'</a>'+
       '<a class="start-demo" href="'+drillLink+'/demo">'+icon('play',16,true)+txt('お手本を見る','おてほん')+'</a></div></div></div>'+
-      keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
+      teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
       (checked===3?icon('star',16,true)+txt('コンプリート！','ぜんぶ できた！'):checked+' / 3')+'</span></div><div class="today-steps">'+cards+'</div></section>'+
       '<section class="week-summary"><div class="home-heading"><h2>'+txt('今週の記録','こんしゅう')+'</h2><b>'+count+txt(' 日','にち')+'</b></div><ol>'+weekHTML+'</ol></section></div>'+
       '<section class="drill-library"><div class="home-heading"><h2>'+txt('トレーニング','れんしゅうを えらぶ')+'</h2><a class="mix-start" href="#play/'+course+'/mix">'+Match.icon('mix',18)+txt('おまかせ5本','おまかせ 5ほん')+'</a></div>'+
-      '<div class="drill-grid">'+targets+'</div></section>'+
+      '<div class="drill-grid">'+targets+'</div>'+
+      '<a class="keeper-extra" href="#play/'+course+'/9/keeper">'+Match.icon('shield',19)+'<b>'+window.Goalkeeping.title[+kid]+'</b><span>'+squad.tag(squad.lineup(kid).gk,kid)+'</span>'+stars(B.stars(rec.keeper),icon)+icon('right',18)+'</a></section>'+
       '<section class="personal-records"><div class="home-heading"><h2>'+txt('これまでの記録','いままでの きろく')+'</h2>'+
       (due.length?'<a class="quick-review" href="'+due[0]+'">'+icon('again',16)+txt('復習','おさらい')+' '+due.length+icon('right',15)+'</a>':'')+'</div>'+
-      '<div class="totals">'+[[txt('レッスン','まなび'),mastered+' / '+(lessons.length*12)],[txt('スター','ほし'),allStars+' / 27'],[txt('練習クリア','できた かず'),rec.total],[txt('最高連続クリア','れんぞく'),rec.best]].map(([a,b])=>'<div><span>'+a+'</span><strong>'+b+'</strong></div>').join('')+'</div></section>';
+      '<div class="totals">'+[[txt('レッスン','まなび'),mastered+' / '+(lessons.length*12)],[txt('スター','ほし'),allStars+' / 30'],[txt('練習クリア','できた かず'),rec.total],[txt('最高連続クリア','れんぞく'),rec.best]].map(([a,b])=>'<div><span>'+a+'</span><strong>'+b+'</strong></div>').join('')+'</div></section>';
   }
   return {home};
 })();

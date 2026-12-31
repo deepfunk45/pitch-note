@@ -129,7 +129,31 @@
     oval(c,0,-1,20-3*jump,6.5,'#02223243');
     oval(c,0,-.5,12-3*jump,4,'#021e313c');
   }
+  // Club members are represented by a numbered, non-figurative shirt marker.
+  // The base is the collision point. Keep the ball clear of the printed number.
+  function piece(c,p,scale){
+    const keeper=p.gk;
+    const kit=keeper?kits[2]:kits[0];
+    c.save();c.translate(p.x,p.y);c.scale(scale,scale);
+    oval(c,2,1,24,8,'#04143855');
+    const outline='M-10 -62 L-23 -58 -35 -41 -25 -33 -20 -38 -20 -9 Q0 -6 20 -9 L20 -38 25 -33 35 -41 23 -58 10 -62 Q0 -56 -10 -62Z';
+    const fill=c.createLinearGradient(-16,-60,11,-9);
+    fill.addColorStop(0,kit.light);fill.addColorStop(.37,kit.shirt);fill.addColorStop(1,kit.edge);
+    c.translate(0,2);
+    shape(c,outline,ink,6,ink);
+    c.translate(0,-2);
+    shape(c,outline,fill,2.9,white);
+    shape(c,'M-10 -61 Q0 -55 10 -61 Q0 -47 -10 -61Z',white);
+    shape(c,'M-32 -44 -30 -47 -21 -40 -23 -37Z M32 -44 30 -47 21 -40 23 -37Z',kit.trim);
+    shape(c,'M-19 -16 H19 V-10 Q0 -8 -19 -10Z',white);
+    shape(c,'M-19 -16 H19 V-13 H-19Z',kit.trim);
+    c.fillStyle=kit.digits;c.textBaseline='middle';c.textAlign='center';
+    c.font='900 32px Arial, sans-serif';
+    c.fillText(String(p.num),0,-33,35);
+    c.restore();
+  }
   window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null,pose={}) {
+    if(p.member){piece(c,p,scale);return}
     const num=Math.max(0,Math.floor(p.num||0)),team=p.team===1?1:0;
     const kit=kits[p.gk?2:team],look=(num+team*3+(p.gk?2:0))%looks.length;
     const [skin,shade,hair,shine]=looks[look];

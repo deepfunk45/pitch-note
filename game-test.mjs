@@ -7,6 +7,8 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   getItem:key=>memory.get(key)??null,
   setItem:(key,value)=>memory.set(key,value)
 }});
+await import('./squad.js');
+await import('./goalkeeping.js');
 await import('./soccer.js');
 await import('./playbook.js');
 const {Soccer:S,Playbook:P}=window;
@@ -23,28 +25,30 @@ const routes=[
   s=>s.mark?[center,'shot']:['pass',center,'shot'],
   s=>['pass',[s.kid?640:665,s.mark?200:488],'shot'],
   ()=>['pass','pass',center,'shot'],
-  ()=>[11,[772,525],[777,344],'shot'],
-  s=>[s.mark?9:11,center,'shot'],
-  ()=>[10,9,center,'shot'],
+  s=>[s.blues[1].num,[772,525],[777,344],'shot'],
+  s=>[s.blues[s.mark?2:1].num,center,'shot'],
+  ()=>[40,9,center,'shot'],
   s=>s.user.x>s.reds[1].x
     ? [[s.reds[1].x-45,mirror(s,s.user.y)],'pass',[747,344],'shot']
     : ['pass',[747,344],'shot'],
-  s=>[[410,(mirror(s,s.owner.y)+344)/2],[s.owner.x,mirror(s,s.owner.y)]]
+  ()=>['match','press']
 ];
 function play(s,steps,hz=60){
   for(const command of steps){
     if(s.end)break;
     if(command==='pass')assert(S.pass(s));
     else if(command==='shot')assert(S.shoot(s));
+    else if(s.type===8)S.guard(s,command);
     else if(Array.isArray(command))S.run(s,command[0],mirror(s,command[1]));
     else {
       const teammate=s.blues.find(p=>p.num===command);
       assert(teammate && S.pass(s,teammate));
     }
     let frames=0;
-    while(!s.end && (s.target || s.flight)){
+    while(!s.end && (s.type===8 || s.target || s.flight)){
       if(++frames>hz*8)assert.fail('Stuck action '+id(s));
       S.advance(s,1/hz);
+      if(command==='match'&&S.dist(s.owner,s.ball)>43)break;
     }
   }
   return s;
@@ -73,15 +77,16 @@ for(const [type,route] of routes.entries()){
         play(s,route(s),[120,60,30,45][i%4]);
         if(!s.end?.win)assert.fail(id(s)+' '+(s.end?.kind||'unfinished'));
         assert.equal(s.end.kind,type===8?'won':'goal');
+        if(type===8)assert.equal(s.contact.player,s.user);
         assert.equal(s.flight,null);
         assert(Number.isFinite(s.ball.x+s.ball.y+s.clock));
         if(s.end.goal){
           assert(s.ball.x>915 && s.ball.y>=250 && s.ball.y<=438);
           assert(S.objective(s));
         }
-        if(type===3)assert.deepEqual(s.passes,[[10,9],[9,10]]);
+        if(type===3)assert.deepEqual(s.passes,[[40,9],[9,40]]);
         if(type===5)assert(s.clock<=s.timeLimit);
-        if(type===6)assert.deepEqual(s.passes,[[6,10],[10,9]]);
+        if(type===6)assert.deepEqual(s.passes,[[8,40],[40,9]]);
         scenarios++;
       }
     }
@@ -115,7 +120,7 @@ for(const kid of [true,false]){
     }
   }
   const blocked=S.make(2,seedFor(1),kid);
-  play(blocked,[blocked.mark?11:7]);
+  play(blocked,[blocked.blues[blocked.mark?2:1].num]);
   assert.equal(blocked.end.kind,'cut');
   assert(!blocked.end.win);
 
@@ -137,7 +142,7 @@ for(const kid of [true,false]){
   S.advance(counter,12);
   assert.equal(counter.clock,0);
   assert.equal(positions(counter),start);
-  play(counter,[counter.mark?9:11]);
+  play(counter,[counter.blues[counter.mark?2:1].num]);
   counter.clock=counter.timeLimit;
   S.steer(counter,1,0);
   S.advance(counter,.03);

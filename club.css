@@ -303,3 +303,28 @@ body[data-page=home] .layout{display:block;max-width:1280px;padding-top:clamp(16
   .hero-art{right:0}
   .hero-text h1{line-break:strict;text-wrap:balance}
 }
+/* Player picker and selected shirt. */
+.team-open{width:100%;gap:14px;justify-content:flex-start;text-align:left;background:white;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);margin-top:16px;padding:13px 21px}
+.team-open:hover{border-color:#8db6ff}
+.kit-number{font:900 20px/1 Arial;color:white;background:linear-gradient(120deg,#2078ff,#0839bc);display:grid;place-items:center;width:52px;height:48px;clip-path:polygon(0 37%,13% 10%,34% 0,42% 8%,58% 8%,66% 0,87% 10%,100% 37%,84% 50%,78% 43%,78% 100%,22% 100%,22% 43%,16% 50%);position:relative;flex:none}
+.kit-number:after{content:'';position:absolute;bottom:3px;inset-inline:21%;height:3px;background:#ff4054;border-bottom:2px solid white}
+.kit-number.is-keeper{background:#ffcf38;color:#112755}
+.team-pick{display:grid;gap:4px;min-width:0}
+.team-pick small{font:700 11px Arial;color:#537092;letter-spacing:.045em}
+.team-pick strong{font-size:18px;line-height:1.25;color:var(--ink)}
+.team-change{display:flex;align-items:center;margin-left:auto;font-size:14px;font-weight:750;gap:7px;color:var(--blue);background:#eaf1ff;border-radius:11px;padding:10px 14px;white-space:nowrap}
+@media(max-width:610px){
+  .team-open{padding:11px 12px;gap:9px;margin-top:12px}
+  .kit-number{font-size:16px;width:42px;height:39px}
+  .team-pick small{font-size:9px;letter-spacing:0}
+  .team-pick strong{font-size:14px}
+  .team-change{font-size:12px;gap:2px;padding:9px 7px}
+  .kid .team-change{font-size:11px}
+}
+@media(max-width:380px){
+  .team-open{padding:9px 6px;gap:5px}
+  .team-pick small{font-size:8px}
+  .team-pick strong{font-size:13px}
+  .team-change{padding-inline:6px}
+  .team-change svg{display:none}
+}

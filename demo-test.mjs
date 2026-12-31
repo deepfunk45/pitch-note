@@ -2,6 +2,8 @@
 // touching a profile. Run node demo-test.mjs or DEMO_LAYOUTS=300 node demo-test.mjs.
 import assert from 'node:assert/strict';
 globalThis.window={};
+await import('./squad.js');
+await import('./goalkeeping.js');
 await import('./soccer.js');
 await import('./demo.js');
 const {Soccer:S,DrillDemo:D}=window;

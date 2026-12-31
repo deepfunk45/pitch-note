@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 
 globalThis.window={};
+await import('./squad.js');
+await import('./goalkeeping.js');
 await import('./soccer.js');
 await import('./control.js');
 await import('./pad.js');
@@ -120,8 +122,17 @@ for(const kid of [false,true]){
   assert(contain.s.target.x<contain.s.owner.x);
   contain.c.lift('trigger',contain.time());
   assert(!contain.s.target);
-  press.step(120);
-  assert.equal(press.s.end?.kind,'won');
+  assert.equal(contain.s.duel.mode,null);
+  contain.c.press('trigger','match',contain.time());
+  for(let i=0;i<240&&S.dist(contain.s.owner,contain.s.ball)<44;i++)contain.step();
+  contain.c.lift('trigger',contain.time());
+  contain.c.press('face','press',contain.time());
+  contain.step(60);
+  assert.equal(contain.s.end?.kind,'won');
+  assert.equal(contain.s.contact.player,contain.s.user);
+  press.step(360);
+  assert.equal(press.s.duel.phase,'escape');
+  if(!kid)assert.equal(press.s.end?.kind,'lost');
 }
 console.log('✓ Live and study clocks, sprint, steering, aiming, charged and through balls, one-touch finishes and defending at 30/60/120 Hz.');
 
@@ -148,9 +159,9 @@ for(const kid of [false,true]){
     assert.equal(d.c.buffered(),'pass');
     assert.equal(d.s.passes.length,0);
     d.step(3*hz);
-    assert.deepEqual(d.s.passes,[[10,9],[9,10]]);
+    assert.deepEqual(d.s.passes,[[40,9],[9,40]]);
     assert.equal(d.s.events.filter(e=>e==='shot').length,1);
-    assert.equal(d.s.owner.num,10);
+    assert.equal(d.s.owner.num,40);
     assert(!d.c.buffered());
   }
 }

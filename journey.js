@@ -21,7 +21,7 @@ window.Journey=(()=>{
       if(!r||!validCourse(kid,r.c)||!bounded(r.i,11))continue;
       days[d]={c:r.c,i:r.i,mask:bounded(r.mask,7)?r.mask:0,
         plays:bounded(r.plays,99999)?r.plays:0,wins:bounded(r.wins,99999)?r.wins:0,
-        answers:bounded(r.answers,99999)?r.answers:0,drills:bounded(r.drills,511)?r.drills:0};
+        answers:bounded(r.answers,99999)?r.answers:0,drills:bounded(r.drills,1023)?r.drills:0};
     }
     return days;
   }
@@ -75,12 +75,14 @@ window.Journey=(()=>{
     if(!Array.isArray(a.details)||a.details.length!==a.results.length||
       !a.details.every(x=>x&&bounded(x.seed,0xffffffff)&&bounded(x.rank,3)&&typeof x.live==='boolean'&&
       bounded(x.time,8640000)&&['goal','save','post','wide','tackle','block','cut','offside','practice','won','lost','late'].includes(x.kind)))return null;
+    const validCode=c=>c===undefined||(typeof c==='string'&&/^(?:g[0-9]{1,2}|[0-9]{1,2}(?:-[0-9]{1,2}){0,2})$/.test(c));
+    if(!validCode(a.teamCode)||!a.details.every(x=>validCode(x.teamCode)))return null;
     return a;
   }
   function checkpoint(s,course,solo,history,results,details){
     const k=sessionKey(s.kid);
     if(results.length===5)return save(k,null);
-    return save(k,{day:day(),course,solo,history:[...history],results:[...results],details:[...details],seed:s.seed,rank:s.rank});
+    return save(k,{day:day(),course,solo,history:[...history],results:[...results],details:[...details],seed:s.seed,rank:s.rank,teamCode:s.teamCode});
   }
   return {plan,note,read,resume,checkpoint,key};
 })();

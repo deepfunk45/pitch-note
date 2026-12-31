@@ -307,9 +307,9 @@
   }
   function render(){
     Match.dispose();stop();closeZoom();if(info.open)info.close();if(drawer.open)drawer.close();
-    const [p,c,n,action,seed,rank,pace]=location.hash.slice(1).split('/');
+    const [p,c,n,action,seed,rank,pace,teamCode]=location.hash.slice(1).split('/');
     const replay=action==='demo'&&/^\d{1,10}$/.test(seed)&&+seed<=0xffffffff&&/^[0-3]$/.test(rank)&&/^[01]$/.test(pace)
-      ?{seed:+seed,rank:+rank,live:pace==='1'}:null;
+      ?{seed:+seed,rank:+rank,live:pace==='1',teamCode}:null;
     page=['home','play','learn','terms','quiz','saved'].includes(p)?p:'home';
     course=Object.hasOwn(courses,c)?c:state.kidsMode?'kids':state.adultCourse;
     kid=course==='kids';state.kidsMode=kid;if(!kid)state.adultCourse=course;
@@ -323,22 +323,24 @@
     if(page==='home')Club.home(main,kid,state,course,icon);
     else if(page==='play'){
       if(action==='demo'||action==='resume'){
-        try{history.replaceState(null,'',location.hash.split('/').slice(0,3).join('/'))}catch{}
+        const keeper=n==='9'&&(action==='resume'?Journey.resume(kid):replay)?.teamCode?.startsWith('g');
+        try{history.replaceState(null,'',location.hash.split('/').slice(0,3).join('/')+(keeper?'/keeper':''))}catch{}
       }
       Match.start(main,course,n,updateMenu,notice,speak,action,note,replay,today);
     }
     else ({learn:lessonScreen,quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
     $('footer').innerHTML=kid?page==='quiz'?'あおが マリノス。ずを みて えらぼう！':'あおが マリノス。みぎに せめよう！':'マリノスを例にした非公式の学習アプリ。戦術図は架空の場面で、一部の選手を省略しています。<br>学習記録はこのブラウザに保存されます。';
     if(page==='home')$('footer').textContent=phrase('横浜F・マリノスを例にした非公式の学習アプリ。記録はこのブラウザに保存されます。','きろくは この ブラウザに のこるよ。');
-    if(page==='play')$('footer').textContent=phrase('非公式の練習ゲーム。選手と場面は架空で、競技規則は練習用に簡略化しています。','きいろの ▼ が きみだよ。');
+    if(page==='play')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式の練習ゲーム。配置・対戦相手は練習用です。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
     if(page!=='play')main.focus({preventScroll:true});
     window.scrollTo(0,0);
     if(action==='shirts'&&page==='learn'&&!idx&&course!=='advanced')Shirts.open(info,kid);
+    if(page==='home'&&n==='shirts')Shirts.open(info,kid,refreshReview);
   }
   // Merge updates when family members switch between tabs on the same device.
   window.addEventListener('storage',e=>{
-    if(page==='home'&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)))refreshReview();
+    if(page==='home'&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)||e.key===Squad.key(kid)))refreshReview();
     if(e.key!==storeKey||!e.newValue)return;
     try {
       const next=loadState(JSON.parse(e.newValue));
@@ -356,7 +358,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix'):link('learn',state[c].last,c);
+    const target=page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function playerInfo(el){
@@ -384,7 +386,7 @@
         notice(on?phrase('保存しました','おきにいりに いれたよ'):phrase('保存を解除しました','はずしたよ'));break;
       }
       case 'guide':guide();break;
-      case 'shirts':stop();Shirts.open(info,kid);break;
+      case 'shirts':stop();Shirts.open(info,kid,page==='home'?refreshReview:null);break;
       case 'compare':compare(+el.dataset.variant);break;
       case 'close':el.closest('dialog').close();break;
       case 'play':togglePlay();break;

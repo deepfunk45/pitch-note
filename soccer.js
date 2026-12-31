@@ -11,7 +11,7 @@ window.Soccer = (() => {
     let n=seed>>>0;
     return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296};
   }
-  function make(type,seed,kid=false,rank=0,live=false){
+  function make(type,seed,kid=false,rank=0,live=false,teamCode){
     const random=rng(seed);
     const jitter=n=>Math.round(n*(random()*2-1));
     const flip=random()<.5;
@@ -31,46 +31,46 @@ window.Soccer = (() => {
     let a,b,c,e;
     switch(type){
       case 0: // Goalkeeper and finisher
-        a=blue(588+shift,309+jitter(100),9);
+        a=blue(588+shift,309+jitter(100));
         break;
       case 1: // 2v1, the defender either presses or tracks the runner
-        a=blue(364+shift,248+jitter(30),10);b=blue(557+shift,475+jitter(35),9);
+        a=blue(364+shift,248+jitter(30));b=blue(557+shift,475+jitter(35));
         e=red(563+shift,mark?410+jitter(11):263+jitter(19),4);
         if(mark)e.mark=b;
         break;
       case 2: // Choose the open passing lane
-        a=blue(295+shift,344+jitter(26),6);b=blue(585,163+jitter(17),7);c=blue(585,521+jitter(19),11);
+        a=blue(295+shift,344+jitter(26));b=blue(585,163+jitter(17));c=blue(585,521+jitter(19));
         e=red(470+shift*.45,mark?437:251,5);e.hold=true;
         red(695+shift,344+jitter(12),4).hold=true;
         break;
       case 3: // Give and go, run after releasing
-        a=blue(322+shift,279+jitter(22),10);b=blue(508+shift,482+jitter(23),9);
+        a=blue(322+shift,279+jitter(22));b=blue(508+shift,482+jitter(23));
         red(480+shift,345+jitter(16),5).wall=true;
         break;
       case 4: // Switch through the free side
-        a=blue(388+shift,159+jitter(13),7);b=blue(506+shift,521+jitter(22),11);
-        c=blue(238,349+jitter(23),6);
+        a=blue(388+shift,159+jitter(13));b=blue(506+shift,521+jitter(22));
+        c=blue(238,349+jitter(23));
         red(535+shift,200+jitter(21),5);red(650,295+jitter(23),3);
         break;
       case 5: // Recovering opponent
-        a=blue(323+shift,358+jitter(25),10);b=blue(494+shift,185+jitter(25),11);
-        c=blue(493+shift,512+jitter(20),9);
+        a=blue(323+shift,358+jitter(25));b=blue(494+shift,185+jitter(25));
+        c=blue(493+shift,512+jitter(20));
         red(573+shift,mark?247:445,5);red(167+shift,368+jitter(35),6).chase=true;
         break;
       case 6: // A -> B -> C
-        a=blue(274+shift,431+jitter(21),6);b=blue(507+shift,498+jitter(16),10);
-        c=blue(551+shift,205+jitter(16),9);
+        a=blue(274+shift,431+jitter(21));b=blue(507+shift,498+jitter(16));
+        c=blue(551+shift,205+jitter(16));
         red(420+shift,317+jitter(8),4).hold=true;
         red(702+shift,453+jitter(22),3).hold=true;
         break;
       case 7: // The controlled player is the receiver, not the passer.
-        a=blue(391+shift,457+jitter(26),10);
+        a=blue(391+shift,457+jitter(26));
         // On later attempts the runner may have to check back before calling.
-        b=blue((rank&&mark?696:503)+shift,207+jitter(25),9);
+        b=blue((rank&&mark?696:503)+shift,207+jitter(25));
         red(626+shift,375+jitter(18),4).hold=true;
         break;
       case 8: // Play the defender. The opponent attacks the goal on the left.
-        a=blue(366+shift,395+jitter(42),4);
+        a=blue(366+shift,395+jitter(42));
         e=red(661+shift,242+jitter(53),9);
         break;
     }
@@ -80,7 +80,19 @@ window.Soccer = (() => {
       input:{x:0,y:0},end:null,trail:[],events:[],first:a,started:false,flash:0,
       timeLimit:kid?8:5,runSpeed:kid?190:226,
       cpuSpeed:(kid?72:97)+Math.min(rank,3)*(kid?4:8)};
+    if(keep){
+      // An approach, one or two changes of direction, then a long touch.
+      // Keep the timing reproducible so replaying the same move is meaningful.
+      const side=(flip?1:-1)*(mark?1:-1);
+      const double=rank>=1 && random()<(kid ? .25 : .34+rank*.12);
+      const cut=(kid ? .64 : .48)-rank*.025;
+      const turn=(kid?1.25:1.04)+random()*(kid ? .65 : .63);
+      s.duel={phase:'approach',side,double,cut,turn,offset:0,turnY:0,
+        commit:turn+cut*(double?2:1),window:(kid ? .98 : .77)-rank*.057,
+        rate:(kid?92:125)+rank*(kid?5:7),sprint:(kid?155:204)+random()*27+rank*9};
+    }
     s.players=blues.concat(reds);
+    window.Squad.assign(s,teamCode);
     attach(s);return s;
   }
   function attach(s){
@@ -96,6 +108,31 @@ window.Soccer = (() => {
     if(s.end||s.flight)return;
     s.input={x:0,y:0};
     s.target={x:clamp(x,98,878),y:clamp(y,127,578)};
+  }
+  // Both buttons work by steering the defender. No button awards a tackle.
+  // A chase commits to a line for a few strides; containment can shuffle freely.
+  function guard(s,mode,vector={x:0,y:0}){
+    if(s.type!==8||s.end||s.flight)return;
+    const d=s.duel;
+    if(!mode){
+      d.mode=null;d.chase=null;
+      return;
+    }
+    if(mode!==d.mode)d.chase=null;
+    d.mode=mode;
+    d.bias=vector;
+    track(s);
+  }
+  function track(s){
+    const d=s.duel,a=s.owner,{x,y}=d.bias;
+    if(d.mode==='match'){
+      run(s,Math.max(114,a.x-146+x*60),a.y+(344-a.y)*.22+y*68);
+    }else{
+      if(!d.chase||s.clock>=d.chase.until){
+        d.chase={x:a.x-39,y:a.y+(344-a.y)*.1,until:s.clock+(s.dash ? .39 : .31)};
+      }
+      run(s,d.chase.x+x*60,d.chase.y+y*68);
+    }
   }
   function stepPlayer(p,dx,dy,rate,dt){
     const d=Math.hypot(dx,dy);
@@ -129,7 +166,9 @@ window.Soccer = (() => {
     const max=s.runSpeed*(s.dash?1.42:1);
     const speed=!moving?0:s.target?Math.min(d/dt,max):Math.min(1,d)*max;
     const vx=speed?x*speed/d:0,vy=speed?y*speed/d:0;
-    if(s.live){
+    // Guided pressure carries the same momentum in both clocks. In study
+    // mode releasing the button still pauses all movement immediately.
+    if(s.live||s.duel?.mode){
       // Steering responds immediately but takes a few frames to reach top
       // speed. Braking and reversing are faster than accelerating.
       const ax=vx-s.vx,ay=vy-s.vy;
@@ -365,7 +404,7 @@ window.Soccer = (() => {
       if(f.sprint)follow(f.receiver,f,f.sprint,dt);
       if(s.type===3&&f.from===s.first)follow(f.from,{x:f.from.x+140,y:s.flip?486:202},s.live?294:238,dt);
       if(s.type===6&&f.from===s.first&&f.receiver!==s.blues[2])follow(s.blues[2],{x:719,y:s.blues[2].y},148,dt);
-    }else{
+    }else if(!s.keeperMode){
       const g=s.gk,delay=s.kid ? .24 : .15;
       const reachTime=clamp(f.elapsed-delay,0,dt),limit=reachTime*(s.kid?120:166);
       const mv=clamp(f.aim-g.y,-limit,limit);
@@ -377,13 +416,78 @@ window.Soccer = (() => {
     if(f.kind==='pass')finishPass(s,f);
     else finish(s,'wide');
   }
+  // Change the direction of the next touch, never teleport the ball across
+  // the defender when the attacker cuts. Contact uses the usual swept discs.
+  function carry(s,reach,dt){
+    const a=s.owner,b=s.ball;
+    const x=a.x+a.dx*reach-b.x,y=a.y+a.dy*reach+2-b.y;
+    const length=Math.hypot(x,y);
+    if(length>0){
+      const travel=Math.min(length,dt*575);
+      b.x+=x*travel/length;b.y+=y*travel/length;b.angle+=travel/14;
+    }
+  }
   function defend(s,dt){
     if(s.flight){fly(s,dt);return}
-    const a=s.owner,y=344+(s.flip?1:-1)*35;
-    follow(a,{x:94,y},(s.kid?101:133+s.rank*4)*(s.live?(s.kid ? .77 : .91):1),dt);
-    attach(s);
+    const a=s.owner,p=s.user,d=s.duel,t=s.clock;
+    let reach=24;
+    // A close defender can be beaten on the open shoulder while the ball is
+    // protected. Once the striker pushes it ahead the move cannot be cancelled.
+    if(d.phase!=='escape'&&t<d.commit&&a.x-p.x<119&&a.x>p.x-10&&Math.abs(a.y-p.y)<114){
+      d.phase='escape';d.offset=t;
+      const gap=a.y-p.y;
+      d.away=Math.abs(gap)<4?d.side:Math.sign(gap);
+    }
+    if(d.phase==='escape'){
+      const age=t-d.offset;
+      if(age<.41)stepPlayer(a,-.59,d.away,(s.kid?263:311)+s.rank*9,dt);
+      else follow(a,{x:192,y:344},d.sprint,dt);
+    }else if(t<d.turn){
+      follow(a,{x:170,y:344},d.rate,dt);
+    }else if(t<d.commit){
+      const second=t>=d.turn+d.cut;
+      if(d.phase==='approach'||(second&&d.phase==='cut')){
+        d.phase=second?'return':'cut';
+        const side=second?-d.side:d.side;
+        d.turnY=clamp(a.y+side*(s.kid?64:76+s.rank*5),151,530);
+      }
+      const remaining=d.commit-t-(d.double&&!second?d.cut:0);
+      const vx=-d.rate*.52,vy=(d.turnY-a.y)/Math.max(dt,remaining);
+      stepPlayer(a,vx,vy,Math.hypot(vx,vy),dt);
+    }else{
+      const age=t-d.commit;
+      d.phase=age>=d.window?'finish':dist(a,s.ball)>36?'touch':'push';
+      if(age<d.window)reach=56-11*age/d.window;
+      follow(a,{x:108,y:344},d.rate*(age<d.window ? .87 : 1.28),dt);
+    }
+    carry(s,reach,dt);
     if(contact(s,dt))return;
-    if(a.x<255)kickAtGoal(s,corner(s,s.gk.y>344?-1:1,true),0,true);
+    // The keeper shades the near post. A forward with space to shoot looks
+    // for the opposite corner while a defender can still close that lane.
+    const g=s.gk;
+    const near=clamp(344+(a.y-344)*.7,297,391);
+    g.y+=clamp(near-g.y,-dt*118,dt*118);
+    if((a.x<255&&d.phase!=='touch')||(d.phase==='finish'&&a.x<355)){
+      kickAtGoal(s,corner(s,s.gk.y>344?-1:1,true),0,true);
+      s.flight.speed=(s.kid?586:708)+s.rank*28;
+    }
+  }
+  // Read only movement already visible on the pitch. The nearest defender
+  // cuts across a predictable run, with a shorter look-ahead for beginners.
+  function closeDown(s,p,rate,level,dt){
+    const lead=clamp((dist(p,s.ball)-42)/235,0,.45)*level;
+    const aim={
+      x:clamp(s.ball.x+s.vx*lead,85,898),
+      y:clamp(s.ball.y+s.vy*lead,121,585)
+    };
+    // Shielding buys time. Work around one shoulder when behind the carrier.
+    const a=s.owner;
+    if(dist(p,a)<64 && (p.x-a.x)*a.dx+(p.y-a.y)*a.dy<-4){
+      const sign=(p.y-a.y)*a.dx>=(p.x-a.x)*a.dy?1:-1;
+      aim.x-=a.dy*48*sign;
+      aim.y+=a.dx*48*sign;
+    }
+    follow(p,aim,rate*(1+level*.40),dt);
   }
   function ai(s,dt){
     const target=s.flight?.receiver||s.owner;
@@ -401,20 +505,31 @@ window.Soccer = (() => {
         }
       }
     }
-    for(const p of opponents(s)){
-      if(s.type===7 && !s.passes.length)continue;
-      if(s.flight?.kind==='shot')continue;
-      const rate=s.cpuSpeed*(p.chase?1.62:p.hold ? .53 : 1)*(s.live?(s.kid ? .72 : .9):1);
-      let t=target;
-      if(p.mark && s.owner!==p.mark && !s.flight && s.owner.x<p.x+50){
-        t=s.live?{x:p.mark.x-50,y:p.mark.y+(s.flip?40:-40)}:p.mark;
+    if(s.flight?.kind==='pass')s.lastPass=s.clock;
+    if((s.type===7&&!s.passes.length)||s.flight?.kind==='shot')return;
+    const defenders=opponents(s);
+    const level=s.kid ? .1+.075*s.rank : .42+.19*s.rank;
+    // A pass forces defenders to turn. Keep tracking their zones until
+    // they can recover and step out again. The second defender covers.
+    let press=null;
+    if(!s.flight&&(!s.passes.length||s.clock-s.lastPass>1.38-.42*level)){
+      for(const p of defenders){
+        if(p.mark&&s.clock<1.82-.58*level)continue;
+        if(!press||dist(p,s.ball)<dist(press,s.ball))press=p;
       }
-      if(p.wall && s.owner===s.first && !s.wall)t=s.owner;
-      if(p.wall && s.owner!==s.first)t=s.owner;
-      if(p.wall && s.flight?.kind==='pass')t=s.owner;
-      if(p.hold && dist(p,t)>175)t=p.home;
-      if(!s.flight&&t===s.owner&&dist(p,t)<86)t=s.ball;
-      follow(p,t,rate,dt);
+    }
+    for(const p of defenders){
+      const rate=s.cpuSpeed*(p.chase?1.62:1)*(s.live?(s.kid ? .72 : .9):1);
+      if(press===p)closeDown(s,p,rate,level,dt);
+      else {
+        let t=p.wall?s.owner:target;
+        if(p.mark && s.owner!==p.mark && !s.flight && s.owner.x<p.x+50){
+          t=s.live?{x:p.mark.x-50,y:p.mark.y+(s.flip?40:-40)}:p.mark;
+        }
+        if(p.hold && dist(p,t)>175)t=p.home;
+        if(!s.flight&&t===s.owner&&dist(p,t)<86)t=s.ball;
+        follow(p,t,rate*(p.hold ? .53 : 1),dt);
+      }
       // A defender at the runner's back must go around the body to reach the ball.
       if(!s.flight){
         const gap=dist(p,s.owner);
@@ -433,6 +548,8 @@ window.Soccer = (() => {
       if(remaining>0)dt=Math.min(dt,remaining);
     }
     const p=s.user;
+    const guarding=!!s.duel?.mode&&!s.flight;
+    if(guarding)track(s);
     let {x,y}=s.input;
     if(s.target){
       x=s.target.x-p.x;y=s.target.y-p.y;
@@ -441,7 +558,8 @@ window.Soccer = (() => {
     const moving=Math.hypot(x,y)>.08;
     s.flash=Math.max(0,s.flash-dt);
     for(const q of s.players){q.kick=Math.max(0,q.kick-dt*3.9);q.speed=0}
-    if(!moving&&!s.flight&&!(s.live&&s.started)){
+    const running=s.keeperMode?s.started:moving||s.flight||guarding||(s.live&&s.started);
+    if(!running){
       s.vx=s.vy=0;
       return;
     }
@@ -449,8 +567,9 @@ window.Soccer = (() => {
     s.ball.ox=s.ball.x;s.ball.oy=s.ball.y;
     for(const q of s.players){q.ox=q.x;q.oy=q.y}
     s.started=true;s.clock+=dt;
-    if(!s.flight||s.type===8)moveUser(s,x,y,moving,dt);
-    if(s.type===8)defend(s,dt);
+    if(!s.keeperMode&&(!s.flight||s.type===8))moveUser(s,x,y,moving,dt);
+    if(s.keeperMode)window.Goalkeeping.advance(s,dt,attach,follow,kickAtGoal,fly);
+    else if(s.type===8)defend(s,dt);
     else {
       ai(s,dt);
       if(s.flight)fly(s,dt);else contact(s,dt);
@@ -464,5 +583,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {goal,corner,pickSide,stickAim,make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
+  return {goal,corner,pickSide,stickAim,make,run,guard,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();

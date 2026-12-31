@@ -23,7 +23,7 @@ window.Playbook=(()=>{
       lesson:['advanced/8','kids/5']
     },{
       title:['サイドチェンジ','はんたいへ パス'],
-      goal:['反対サイドの11番へつないでゴール。','はんたいの はしへ パスして ゴール！'],
+      goal:['反対サイドの味方へつないでゴール。','はんたいの はしへ パスして ゴール！'],
       tip:['相手が片側に集まった瞬間、逆側は広く使える。','あいてが あつまったら はんたいを みよう。'],
       lesson:['intro/10','kids/11']
     },{
@@ -43,7 +43,7 @@ window.Playbook=(()=>{
       lesson:['intro/3',null]
     },{
       title:['ゴールを守れ','ボールを とろう'],
-      goal:['左のゴールを守る。相手の進路に入って奪おう。','あいての まえに いって ボールを とろう！'],
+      goal:['まず「対応」。ボールが離れたら「プレス」！','「ふさぐ」から「よせる」に かえよう！'],
       tip:['ゴールと相手の間に入ると、前進を止めやすい。','ゴールの まえに はいって とめたね！'],
       lesson:['intro/7','kids/9']
     }
@@ -56,7 +56,7 @@ window.Playbook=(()=>{
     block:['相手がシュートコースにいた。少し横へずれてみよう。','まえに あいてが いたよ。よこへ ずれよう。'],
     cut:['パスの途中に相手がいた。横に動いて角度を変えよう。','あいだに あいてが いるよ。よこへ うごこう。'],
     save:['キーパーの届くコースだった。横にずれて、空いた隅を狙おう。','よこに うごいて あいた すみを ねらおう。'],
-    lost:['追いかけるより、左のゴールと相手を結ぶ線に入ろう。','あいてと ゴールの あいだに はいろう。'],
+    lost:['まず「対応」で進路をふさぎ、相手のタッチが大きくなったら「プレス」。','「ふさぐ」で まって ボールが はなれたら「よせる」！'],
     late:['守備が戻ってきた。最初のパスで一気に前進しよう。','もっと はやく まえに パスしてみよう。']
   };
   // Every lesson has a practical follow-up. The practice drill name remains explicit.
@@ -78,17 +78,17 @@ window.Playbook=(()=>{
   function read(kid){
     let data;
     try{data=JSON.parse(localStorage.getItem(key(kid)))}catch{}
-    const scores=drills.map((_,i)=>{
-      const old=data?.scores?.[i];
+    const loadScore=old=>{
       return {wins:num(old?.wins),best:num(old?.best),miss:num(old?.miss),due:num(old?.due),stage:Math.min(3,num(old?.stage))};
-    });
-    return {scores,sound:data?.sound===true,total:num(data?.total),streak:num(data?.streak),best:num(data?.best)};
+    };
+    const scores=drills.map((_,i)=>loadScore(data?.scores?.[i]));
+    return {scores,keeper:loadScore(data?.keeper),sound:data?.sound===true,total:num(data?.total),streak:num(data?.streak),best:num(data?.best)};
   }
   function save(kid,record){
     try{localStorage.setItem(key(kid),JSON.stringify(record));return true}catch{return false}
   }
   function mark(rec,s,day){
-    const row=rec.scores[s.type];
+    const row=s.keeperMode?rec.keeper:rec.scores[s.type];
     if(s.end.win){
       row.wins++;rec.total++;rec.streak++;
       rec.best=Math.max(rec.best,rec.streak);

@@ -347,6 +347,9 @@
       }
       if(!charge)destination(c,s.user,s.target,pulse);
       if(control&&s.dash)turf(c,s.user,t);
+      if(defense&&(kid||s.rank<2)&&!s.keeperMode&&s.duel.phase==='touch'&&!s.flight&&!s.end){
+        ellipse(c,b.x,b.y,23+pulse*4,23+pulse*4,'#ffeb45',4);
+      }
       if(control&&!defense){
         const aim=shot?window.Soccer.stickAim(s,charge.aimY??s.input.y):0;
         const origin=s.ball;
