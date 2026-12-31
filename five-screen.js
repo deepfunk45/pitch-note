@@ -26,7 +26,7 @@ window.FiveScreen=(()=>{
   function dispose(){leave?.();leave=null}
   function start(main,course,notify,note,mode){
     dispose();
-    const kid=course==='kids',txt=(a,b)=>kid?b:a;
+    const kid=window.practice.isKid(course),txt=(a,b)=>kid?b:a;
     const levels=kid?['やさしい','ふつう','つよい']:['やさしい','標準','手ごわい'];
     const info=document.getElementById('info'),cfg=settings(kid,mode);
     const listeners=new AbortController();

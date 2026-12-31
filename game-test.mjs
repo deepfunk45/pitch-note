@@ -55,7 +55,7 @@ function play(s,steps,hz=60){
 }
 
 assert.equal(P.drills.length,9);
-for(const track of ['intro','advanced','kids']){
+for(const track of ['intro','advanced','kids','tactics']){
   assert.equal(P.byLesson[track].length,12);
   for(const drill of P.byLesson[track])assert(P.drills[drill]);
 }

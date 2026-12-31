@@ -3,8 +3,8 @@
 横浜F・マリノスを例にした、非公式のサッカー戦術学習アプリ。選手を操作するミニゲーム、動く戦術図、クイズで、試合の見方を練習できます。
 
 - **大人**　入門12回と中級12回。選手をタップすると役割を確認できます。
-- **こども**　7歳向けの12回。かな中心の説明と少人数の戦術図を使います。対応するブラウザでは日本語で読み上げます。
-- **学習の流れ**　全36回。3つの場面で動きを追い、基本と応用の2問を解きます。全72問で選択肢の順をランダムにし、正解の理由を示します。
+- **こども**　「さくせん」12回と「きほん」12回。初回は「さくせん」から始まります。どちらも漢字を使わず、対応ブラウザでは日本語で読み上げます。
+- **学習の流れ**　全48回。3つの場面で動きを追い、状況を変えた2問に挑戦します。全96問で選択肢を並べ替え、答えの理由を示します。
 - **保存**　同じブラウザのローカルストレージにコース別の進捗を記録します。端末間の同期やログインはありません。ブラウザのサイトデータを削除すると記録も消えます。
 
 ## はじめ方
@@ -17,6 +17,23 @@
 - [横浜F・マリノス公式選手一覧](https://www.f-marinos.com/player) の2026/27シーズン、2026年12月31日確認時点のトップチーム30人を収録しました。特別指定・2種登録・期限付き移籍先でプレーする選手は対象外です。最新の移籍とは自動で同期しません。
 - GK・DF・MF・FWはクラブの登録区分です。4-3-3の初期配置やサイドの担当は練習用の一例です。操作するのは背番号入りのユニフォームで、実際の選手の容姿や個別の能力、公式の先発メンバーは再現していません。
 - 端末やブラウザの設定で保存が許可されていない場合は、一時的な記録で利用できます。端末間での同期はありません。
+
+## こどもの「さくせん」
+
+[最初から見る](https://deepfunk45.github.io/pitch-note/#learn/tactics/1) ／ [ボランチの問題から始める](https://deepfunk45.github.io/pitch-note/#quiz/tactics/3) ／ [きほん](https://deepfunk45.github.io/pitch-note/#learn/kids/1)
+
+「11にんの ならび」では、選んだマリノスの選手が攻撃の4-2-3-1から守備の4-4-2へ移ります。ポジションをタップして同じ選手の仕事を比べられます。これは練習用の配置の一例です。4-3-3の選手選択や5対5の編成は変えません。
+
+| レッスン | 判断の手掛かり |
+| --- | --- |
+| 1〜4　GK・CB・DM・AM | 2人のプレスの間、持ち運んで引きつける相手、2本目のパスの道、ターン前の背後の確認 |
+| 5〜8　WG・SB・CM・CF | ハーフスペース、外と内の追い越し、3人目の動き、オフサイドと走り出すタイミング |
+| 9〜11　CF・CB・DM | プレスの角度、カバー、奪い返すか中央へ戻るか |
+| 12　CM | 残り30秒、1点リードと1点ビハインドで取るリスクを変える |
+
+図のA・B・Cまたは下のボタンを押すと、緑の矢印がその状況でのおすすめを示します。誤答時には選んだプレーのリスクを表示します。2問目に正解したら「2つの ずを くらべる」で違いを探してください。実戦には他の選択肢もあります。練習ゲームは関連する技術を試すための別の場面です。
+
+「きほん」と「さくせん」は進み具合や復習日を別々に保存します。練習、試合、選手の設定はこども用として共通です。今日のメニューは未着手ならコースの切り替えに合わせ、着手後はその日の課題を保ちます。
 
 ## スマホでの操作
 
@@ -92,6 +109,7 @@ HTML、CSS、JavaScript と SVG で構成しています。ビルドや依存パ
 
 ```sh
 node test.mjs
+node strategy-test.mjs
 node game-test.mjs
 node control-test.mjs
 node five-test.mjs
@@ -123,7 +141,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 入力の処理は `control.js` と `pad.js`、ゲームの進行は `match.js`、選手とボールの動きは `soccer.js`、目標、ヒント、復習の優先順位は `playbook.js` にあります。描画は `arena.js`、`players.js`、`stadium.js` が担当します。
 
-`intro.js` が入門、`advanced.js` が中級、`kids.js` がこども向けです。各回の `steps` と `balls` と `routes` が同じ3場面に対応します。選手はラベル、チーム（0がマリノス）、3場面の座標の順です。左上を原点に、右方向と下方向をそれぞれ0〜100で表します。`correct` はAが0、Bが1です。用語は `terms.js`、戦術図は `pitch.js`、画面は `app.js`、採点と復習は `practice.js` を参照してください。
+`intro.js` が入門、`advanced.js` が中級、`kids.js` がこどもの基礎、`tactics.js` がこどもの戦術です。`strategy.js` は11人の配置と選択地点、比較図を描きます。`marks` は選択肢と同順の3地点、`from` は正解矢印の始点、`risks` は誤答ごとの解説、`after` は回答後だけ出す補助線です。各回の `steps` と `balls` と `routes` が同じ3場面に対応します。選手はラベル、チーム（0がマリノス）、3場面の座標の順です。左上を原点に、右方向と下方向をそれぞれ0〜100で表します。`correct` はAが0、Bが1、3択のCが2です。用語は `terms.js`、戦術図は `pitch.js`、画面は `app.js`、採点と復習は `practice.js` を参照してください。
 
 各設問の `frame` は0から2で、判断に使う場面を指定します。応用問題は `transfer` に記述します。`moves` は選手の配列内の番号と新しい座標、`extra` は追加の選手、`ball` は変更後のボール位置です。配置を変えた場合、元の矢印は表示しません。
 
@@ -133,10 +151,12 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 - [大人の入門編](https://deepfunk45.github.io/pitch-note/#learn/intro/1)
 - [大人の中級編](https://deepfunk45.github.io/pitch-note/#learn/advanced/1)
-- [こども](https://deepfunk45.github.io/pitch-note/#learn/kids/1)
+- [こどものさくせん](https://deepfunk45.github.io/pitch-note/#learn/tactics/1) ／ [こどものきほん](https://deepfunk45.github.io/pitch-note/#learn/kids/1)
 
 ## 内容の確認に使った資料
 
+- 組み立てと切り替え　FIFA Training Centre [GKのビルドアップ](https://www.fifatrainingcentre.com/en/practice/elite-sessions/goalkeeper/goalkeepersbuildup.php)・[サイド攻撃](https://www.fifatrainingcentre.com/en/practice/elite-sessions/in-possession/wing-play.php)・[守備への移行](https://www.fifatrainingcentre.com/en/practice/elite-sessions/transition-to-defending/defensive-transitions.php)
+- フォーメーション　Coaches’ Voice [4-2-3-1の役割](https://learning.coachesvoice.com/cv/4-2-3-1-formation-fundamentals/)
 - 競技規則　IFAB [第10条 得点](https://www.theifab.com/laws/latest/determining-the-outcome-of-a-match/)・[第11条 オフサイド](https://www.theifab.com/laws/latest/offside/)
 - 攻撃の選択　FIFA Training Centre [2対1](https://www.fifatrainingcentre.com/en/practice/training-perspectives/2v1/attacking-down-the-centre.php)・[3人目の動き](https://www.fifatrainingcentre.com/en/game/game-analysis/in-possession/third-player-combinations.php)
 - 位置と役割　Coaches’ Voice [ハーフスペース](https://learning.coachesvoice.com/cv/half-spaces-football-tactics-explained/)・[6番](https://learning.coachesvoice.com/cv/number-six-position-role-in-football/)・[8番](https://learning.coachesvoice.com/cv/number-8-football-tactics-henderson-kroos-modric-iniesta/)

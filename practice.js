@@ -53,10 +53,18 @@ window.practice = (() => {
     } else return; // repeated taps or practice on the same day
     entry.when=entry.level<gaps.length ? day+gaps[entry.level] : 0;
   }
-  function question(lesson,phase,swap=Math.random()<.5) {
-    const {question,options,correct,frame,why}=phase ? lesson.transfer : lesson;
-    const order=swap ? [1,0] : [0,1];
-    return {question,options:order.map(i=>options[i]),correct:order.indexOf(correct),frame,why};
+  function question(lesson,phase,swap) {
+    const {question,options,correct,frame,why,marks,from,risks,after}=phase ? lesson.transfer : lesson;
+    const order=options.map((_,i)=>i);
+    // Shuffle the diagram and its captions together. A fixed order is useful in tests.
+    if(swap===true)order.reverse();
+    if(swap===undefined)for(let i=order.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+    return {question,options:order.map(i=>options[i]),correct:order.indexOf(correct),frame,why,after,
+      marks:marks&&order.map(i=>marks[i]),risks:risks&&order.map(i=>risks[i]),from};
   }
-  return {restore,complete,due,choose,mark,question,today};
+  const isKid=c=>c==='kids'||c==='tactics';
+  return {restore,complete,due,choose,mark,question,today,isKid};
 })();

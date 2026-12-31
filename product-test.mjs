@@ -5,12 +5,12 @@ const values=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)
 }});
-for(const name of ['intro','advanced','kids','practice','playbook','squad','goalkeeping','soccer','journey','homeart','home']){
+for(const name of ['intro','advanced','kids','tactics','strategy','practice','playbook','squad','goalkeeping','soccer','journey','homeart','home']){
   await import('./'+name+'.js');
 }
 const {Journey:J,Playbook:B,Soccer:S,practice:P}=window;
 globalThis.Match={icon:()=>''};
-const state={intro:P.restore(),advanced:P.restore(),kids:P.restore()};
+const state={intro:P.restore(),advanced:P.restore(),kids:P.restore(),tactics:P.restore()};
 const day=P.today();
 for(const kid of [false,true]){
   const c=kid?'kids':'intro';
@@ -78,6 +78,30 @@ for(const kid of [false,true]){
   }
   assert(aimed>165&&neutral<40);
 }
+// A new tactical track has separate lessons but shares its child's match history.
+assert.equal(J.plan(true,state,'tactics').c,'kids'); // keep today's started menu
+values.delete(J.key(true));
+J.plan(true,state,'kids');
+const tactics=J.plan(true,state,'tactics');
+assert.equal(tactics.c,'tactics'); // can replace an untouched assignment
+assert.equal(tactics.type,2);
+const coachHome={};
+window.Club.home(coachHome,true,state,'tactics',()=>'<svg/>');
+assert(coachHome.innerHTML.includes('#learn/tactics/1'));
+assert(coachHome.innerHTML.includes('0 / 24'));
+assert(!coachHome.innerHTML.includes('undefined'));
+J.note(true,state,'tactics','lesson',0);
+assert.equal(J.plan(true,state,'kids').mask,1);
+assert.equal(J.plan(true,state,'kids').c,'tactics');
+P.mark(state.tactics,0,0,true,day);
+P.mark(state.tactics,0,1,true,day);
+assert(P.complete(state.tactics,0));
+assert(!P.complete(state.kids,0));
+assert.equal(J.plan(true,state,'tactics',day+1).i,0);
+assert.equal(B.lessonFor('tactics',7),'tactics/8');
+B.byLesson.tactics.forEach((id,i)=>assert.equal(B.lessonFor('tactics',id,i),'tactics/'+(i+1)));
+assert.equal(B.lessonFor('kids',7),null);
+assert.equal(B.lessonFor('advanced',7),'intro/3');
 values.set(J.key(false),'bad JSON');
 assert.deepEqual(J.read(false),{});
 Object.defineProperty(globalThis,'localStorage',{get(){throw Error('unavailable')}});

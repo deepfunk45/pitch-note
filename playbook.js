@@ -63,8 +63,14 @@ window.Playbook=(()=>{
   const byLesson={
     intro:[0,2,7,2,1,2,8,8,5,4,6,2],
     advanced:[2,7,2,6,8,1,1,6,4,8,5,2],
-    kids:[0,8,2,1,3,1,4,8,8,5,4,1]
+    kids:[0,8,2,1,3,1,4,8,8,5,4,1],
+    tactics:[2,1,2,3,4,1,6,7,8,8,8,5]
   };
+  function lessonFor(course,id,last) {
+    if(course==='tactics'&&byLesson.tactics[last]===id)return 'tactics/'+(last+1);
+    if(course==='tactics')return 'tactics/'+[8,2,3,4,5,12,7,8,10][id];
+    return drills[id].lesson[+window.practice.isKid(course)];
+  }
   const matchURL='https://www.jleague.jp/match/acle/2025/031103/live-commentary/';
   const examples={
     'intro/4':['2025.3.11　上海海港戦・2分','植中朝日が左の空いた場所へパス。走り込んだ遠野大弥が決めた。',matchURL],
@@ -116,5 +122,5 @@ window.Playbook=(()=>{
     });
     return chosen;
   }
-  return {drills,reasons,examples,byLesson,key,read,save,mark,pick,stars};
+  return {drills,reasons,examples,byLesson,lessonFor,key,read,save,mark,pick,stars};
 })();

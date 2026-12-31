@@ -5,7 +5,7 @@ window.Journey=(()=>{
   const storage=new Map();
   const day=()=>window.practice.today();
   const bounded=(value,max)=>Number.isInteger(value)&&value>=0&&value<=max;
-  const validCourse=(kid,c)=>kid?c==='kids':c==='intro'||c==='advanced';
+  const validCourse=(kid,c)=>kid?window.practice.isKid(c):c==='intro'||c==='advanced';
   function load(k){
     if(storage.has(k))return storage.get(k);
     try{return JSON.parse(localStorage.getItem(k))}catch{return null}
@@ -28,9 +28,12 @@ window.Journey=(()=>{
   // Keep a day's menu fixed. A wrong answer should not change the assignment mid-session.
   function plan(kid,state,course,today=day()){
     const days=read(kid,today);
-    if(!days[today]){
+    const current=days[today];
+    // A first visit in an earlier release can have an untouched basic assignment.
+    const switchLevel=kid&&current&&course!==current.c&&!(current.mask||current.plays||current.answers);
+    if(!current||switchLevel){
       const rec=window.Playbook.read(kid),lessons=[];
-      const tracks=kid?['kids']:[course,course==='intro'?'advanced':'intro'];
+      const tracks=kid?[course]:[course,course==='intro'?'advanced':'intro'];
       for(const c of tracks){
         const r=state[c];
         for(let i=0;i<12;i++){

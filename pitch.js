@@ -30,7 +30,7 @@ window.offsideExample = function offsideExample(lesson,id) {
 // A transfer question can describe a different decision point. Don't draw
 // the original run/pass arrows over a changed starting position.
 window.quizDiagram=function quizDiagram(lesson,phase) {
-  if(!phase)return lesson;
+  if(!phase)return lesson.focus?{...lesson,routes:[[],[],[]]}:lesson;
   if(lesson.title==='オフサイド')return window.offsideExample(lesson,2);
   const {frame,moves,extra,ball}=lesson.transfer;
   if(!moves && !extra && ball===undefined)return lesson;
@@ -47,15 +47,17 @@ window.paintPitch = function paintPitch(data, kid, fixed=false) {
   const radius = kid ? 33 : 21;
   const tokens = data.players.map(([name,team,x,y],n)=>{
     const long = name.length>=3;
-    const size = kid ? (name.length===4?15:long?19:23) : (long?15:18);
-    const role = team ? '相手' : 'マリノス';
+    const size = data.focus ? 29 : kid ? (name.length===4?15:long?19:23) : (long?15:18);
+    const role = team ? (kid?'あいて':'相手') : 'マリノス';
+    const interactive = !fixed && (!kid || data.focus);
+    const highlight = data.focus===name && !team;
     const token = team
       ? '<rect x="-'+radius+'" y="-'+radius+'" width="'+(2*radius)+'" height="'+(2*radius)+'" rx="'+(kid?14:11)+'"'
       : '<circle r="'+radius+'"';
-    return '<g class="man" data-n="'+n+'" style="transform:translate('+px(x)+'px,'+py(y)+'px)" '+(kid||fixed?'':'tabindex="0" role="button" aria-label="'+role+' '+name+' の説明"')+'>'+
+    return '<g class="man" data-n="'+n+'" style="transform:translate('+px(x)+'px,'+py(y)+'px)" '+(interactive?'tabindex="0" role="button" aria-label="'+role+' '+name+(kid?' の やくわり':' の説明')+'"':'')+'>'+
       '<g class="piece"><circle r="'+(radius+8)+'" fill="transparent"/>'+
       token+' transform="translate(0 3)" fill="#052846" opacity=".38" />'+
-      token+' stroke="#ffffff" stroke-width="3" fill="url(#'+(team?'away':'home')+')" />'+
+      token+' stroke="'+(highlight?'#ffe560':'#ffffff')+'" stroke-width="'+(highlight?7:3)+'" fill="url(#'+(team?'away':'home')+')" />'+
       '<text text-anchor="middle" fill="white" font-size="'+size+'" y="'+(size*.36)+'" font-weight="800">'+name+'</text></g></g>';
   }).join('');
   return '<svg class="field" viewBox="0 0 788 500" aria-label="'+(kid?'サッカーの ず':'マリノスの戦術ボード')+'" role="group">'+
@@ -114,11 +116,11 @@ window.setPitchStep = function setPitchStep(board,data,index,kid) {
       '<path d="M1 0 -15 -8 -12 0 -15 8Z"/></g>';
   }).join('');
   let guide='';
-  if(data.title==='オフサイド' && index===1){
+  if((data.title==='オフサイド'||data.guide==='line') && index===1){
     const second=data.players.filter(p=>p[1]).map(p=>p[4]).sort((a,b)=>b-a)[1];
     const x=px(Math.max(50,second,ball[0]));
     guide='<rect x="'+x+'" y="24" width="'+(754-x)+'" height="452" fill="#ffab5270"/><path d="M'+x+' 24V476" stroke="#ffed96" stroke-width="4" stroke-dasharray="10 6"/>';
-  } else if(data.title==='ハーフスペース'){
+  } else if(data.title==='ハーフスペース'||data.guide==='lanes'){
     guide=[20,60].map(y=>'<rect x="34" y="'+py(y)+'" width="720" height="90.4" fill="#fce471" opacity=".27"/>').join('')+
       [20,40,60,80].map(y=>'<path d="M34 '+py(y)+'h720" fill="none" stroke="#fff9af" stroke-width="2.5" stroke-dasharray="9 6"/>').join('');
   }

@@ -79,7 +79,7 @@ window.Club=(()=>{
     }).join('');
     const keep=session?'<a class="resume-set" href="#play/'+session.course+'/'+(session.solo===null?'mix':session.solo+1)+'/resume">'+
       icon('again',17)+txt('続きから','つづきから')+' <b>'+(session.solo===null?'おまかせ':session.teamCode?.startsWith('g')?window.Goalkeeping.title[+kid]:B.drills[session.solo].title[+kid])+'</b><span>'+(session.results.length+1)+' / 5</span>'+icon('right',16)+'</a>':'';
-    const lessons=kid?['kids']:['intro','advanced'];
+    const lessons=kid?['tactics','kids']:['intro','advanced'];
     const due=lessons.flatMap(c=>window[c].flatMap((l,i)=>
       state[c].retry.includes(i)||window.practice.due(state[c],i)?['#quiz/'+c+'/'+(i+1)]:[]));
     const mastered=lessons.reduce((n,c)=>n+window[c].filter((l,i)=>window.practice.complete(state[c],i)).length,0);
@@ -98,7 +98,7 @@ window.Club=(()=>{
       '<h1 class="'+(gameTitle.length>8?'lengthy':'')+'">'+gameTitle+'</h1><p>'+drill.goal[+kid]+'</p>'+
       '<div class="start-buttons"><a class="start-primary" href="'+drillLink+'">'+Match.icon('controller',23)+txt('プレイする','あそぶ')+'</a>'+
       '<a class="start-demo" href="'+drillLink+'/demo">'+icon('play',16,true)+txt('お手本を見る','おてほん')+'</a></div></div></div>'+
-      matchLink+teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
+      matchLink+(kid?window.Strategy.entry(state.tactics,icon):'')+teamControl+keep+'<div class="daily-row"><section class="today-plan"><div class="home-heading"><h2>'+txt('今日のメニュー','きょうの メニュー')+'</h2><span class="day-count">'+
       (checked===3?icon('star',16,true)+txt('コンプリート！','ぜんぶ できた！'):checked+' / 3')+'</span></div><div class="today-steps">'+cards+'</div></section>'+
       '<section class="week-summary"><div class="home-heading"><h2>'+txt('今週の記録','こんしゅう')+'</h2><b>'+count+txt(' 日','にち')+'</b></div><ol>'+weekHTML+'</ol></section></div>'+
       '<section class="drill-library"><div class="home-heading"><h2>'+txt('トレーニング','れんしゅうを えらぶ')+'</h2><a class="mix-start" href="#play/'+course+'/mix">'+Match.icon('mix',18)+txt('おまかせ5本','おまかせ 5ほん')+'</a></div>'+

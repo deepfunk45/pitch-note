@@ -16,7 +16,7 @@ for (const [, ref] of read('index.html').matchAll(/\b(?:href|src)\s*=\s*["']([^"
   assets.add(name);
   if (name.endsWith('.js')) new Script(read(name), { filename: name });
 }
-for (const name of ['intro.js', 'advanced.js', 'kids.js', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'mark.svg']) {
+for (const name of ['intro.js', 'advanced.js', 'kids.js', 'tactics.js', 'strategy.js', 'strategy.css', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'mark.svg']) {
   assert(assets.has(name), `index.html is missing ${name}`);
 }
 
@@ -32,7 +32,7 @@ function point(x, y, where, goal = false) {
   assert(Number.isFinite(x) && x >= 0 && x <= 100, `${where}: invalid x ${x}`);
 }
 
-for (const course of ['intro', 'advanced', 'kids']) {
+for (const course of ['intro', 'advanced', 'kids', 'tactics']) {
   const window = {};
   const filename = `${course}.js`;
   runInNewContext(read(filename), { window }, { filename });
@@ -43,17 +43,17 @@ for (const course of ['intro', 'advanced', 'kids']) {
     const where = `${course} #${i + 1}`;
     const text = (s, field) => {
       assert(typeof s === 'string' && s.trim(), `${where} ${field}: text required`);
-      if (course === 'kids') assert.doesNotMatch(s, /\p{Script=Han}/u, `${where} ${field}: 漢字を含む表記「${s}」`);
+      if (course === 'kids'||course==='tactics') assert.doesNotMatch(s, /\p{Script=Han}/u, `${where} ${field}: 漢字を含む表記「${s}」`);
     };
     for (const key of ['title', 'category', 'lead', 'tip', 'question', 'why']) text(lesson[key], key);
     assert(!titles.has(lesson.title), `${where}: duplicate title ${lesson.title}`);
     titles.add(lesson.title);
     for (const key of ['steps', 'balls', 'routes']) array(lesson[key], 3, `${where} ${key}`);
     for (const step of lesson.steps) text(step, 'step');
-    array(lesson.options, 2, `${where} options`);
+    array(lesson.options, course==='tactics'?3:2, `${where} options`);
     for (const option of lesson.options) text(option, 'option');
     assert.notEqual(lesson.options[0].trim(), lesson.options[1].trim(), `${where}: duplicate options`);
-    assert([0, 1].includes(lesson.correct), `${where}: expected a correct answer index of 0 or 1`);
+    assert(lesson.options[lesson.correct], `${where}: invalid answer`);
 
     array(lesson.players, null, `${where} players`);
     assert(lesson.players.length > 0, `${where}: no players`);
@@ -84,7 +84,7 @@ for (const course of ['intro', 'advanced', 'kids']) {
   }
   console.log(`✓ ${course}: ${lessons.length} lessons`);
 }
-console.log(`✓ All 36 lessons, 108 frames and ${assets.size} local assets passed.`);
+console.log(`✓ All 48 lessons, 144 frames and ${assets.size} local assets passed.`);
 
 // Test the actual frame used for each question, including changed opponents.
 const sandbox = {window:{}};
@@ -199,4 +199,4 @@ assert(old.retry.includes(0));
 practice.mark(old,0,0,true,113);
 assert(practice.due(old,0,114));
 assert.equal(practice.choose(old,0,114),0);
-console.log('✓ 72 quizzes, '+changed+' alternative views, both answer orders, line decisions & review dates passed.');
+console.log('✓ 72 two-choice quizzes, '+changed+' alternative views, both answer orders, line decisions & review dates passed.');

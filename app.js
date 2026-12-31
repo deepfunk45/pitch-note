@@ -2,8 +2,8 @@
 (() => {
   const $=s=>document.querySelector(s);
   const main=$('#main'), drawer=$('#drawer'), zoom=$('#zoom'), info=$('#info');
-  const courses={intro:window.intro,advanced:window.advanced,kids:window.kids};
-  const names={intro:'入門編',advanced:'中級編',kids:'こども'};
+  const courses={intro:window.intro,advanced:window.advanced,kids:window.kids,tactics:window.tactics};
+  const names={intro:'入門編',advanced:'中級編',kids:'きほん',tactics:'さくせん'};
   const icons={
     home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
     learn:'M12 6C9 4 6 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2v15',
@@ -29,7 +29,7 @@
   const study=window.practice;
   const storeKey='pitch-note:v1';
   function loadState(data) {
-    const result={adultCourse:data?.adultCourse==='advanced'?'advanced':'intro',kidsMode:data?.kidsMode===true};
+    const result={adultCourse:data?.adultCourse==='advanced'?'advanced':'intro',kidsMode:data?.kidsMode===true,kidsCourse:data?.kidsCourse==='kids'?'kids':'tactics'};
     for (const c of Object.keys(courses)) result[c]=study.restore(data?.[c]);
     return result;
   }
@@ -45,6 +45,7 @@
   let task,phase,reviewing,variant=0;
   const phrase=(a,b)=>kid?b:a;
   const link=(p,i=idx,c=course)=>'#'+p+'/'+c+'/'+(p==='play'?'mix':i+1);
+  const tracks=()=>kid?['tactics','kids']:['intro','advanced'];
   const btn=(action,inner,css='',label='')=>'<button type="button" class="'+css+'" data-act="'+action+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+inner+'</button>';
   const add=(arr,n)=>{if(!arr.includes(n))arr.push(n)};
   const remove=(arr,n)=>{const i=arr.indexOf(n);if(i>=0)arr.splice(i,1)};
@@ -73,13 +74,19 @@
     if(record.passed.includes(i))return '<i class="half" aria-label="1 / 2">½</i>';
     return '<i></i>';
   }
+  function levels(){
+    return '<div class="levels">'+tracks().map(c=>'<button type="button" data-act="'+c+'" aria-pressed="'+(course===c)+'">'+names[c]+'</button>').join('')+'</div>';
+  }
+  function shapeButton(){
+    return btn('shape',icon('field',21)+'11にんの ならび'+icon('right',15),'shape-open');
+  }
   function menu(){
     if(page==='home'||page==='match')return '';
     if(page==='play')return Match.menu(course);
     const active=page==='quiz'?'quiz':'learn';
     const progress=countDone();
     return '<div class="menu-top"><div class="row sides"><h2>'+phrase('学習コース','レッスン')+'</h2>'+btn('close',icon('close'),'close-drawer','とじる')+'</div>'+
-      (kid?'':'<div class="levels">'+['intro','advanced'].map(c=>'<button type="button" data-act="'+c+'" aria-pressed="'+(course===c)+'">'+names[c]+'</button>').join('')+'</div>')+
+      levels()+
       '<div class="row sides progress-text"><span>'+phrase('2問とも正解','2もん できた！')+'</span><span><b>'+progress+'</b> / 12</span></div><progress max="12" value="'+progress+'" aria-label="クリア"></progress>'+reviewLink()+'</div>'+
       '<ol class="course-list">'+courses[course].map((l,i)=>'<li><a class="'+(i===idx?'current':'')+'" href="'+link(active,i)+'"><b>'+pad(i+1)+'</b><span>'+l.title+'</span>'+
       badge(i)+'</a></li>').join('')+'</ol>';
@@ -93,7 +100,14 @@
   function soundButton(){
     return kid&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window?btn('listen',icon('sound',22),'listen','きく'):'';
   }
+  function decisionKey(){
+    return lesson.guide==='score'?('のこり 0:30　あお '+(phase?'1 − 2':'2 − 1')):'ずの A・B・C を タップ';
+  }
   function key() {
+    if(lesson.focus&&page==='quiz'){
+      return '<div class="key decision-key"><span>' +decisionKey()+'</span>'+
+        btn('guide','みかた'+icon('right',14),'guide')+'</div>';
+    }
     const arrow=(dashed)=>'<svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true"><path d="M0 6H20" stroke="currentColor" stroke-width="2.3" '+(dashed?'stroke-dasharray="4 3"':'')+'/><path fill="currentColor" d="M15 1L25 6L15 11L17 6Z"/></svg>';
     return '<div class="key"><span>'+arrow(false)+phrase('選手','ひと')+'</span><span>'+arrow(true)+'ボール</span>'+
       btn('guide',phrase('図の見方','みかた')+icon('right',14),'guide')+'</div>';
@@ -101,7 +115,7 @@
   function board(){
     const fixed=page==='quiz';
     return '<div class="tactics"><div class="board-bar row sides"><div class="teams"><span><i></i>マリノス</span>'+(lesson.players.some(x=>x[1]===1)?'<span><i class="opp"></i>'+phrase('相手','あいて')+'</span>':'')+'</div>'+
-      '<div class="direction">'+(kid&&idx===1&&fixed?'':phrase('青の攻撃方向','あお')+icon('arrow',20))+(fixed?btn('zoom',icon('expand',17),'ctl zoom-btn',phrase('拡大表示','おおきく')):'')+'</div></div>'+
+      '<div class="direction">'+(course==='kids'&&idx===1&&fixed?'':phrase('青の攻撃方向','あお')+icon('arrow',20))+(fixed?btn('zoom',icon('expand',17),'ctl zoom-btn',phrase('拡大表示','おおきく')):'')+'</div></div>'+
       '<div class="surface">'+window.paintPitch(displayData(),kid,fixed)+'</div>'+key()+
       (fixed?'</div>':
       '<div class="controls">'+btn('play',icon('play',19,true),'play',phrase('再生','うごかす'))+
@@ -121,6 +135,11 @@
     stop();
     const entries=kid ? ['あおの まるは マリノス。オレンジの しかくは あいて。','きいろは ひと。しろい てんてんは ボールの うごき。','ちかくの ひとだけを かいているよ。']
       : ['青い丸はマリノス、オレンジの四角は相手。図では一部の選手を省略しています。','黄色の矢印は選手、白い点線はボールの動き。','青が右を向くと、画面の上が左サイド、下が右サイドです。'];
+    if(lesson.focus){
+      entries[1]=page==='quiz'?'ずか ボタンで こたえよう。こたえたら、みどりの やじるしで おすすめの うごきが わかるよ。':'きいろの やじるしは ひと、しろい てんてんは ボール。せんしゅを おすと やくわりが わかるよ。';
+      entries[2]='きいろの わくは きょうの しゅやく。ちかくの ひとだけを かいているよ。';
+      if(page==='quiz')entries.push('しろい てんてんは パス。きいろの やじるしは ひとの うごき。');
+    }
     info.innerHTML='<div class="row sides"><h2 id="info-title">'+phrase('図の見方','ずの みかた')+'</h2>'+btn('close',icon('close'),'ctl','とじる')+'</div>'+entries.map(t=>'<p>'+t+'</p>').join('');
     info.showModal();
 
@@ -163,7 +182,7 @@
   function speak(words){
     if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){notice('この ブラウザでは おとが でないよ');return}
     speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(words);utterance.lang='ja-JP';utterance.rate=.89;
+    const utterance=new SpeechSynthesisUtterance(kid?Strategy.say(words):words);utterance.lang='ja-JP';utterance.rate=.89;
     utterance.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))notice('おとが でないよ。ぶんを よんでね。')};
     speechSynthesis.speak(utterance);
   }
@@ -174,7 +193,7 @@
       if(scene===2){stop();return}
       updateScene(scene+1);playing=setTimeout(advance,readTime());
     }
-    const readTime=()=>Math.max(kid?4600:3400,displayData().steps[scene].length*(kid?245:132));
+    const readTime=()=>Math.max(kid?4600:3400,(kid?Strategy.say(displayData().steps[scene]):displayData().steps[scene]).length*(kid?245:132));
     playing=1;
     updateScene(scene===2?(variant?1:0):scene);
     playing=setTimeout(advance,readTime());
@@ -196,7 +215,7 @@
     return btn('shirts',symbol+phrase('背番号とポジション','せばんごうを えらぼう')+icon('right',17),'number-open');
   }
   function lessonScreen(){
-    main.innerHTML='<div class="mobile-review">'+reviewLink()+'</div>'+head()+'<p class="lead">'+lesson.lead+'</p>'+(!idx&&course!=='advanced'?shirtGuide():'')+'<div class="board-slot">'+board()+'</div>'+
+    main.innerHTML=(kid?'<div class="kid-switch">'+levels()+shapeButton()+'</div>':'')+'<div class="mobile-review">'+reviewLink()+'</div>'+head()+'<p class="lead">'+lesson.lead+'</p>'+(!idx&&!lesson.focus&&course!=='advanced'?shirtGuide():'')+'<div class="board-slot">'+board()+'</div>'+
       '<div class="lesson-actions"><details class="hint"><summary>'+icon('bulb',19)+phrase('観戦のヒント','ヒント')+icon('down',16)+'</summary><p>'+lesson.tip+'</p></details>'+
       '<a class="primary" href="'+link('quiz')+'">'+(study.choose(record,idx)===1 ? phrase('応用クイズへ','つぎの クイズ') : phrase('クイズに挑戦','クイズへ'))+icon('arrow',19)+'</a></div>'+fieldPractice();
     updateScene(0);
@@ -207,49 +226,58 @@
     task=study.question(lesson,phase);
     reviewing=study.due(record,idx) || record.retry.includes(idx);
     const recall=study.due(record,idx);
-    const type=reviewing ? phrase('復習','おさらい') : phase ? phrase('応用','やってみよう') : phrase('基本','きほん');
+    const type=reviewing ? phrase('復習','おさらい') : lesson.focus?(phase?'こんどは？':'きみなら？'):phase ? phrase('応用','やってみよう') : phrase('基本','きほん');
     main.innerHTML='<div class="topline"><span class="kicker">'+phrase('QUIZ ','クイズ ')+pad(idx+1)+'</span><span class="divline"></span>'+type+
       (reviewing?'':'<span class="quiz-meter">'+(phase+1)+' / 2</span>')+'</div>'+
       '<div class="question row sides"><h1>'+task.question+'</h1>'+soundButton()+'</div>'+
       '<div class="quiz-grid"><div class="board-slot">'+board()+'</div><div class="challenges">'+
       (recall?'<div class="recall"><p>'+phrase('図のどこを見て決めたか、ひと言で説明してみよう。','どこを みたのかな？ いってみよう！')+'</p>'+btn('reveal',phrase('選択肢を見る','えらぶ')+icon('down',17),'primary')+'</div>':'')+
-      '<div class="answers" '+(recall?'hidden':'')+'>'+task.options.map((text,i)=>'<button type="button" data-act="answer" data-option="'+i+'"><b>'+('AB'[i])+'</b><span>'+text+'</span></button>').join('')+'</div>'+
+      '<div class="answers" '+(recall?'hidden':'')+'>'+task.options.map((text,i)=>'<button type="button" data-act="answer" data-option="'+i+'"><b>'+('ABC'[i])+'</b><span>'+text+'</span></button>').join('')+'</div>'+
       '<div id="result" aria-live="polite"></div><a class="quiet" href="'+link('learn')+'">'+icon('left',16)+phrase('レッスンに戻る','もういちど みる')+'</a></div></div>';
     updateScene(task.frame);
+    if(task.marks&&!recall)showMarks();
+    if(task.marks&&recall&&lesson.guide!=='score')$('.decision-key span').textContent='まず ずを みて かんがえよう';
     main.focus({preventScroll:true});
+  }
+  function showMarks(){
+    Strategy.targets($('.tactics'),displayData(),task,answer);
   }
   function grade(i){
     if(answer!==-1)return;
+    if(zoom.open)closeZoom();
     answer=i;stop();
+    if(task.marks)showMarks();
     const ok=i===task.correct;
     const before=countDone();
     study.mark(record,idx,phase,ok);note('quiz',idx,ok);
     persist();updateMenu();
-    main.querySelectorAll('[data-option]').forEach((e,j)=>{
+    main.querySelectorAll('button[data-option]').forEach((e,j)=>{
       e.disabled=true;
       if(j===task.correct)e.classList.add('yes');else if(j===i)e.classList.add('no');
     });
     const complete=countDone()===12 && !record.retry.length;
     const done=study.complete(record,idx);
-    let title=ok ? phrase('正解！','せいかい！') : phrase('正解は ','こたえは ')+('AB'[task.correct]);
+    let title=ok ? phrase('正解！','せいかい！') : phrase('正解は ','こたえは ')+('ABC'[task.correct]);
     if(ok && done && before<countDone()){
       title=complete ? phrase('全12レッスンクリア！','ぜんぶ できたよ！') : phrase('2問クリア！','2もん できたね！');
     }
     const next=courses[course].map((_,n)=>(idx+1+n)%12).find(n=>!study.complete(record,n) || record.retry.includes(n));
-    const to=complete && course==='intro' ? link('learn',state.advanced.last,'advanced') : link('learn',next??0);
-    const label=complete ? (course==='intro' ? '中級編へ' : phrase('最初から復習','もういっかい')) : phrase('次のレッスン','つぎへ');
+    const promote=course==='intro'?'advanced':course==='kids'?'tactics':null;
+    const to=complete && promote ? link('learn',state[promote].last,promote) : link('learn',next??0);
+    const label=complete ? (promote ? names[promote]+'へ' : phrase('最初から復習','もういっかい')) : phrase('次のレッスン','つぎへ');
     const forward='<a class="primary" href="'+to+'">'+label+icon('arrow')+'</a>';
     let actions;
     if(!ok){
       actions=btn('again',icon('again',17)+phrase('もう一度答える','もういちど'),'primary');
     } else if(phase===0 && (!done || !reviewing)){
-      actions=btn('apply',phrase('応用問題へ','つぎの クイズ')+icon('arrow'),'primary');
+      actions=btn('apply',(lesson.focus?'ばめんを かえる':phrase('応用問題へ','つぎの クイズ'))+icon('arrow'),'primary');
     } else if(reviewing && reviews().length){
       actions=reviewLink();
     } else {
       actions=forward;
     }
     if(done&&ok&&(phase===1||reviewing)){
+      if(lesson.focus&&phase===1)actions+=btn('contrast',icon('field',18)+'2つの ずを くらべる','compare-plays');
       const id=Playbook.byLesson[course][idx];
       actions+='<a class="quiz-play" href="#play/'+course+'/'+(id+1)+'">'+Match.icon('controller',19)+phrase('プレイで試す','あそんで みる')+icon('right',16)+'</a>';
     }
@@ -259,13 +287,28 @@
       : delay>1 ? phrase('次の復習は'+delay+'日後。',delay+'にち あとに また やろう！')
       : phrase('復習を3回終えました。次は試合で探そう。','おさらい 3かい できたね！');
     const prompt=done && ok && (reviewing || phase===1) ? '<small>'+followUp+'</small>' : '';
-    $('#result').innerHTML='<div class="feedback '+(ok?'success':'')+'"><strong>'+icon(ok?'check':'bulb',20)+title+'</strong><p>'+task.why+'</p>'+prompt+'</div>'+actions;
-    if(kid)speak((ok?title:'こたえは、'+task.options[task.correct])+'。'+task.why);
+    const feedback=task.risks?.[i]||task.why;
     const result=$('#result');
+    if(task.marks){
+      $('.answers').hidden=true;
+      if(!ok)title='えらんだ '+('ABC'[i])+'　'+task.options[i];
+      if(lesson.guide!=='score')$('.decision-key span').textContent='みどりの やじるしを みよう';
+    }
+    const best=task.marks?'<b class="best-move">'+(ok?'':'おすすめ　')+'ABC'[task.correct]+'　'+task.options[task.correct]+'</b>':'';
+    result.innerHTML='<div class="feedback '+(ok?'success':'')+'"><strong>'+icon(ok?'check':'bulb',20)+title+'</strong>'+
+      (ok?best:'')+'<p>'+feedback+'</p>'+(ok?'':best)+prompt+'</div>'+actions;
+    if(kid)speak(ok?title+'。'+feedback:task.marks?feedback+'。おすすめは、'+task.options[task.correct]:'こたえは、'+task.options[task.correct]+'。'+feedback);
     result.querySelector('button,a')?.focus({preventScroll:true});
-    if(result.getBoundingClientRect().bottom>window.innerHeight-80)result.scrollIntoView({block:'center'});
+    if(task.marks){
+      // Leave the decision point and explanation on screen together, even on phones.
+      const board=$('.board-slot').getBoundingClientRect();
+      const bottom=result.querySelector('button,a').getBoundingClientRect().bottom;
+      const shift=Math.min(board.top-8,Math.max(0,bottom+82-window.innerHeight));
+      if(shift)window.scrollBy(0,shift);
+    }else if(result.getBoundingClientRect().bottom>window.innerHeight-80)result.scrollIntoView({block:'center'});
   }
   const kidTerms=[
+    ...Strategy.words,
     ['','ゴール','はんそくが なく、ボールが ぜんぶ ゴールに はいると 1てん！',''],
     ['','パス','なかまに ボールを おくること。',''],
     ['','ドリブル','ボールを あしで うごかしながら すすむよ。',''],
@@ -285,14 +328,14 @@
   }
   function termsScreen(){
     query='';termFilter='';
-    main.innerHTML='<div class="topline"><span class="kicker">PITCH NOTE</span></div><h1>'+phrase('サッカー用語集','サッカーの ことば')+'</h1>'+shirtGuide()+
+    main.innerHTML='<div class="topline"><span class="kicker">PITCH NOTE</span></div><h1>'+phrase('サッカー用語集','サッカーの ことば')+'</h1>'+(kid?shapeButton():'')+shirtGuide()+
       (kid?'':'<label class="search">'+icon('search')+'<input type="search" aria-label="用語を検索" placeholder="用語を検索（例：CB、オフサイド）"></label><div class="filters">'+['','ポジション','攻撃','守備','ルール'].map(c=>'<button data-act="filter" aria-pressed="'+(!c)+'" data-tag="'+c+'">'+(c||'すべて')+'</button>').join('')+'</div>')+
       '<div id="words"></div>';
     if(!kid)main.querySelector('input').oninput=e=>{query=e.target.value;dictionary()};
     dictionary();
   }
   function savedScreen(){
-    const rows=kid?['kids']:['intro','advanced'];
+    const rows=tracks();
     function stack(key){
       return rows.map(c=>state[c][key].map(i=>'<a class="item row" href="'+link(key==='retry'?'quiz':'learn',i,c)+'"><b>'+names[c]+' '+pad(i+1)+'</b><span>'+courses[c][i].title+'</span>'+icon('right',18)+'</a>').join('')).join('');
     }
@@ -311,12 +354,16 @@
     const replay=action==='demo'&&/^\d{1,10}$/.test(seed)&&+seed<=0xffffffff&&/^[0-3]$/.test(rank)&&/^[01]$/.test(pace)
       ?{seed:+seed,rank:+rank,live:pace==='1',teamCode}:null;
     page=['home','play','learn','terms','quiz','saved','match'].includes(p)?p:'home';
-    course=Object.hasOwn(courses,c)?c:state.kidsMode?'kids':state.adultCourse;
-    kid=course==='kids';state.kidsMode=kid;if(!kid)state.adultCourse=course;
+    course=Object.hasOwn(courses,c)?c:state.kidsMode?state.kidsCourse:state.adultCourse;
+    kid=study.isKid(course);state.kidsMode=kid;
+    if(!kid)state.adultCourse=course;
+    else if(page==='learn'||page==='quiz')state.kidsCourse=course;
+    else if(course==='kids'&&!(page==='play'&&action==='resume'))course=state.kidsCourse;
     record=state[course];idx=page!=='play'&&Number.isInteger(+n)&&+n>0&&+n<=12?+n-1:record.last;record.last=idx;
     variant=0;lesson=courses[course][idx];persist();
     document.body.classList.toggle('kid',kid);
     document.body.dataset.page=page;
+    document.body.dataset.course=course;
     document.title=(page==='learn'?lesson.title:textFor(page))+' ｜ PITCH NOTE';
     nav();updateMenu();
     const today=Journey.plan(kid,state,course);
@@ -327,7 +374,7 @@
         const keeper=n==='9'&&(action==='resume'?Journey.resume(kid):replay)?.teamCode?.startsWith('g');
         try{history.replaceState(null,'',location.hash.split('/').slice(0,3).join('/')+(keeper?'/keeper':''))}catch{}
       }
-      Match.start(main,course,n,updateMenu,notice,speak,action,note,replay,today);
+      Match.start(main,course,n,updateMenu,notice,speak,action,note,replay,today,idx);
     }
     else ({learn:lessonScreen,quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
     $('footer').innerHTML=kid?page==='quiz'?'あおが マリノス。ずを みて えらぼう！':'あおが マリノス。みぎに せめよう！':'マリノスを例にした非公式の学習アプリ。戦術図は架空の場面で、一部の選手を省略しています。<br>学習記録はこのブラウザに保存されます。';
@@ -337,7 +384,7 @@
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
     if(page!=='play')main.focus({preventScroll:true});
     window.scrollTo(0,0);
-    if(action==='shirts'&&page==='learn'&&!idx&&course!=='advanced')Shirts.open(info,kid);
+    if(action==='shirts'&&page==='learn'&&!idx&&!lesson.focus&&course!=='advanced')Shirts.open(info,kid);
     if(page==='home'&&n==='shirts')Shirts.open(info,kid,refreshReview);
   }
   // Merge updates when family members switch between tabs on the same device.
@@ -363,10 +410,21 @@
     const target=page==='match'?'#match/'+c+(location.hash.endsWith('/easy')?'/easy':''):page==='home'?'#home/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
+  function showShape(code){
+    stop();
+    Strategy.formation(info,icon,soundButton(),speak,code,course==='tactics'&&idx>=8&&idx<11&&page==='learn');
+  }
   function playerInfo(el){
-    if(kid||page==='quiz')return;
+    if(page==='quiz'||(kid&&!lesson.focus))return;
     stop();
     const [code,team]=lesson.players[Number(el.dataset.n)];
+    if(lesson.focus){
+      if(!team){showShape(code);return}
+      const [name,attack,defend]=Strategy.roles[code];
+      info.innerHTML='<div class="row sides"><b>あいての '+code+'</b>'+btn('close',icon('close'),'ctl','とじる')+'</div>'+
+        '<h2 id="info-title">'+name+'</h2><p>せめるときは '+attack+'</p><p>まもるときは '+defend+'</p>';
+      info.showModal();return;
+    }
     const alphabet={A:'最初にパスを出す選手。Bを経由してCにボールを届ける。',B:'最初のパスを受けて、Cへつなぐ選手。',C:'3人目。AからBへパスが出る間に、次のパスを受ける場所へ走る。'};
     const term=window.terms.find(t=>t[0]===code) || (alphabet[code]?['','この場面の役割',alphabet[code]]:null);
     info.innerHTML='<div class="row sides"><span class="kicker">'+(team?'相手チーム':'マリノス')+'</span>'+btn('close',icon('close'),'ctl','閉じる')+'</div><h2 id="info-title">'+code+'　'+(term?term[1]:'選手')+'</h2><p>'+(term?term[2]:'この場面の選手を見分けるための記号です。')+'</p>';
@@ -379,8 +437,10 @@
     if(el.matches('.man')){playerInfo(el);return}
     switch(el.dataset.act){
       case 'adult':if(kid)changeCourse(state.adultCourse);break;
-      case 'kid':if(!kid)changeCourse('kids');break;
-      case 'intro':case 'advanced':changeCourse(el.dataset.act);break;
+      case 'kid':if(!kid)changeCourse(state.kidsCourse);break;
+      case 'intro':case 'advanced':case 'tactics':case 'kids':changeCourse(el.dataset.act);break;
+      case 'shape':showShape(page==='learn'?lesson.focus:undefined);break;
+      case 'contrast':stop();Strategy.compare(info,lesson,icon);break;
       case 'bookmark':{
         const on=!record.book.includes(idx);
         (on?add:remove)(record.book,idx);persist();
@@ -401,19 +461,21 @@
         break;
       case 'reveal':
         $('.recall').remove();$('.answers').hidden=false;
-        $('[data-option]').focus({preventScroll:true});break;
-      case 'answer':grade(Number(el.dataset.option));break;
+        if(task.marks){showMarks();$('.decision-key span').textContent=decisionKey()}
+        $('button[data-option]').focus({preventScroll:true});break;
+      case 'mark':case 'answer':grade(Number(el.dataset.option));break;
       case 'again':stop();quizScreen(phase);window.scrollTo(0,0);break;
       case 'apply':stop();quizScreen(1);window.scrollTo(0,0);break;
       case 'listen':{
         const word=el.closest('.word');stop();
-        speak(word?word.querySelector('span').textContent+'。'+word.querySelector('p').textContent:el.closest('.question')?task.question+($('.recall')?'':'。エー、'+task.options[0]+'。ビー、'+task.options[1]):lesson.steps[scene]);break;
+        speak(word?word.querySelector('span').textContent+'。'+word.querySelector('p').textContent:el.closest('.question')?task.question+($('.recall')?'':task.options.map((s,i)=>'。'+['エー','ビー','シー'][i]+'、'+s).join('')):lesson.steps[scene]);break;
       }
       case 'filter':
         termFilter=el.dataset.tag;main.querySelectorAll('[data-tag]').forEach(t=>t.setAttribute('aria-pressed',String(t===el)));dictionary();break;
     }
   });
   document.addEventListener('keydown',e=>{
+    if(e.target.matches('.spot[role=button]')&&[' ','Enter'].includes(e.key)){e.preventDefault();grade(+e.target.dataset.option)}
     if(e.target.matches('.man')&&[' ','Enter'].includes(e.key)){e.preventDefault();playerInfo(e.target)}
   });
   $('#open-course').onclick=()=>{stop();drawer.innerHTML=menu();drawer.showModal();const current=drawer.querySelector('.current,.now');if(current)current.scrollIntoView({block:'nearest'})};

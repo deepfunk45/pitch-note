@@ -80,7 +80,7 @@ window.Match=(()=>{
     }catch{return false}
   }
   function menu(course){
-    const kid=course==='kids',a=active,rec=a?.rec||B.read(kid);
+    const kid=window.practice.isKid(course),a=active,rec=a?.rec||B.read(kid);
     const lesson='#play/'+course+'/';
     const total=B.stars(rec.keeper)+rec.scores.reduce((n,r)=>n+B.stars(r),0);
     const day=window.practice.today();
@@ -94,11 +94,17 @@ window.Match=(()=>{
           (due?'<span class="training-due" aria-label="'+(kid?'もういちど':'復習')+'">'+icon('redo',13)+'</span>':'')+starRow(B.stars(r))+'</a></li>';
       }).join('')+'</ol><a href="'+lesson+'9/keeper" class="goalie-link '+(a?.keeper?'now':'')+'">'+icon('shield',18)+window.Goalkeeping.title[+kid]+starRow(B.stars(rec.keeper))+'</a><p class="streak">'+(kid?'れんぞく きろく':'最高連続クリア')+'<b>'+rec.best+'</b></p></div>';
   }
-  function start(main,course,slot,updateMenu,notify,speak,action,note,replay,plan){
-    const kid=course==='kids',k=+kid;
+  function start(main,course,slot,updateMenu,notify,speak,action,note,replay,plan,lastLesson){
+    const kid=window.practice.isKid(course),k=+kid;
     const text=(a,b)=>kid?b:a;
     const solo=Number.isInteger(+slot)&&+slot>0&&+slot<=9?+slot-1:null;
     const rec=B.read(kid),history=[],results=[],details=[],abort=new AbortController(),keys=new Set();
+    function returnLesson(id,keeper){
+      if(keeper)return course==='tactics'?'tactics/1':kid?'kids/1':'intro/1';
+      if(course==='tactics'&&B.byLesson.tactics[lastLesson]===id)return B.lessonFor(course,id,lastLesson);
+      if(plan.type===id&&plan.c===course)return plan.c+'/'+(plan.i+1);
+      return B.lessonFor(course,id);
+    }
     const previous=action==='resume'?Journey.resume(kid):null;
     const resume=previous?.course===course&&previous.solo===solo?previous:null;
     if(resume){history.push(...resume.history);results.push(...resume.results);details.push(...resume.details)}
@@ -268,7 +274,7 @@ window.Match=(()=>{
       if(kid){delete $('.mission .say').dataset.hint;$('.mission .say').setAttribute('aria-label','きく')}
       $('.banner').hidden=true;$('.clock').hidden=s.type!==5;
       out.hidden=true;out.innerHTML='';$('.match-pad').hidden=false;
-      const target=s.keeperMode?(kid?'kids/1':'intro/1'):plan.type===s.type&&plan.c===course?plan.c+'/'+(plan.i+1):d.lesson[k];
+      const target=returnLesson(s.type,s.keeperMode);
       const lessonLink=$('#back-lesson');
       if(!target){
         lessonLink.removeAttribute('href');
@@ -426,7 +432,7 @@ window.Match=(()=>{
         return '<li><a href="'+rewatch(i)+'"><b>'+fmt(i+1)+'</b><span>'+(d.teamCode?.startsWith('g')?window.Goalkeeping:B.drills[type]).title[k]+'</span>'+
           '<em class="'+(results[i]?'cleared':'')+'">'+outcome+'</em>'+icon('resume',14)+'</a></li>';
       }).join('');
-      const lesson=keeperSet?(kid?'kids/1':'intro/1'):B.drills[miss??ctx.type].lesson[k];
+      const lesson=returnLesson(miss??ctx.type,keeperSet);
       const learn=lesson?'<a class="recap-learn" href="#learn/'+lesson+'">'+icon('lesson',17)+text('図で学ぶ　','ずを みる　')+window[lesson.split('/')[0]][Number(lesson.split('/')[1])-1].title+'</a>':'';
       const retry=miss==null?'':'<a class="recap-weak" href="'+rewatch(results.indexOf(false))+'">'+icon('redo',16)+text('苦手な練習のお手本','おてほんを みる')+'</a>';
       info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
