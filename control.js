@@ -33,8 +33,7 @@ window.FootControls=function(s){
   function fire({kind,x,y,power}){
     if(s.end||s.flight)return false;
     if(kind==='shoot'){
-      const goalY=Math.abs(y)>.22?344+74*Math.sign(y):undefined;
-      return S.shoot(s,goalY,power);
+      return S.shoot(s,S.stickAim(s,y),power);
     }
     const input=s.input;
     s.input={x,y};
@@ -84,7 +83,10 @@ window.FootControls=function(s){
   function update(now){
     if(s.end)return;
     support();
-    if(charging)s.charge.power=power(now);
+    if(charging){
+      s.charge.power=power(now);
+      s.charge.aimY=facing(now).y;
+    }
     if(queued&&!s.flight){
       const kick=queued;
       queued=fire(kick) ? kick.finish||null : null;

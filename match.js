@@ -237,6 +237,88 @@ window.Match=(()=>{
         '<p class="rule-note">'+text('「ライブ」は一度動くと試合が進みます。押すと「じっくり」に切り替わり、止まって考えられます。ピッチをタップする操作も使えます。','ライブを おすと「じっくり」。とまると あいても とまるよ。')+'</p>';
       info.showModal();
     }
+    function review(){
+      if(!s.review||info.open)return;
+      const {goal}=S,defense=s.type===8,kind=s.end.kind;
+      const stopped=s.contact?.player===s.gk,post=kind==='post';
+      const title=post?'ポスト！':stopped?'セーブ！':defense?text('失点','あいての ゴール！'):'ゴール！';
+      const why=post?text('ボールの端がポストに触れました。','ボールが ポストに あたったよ。'):
+        stopped?text('黄色い円がキーパーの届く範囲です。','きいろい まるまで キーパーが とどくよ。'):
+        text('ボール全体が白線を越えました。','ボールが ぜんぶ しろい せんを こえたよ！');
+      const ox=defense?0:705,oy=207,w=295,h=274;
+      const x=defense?goal.left:goal.right,netX=defense?x-65:x;
+      // Use the captured positions, including the last partial simulation step.
+      const path=s.review.path;
+      let start=path.length-1;
+      while(start>0){
+        const p=path[start-1];
+        if(p.x<ox||p.x>ox+w||p.y<oy||p.y>oy+h)break;
+        start--;
+      }
+      const frames=path.slice(start),last=frames.length-1;
+      const duration=frames[last].t-frames[0].t;
+      info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+button('close',icon('close'),'ctl','とじる')+'</div>'+
+        '<div class="goal-review"><canvas class="goal-view" width="885" height="822" role="img" aria-label="'+title+' '+why+'"></canvas>'+
+        '<div><p>'+why+'</p><div class="replay-tools"'+(duration>0?'':' hidden')+'>'+
+        '<button type="button" class="replay-toggle"></button>'+
+        '<input type="range" min="0" max="1000" value="1000" aria-label="'+text('判定までの時間','じかんを もどす')+'"></div></div></div>';
+      const cv=info.querySelector('canvas'),c=cv.getContext('2d');
+      const slider=info.querySelector('input'),toggle=info.querySelector('.replay-toggle');
+      c.setTransform(3,0,0,3,-3*ox,-3*oy);
+      function circle(x,y,r,fill){
+        c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();
+      }
+      function draw(){
+        const t=frames[0].t+duration*Number(slider.value)/1000;
+        let i=0;
+        while(i<last&&frames[i+1].t<=t)i++;
+        const a=frames[i],b=frames[Math.min(i+1,last)],k=(t-a.t)/(b.t-a.t||1);
+        const lerp=key=>a[key]+k*(b[key]-a[key]);
+        const bx=lerp('x'),by=lerp('y'),gx=lerp('gx'),gy=lerp('gy');
+        c.fillStyle='#0f7956';c.fillRect(ox,oy,w,h);
+        c.fillStyle='#fff1';
+        for(let n=0;n<w;n+=108)c.fillRect(ox+n,oy,54,h);
+        c.fillStyle='#063f44';c.fillRect(netX,goal.top,65,goal.bottom-goal.top);
+        c.beginPath();
+        for(let n=0;n<=65;n+=13){c.moveTo(netX+n,goal.top);c.lineTo(netX+n,goal.bottom)}
+        for(let n=0;n<=16;n++){const y=goal.top+n*(goal.bottom-goal.top)/16;c.moveTo(netX,y);c.lineTo(netX+65,y)}
+        c.strokeStyle='#b6edff61';c.lineWidth=1;c.stroke();
+        c.strokeStyle='#d9f8ff';c.lineWidth=2;c.strokeRect(netX,goal.top,65,goal.bottom-goal.top);
+        c.fillStyle='white';c.fillRect(x-goal.halfLine,oy,goal.halfLine*2,h);
+        for(const y of [goal.top,goal.bottom]){
+          circle(x,y,goal.post,'#092544');circle(x,y,goal.post-1.2,'#fff');
+        }
+        c.beginPath();c.moveTo(frames[0].x,frames[0].y);
+        for(let n=1;n<=i;n++)c.lineTo(frames[n].x,frames[n].y);
+        c.lineTo(bx,by);c.lineWidth=3;c.strokeStyle='#fff';c.setLineDash([6,5]);c.stroke();c.setLineDash([]);
+        circle(gx,gy,s.gk.reach,'#ffe34a');circle(gx,gy,s.gk.reach-2.5,'#b07418');
+        circle(gx,gy,15.5,'#ffe34a');
+        c.fillStyle='#102746';c.font='bold 14px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';
+        c.fillText('GK',gx,gy+1);
+        window.drawMatchBall(c,bx,by,s.ball.angle+(bx-s.ball.x)/14,s.radius);
+      }
+      let rafId=0;
+      function stop(){
+        cancelAnimationFrame(rafId);rafId=0;
+        toggle.innerHTML=icon('resume',16)+'スロー';
+      }
+      toggle.onclick=()=>{
+        if(rafId){stop();return}
+        if(slider.valueAsNumber===1000)slider.value=0;
+        const ms=Math.max(950,duration*5000),from=performance.now()-ms*slider.valueAsNumber/1000;
+        toggle.innerHTML=icon('pause',16)+text('停止','とめる');
+        function play(now){
+          if(!info.open||!cv.isConnected||abort.signal.aborted){stop();return}
+          slider.value=(now-from)*1000/ms;draw();
+          if(slider.valueAsNumber<1000)rafId=requestAnimationFrame(play);
+          else stop();
+        }
+        rafId=requestAnimationFrame(play);
+      };
+      slider.oninput=()=>{stop();draw()};
+      info.addEventListener('close',stop,{once:true});
+      stop();draw();info.showModal();
+    }
     function report(t){
       if(reported)return;
       reported=true;doneAt=t;release();tool('pause').disabled=true;
@@ -245,19 +327,26 @@ window.Match=(()=>{
       updateRounds();updateMenu();
       $('.match-pad').hidden=true;
       const won=s.end.win,kind=s.end.kind;
-      const title=won?(kind==='won'?'STOP!':'GOAL!'):s.end.goal?text('ゴール！ あと一歩','ゴール！ あとすこし'):text('もう一度！','もういちど！');
-      const hint=(won?B.drills[s.type].tip:kind==='practice'?B.drills[s.type].goal:B.reasons[kind])[k];
+      const keeper=s.contact?.player===s.gk;
+      const title=keeper?'セーブ！':kind==='post'?'ポスト！':kind==='lost'?text('失点','あいての ゴール！'):
+        kind==='wide'?text('枠の外','そとに でたよ'):kind==='won'?'STOP!':s.end.goal?'GOAL!':text('もう一度！','もういちど！');
+      const hint=kind==='practice'?text('得点！ 課題に再挑戦。','はいった！ つぎは ')+B.drills[s.type].goal[k]:
+        s.type===0&&won&&!s.review.shot?text('GKをかわして、そのままボールを運べた。','キーパーを かわして はこべたね！'):
+        keeper&&won?text('味方のGKがセーブ。次はシュートの前に寄せよう。','キーパーが とめた！ つぎは さきに とろう。'):
+        keeper&&!s.review.shot?text('ドリブルを止められた。もう少し手前でシュートしよう。','もうすこし てまえで シュートしよう。'):
+        (won?B.drills[s.type].tip:B.reasons[kind])[k];
+      const check=s.review?button('verdict',icon('resume',15)+text('判定を見る','ずで みる'),'verdict-link'):'';
       if(kid){
         $('.mission .say').dataset.hint=hint;
         $('.mission .say').setAttribute('aria-label','ヒントを きく');
       }
       const banner=$('.banner');banner.textContent=title;banner.hidden=false;
-      banner.classList.toggle('won',won);
+      banner.classList.toggle('won',won||s.end.goal);
       const last=results.length===5;
       const label=last?text('次の5本','つぎの 5ほん'):text('次の1本','つぎへ');
       const summary=last?'<strong class="summary">'+text('今回の記録　','きろく　')+results.filter(Boolean).length+' / 5</strong>':'';
       out.hidden=false;
-      out.innerHTML='<div>'+summary+'<p>'+hint+'</p></div><div class="out-actions">'+
+      out.innerHTML='<div>'+summary+'<p>'+hint+'</p>'+check+'</div><div class="out-actions">'+
         (won?'':button('retry',icon('redo',16)+text('再挑戦','もういちど'),'try-same'))+
         button('next',label+icon('arrow',17),'next-round')+'</div>';
       if(kid&&rec.sound)speak(hint);
@@ -273,6 +362,7 @@ window.Match=(()=>{
       if(cmd==='listen'){speak($('.mission .say').dataset.hint||$('.mission span').textContent);return}
       if(cmd==='help'){help();return}
       if(cmd==='offside'){offsideGuide();return}
+      if(cmd==='verdict'){review();return}
       if(cmd==='pace'){
         live=!live;s.live=live;
         try{localStorage.setItem(pref,live?'live':'study')}catch{}
@@ -348,7 +438,7 @@ window.Match=(()=>{
     function tap(p){
       if(blocked()||s.flight)return;
       if(s.type===8){
-        if(S.dist(s.owner,p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
+        if(S.dist({x:s.owner.x,y:s.owner.y-28},p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
         else S.run(s,p.x,p.y);
         return;
       }
@@ -357,9 +447,15 @@ window.Match=(()=>{
         else S.run(s,p.x,p.y);
         return;
       }
-      const hit=S.candidates(s).find(q=>S.dist(p,{x:q.x,y:q.y-33})<57);
-      if(hit)S.pass(s,hit);
-      else if(p.x>867&&p.y>202&&p.y<464)S.shoot(s,p.y);
+      if(p.x>867&&p.y>202&&p.y<464){
+        // The circular targets match the assisted stick aim. Else keep a direct tap exact.
+        const aim=S.corner(s,p.y<344?-1:1);
+        S.shoot(s,Math.hypot(p.x-950,p.y-aim)<=16?aim:p.y);
+        return;
+      }
+      const distance=q=>S.dist(p,{x:q.x,y:q.y-33});
+      const hit=S.candidates(s).sort((a,b)=>distance(a)-distance(b))[0];
+      if(hit&&distance(hit)<57)S.pass(s,hit);
       else if(S.dist(p,{x:s.user.x,y:s.user.y-30})<41)S.steer(s,0,0);
       else S.run(s,p.x,p.y);
     }

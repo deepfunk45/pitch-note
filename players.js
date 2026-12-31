@@ -31,12 +31,12 @@
 
   // The planted foot stays low during support. The other foot lifts as the
   // knee swings through, and the arm opposite that knee swings forward.
-  function leg(c,s,cycle,running,profile,tilt,kick,kit,skin,bob,jump){
+  function leg(c,s,cycle,running,profile,tilt,kick,kit,skin,bob,jump,touch){
     const stride=Math.sin(cycle)*running*(1-kick),lift=Math.max(0,Math.cos(cycle))*running*(1-kick);
     const hip=s*(5.9-running*profile*2.3), top=-19-bob;
     const reach=kick*(s>0?16:-2);
-    const foot=s*(6.4-running*profile*2.5)+stride*11.8*profile+reach*profile;
-    const base=-4+s*-1*profile-lift*8.5+stride*tilt*3+(s>0?kick*(tilt*6-6):0)-jump*2;
+    const foot=touch?touch.x:s*(6.4-running*profile*2.5)+stride*11.8*profile+reach*profile;
+    const base=touch?touch.y:-4+s*-1*profile-lift*8.5+stride*tilt*3+(s>0?kick*(tilt*6-6):0)-jump*2;
     const knee=(foot+hip)/2+(2.3+3*lift+stride*1.5)*profile;
     const bend=(base+top)/2-1-2*lift-2*Math.max(0,stride);
     line(c,hip,top,knee,bend,12,ink);
@@ -53,13 +53,13 @@
     shape(c,'M1 0 L5 1 7 2 3 2Z','#8eddff');
     c.restore();
   }
-  function arm(c,s,cycle,run,profile,kick,cheer,kit,skin,gloves){
+  function arm(c,s,cycle,run,profile,kick,cheer,kit,skin,gloves,touch){
     const swing=-Math.sin(cycle)*run*(1-kick)+s*kick*.6;
-    const shoulder=10.5*s, elbow=15*s+swing*profile*(s<0&&swing>0?1.4:5.7);
+    const shoulder=10.5*s, elbow=touch?(shoulder+touch.x)*.5:15*s+swing*profile*(s<0&&swing>0?1.4:5.7);
     const up=cheer?1:0;
-    const wrist=elbow+(2.4+3.7*run)*profile+((gloves?4:1)+6*up)*s;
-    const bend=-25-up*14-Math.abs(swing)*3;
-    const hand=bend+6-up*18-swing*9*profile-run*4-(gloves?4:0);
+    const wrist=touch?touch.x:elbow+(2.4+3.7*run)*profile+((gloves?4:1)+6*up)*s;
+    const bend=touch?(-34+touch.y)*.5+2:-25-up*14-Math.abs(swing)*3;
+    const hand=touch?touch.y:bend+6-up*18-swing*9*profile-run*4-(gloves?4:0);
     line(c,elbow,bend,wrist,hand,10,ink);
     line(c,elbow,bend,wrist,hand,6.4,gloves?kit.shirt:skin);
     line(c,shoulder,-34,elbow,bend,13,ink);
@@ -114,37 +114,57 @@
     c.save();c.translate(x,4);
     shape(c,smile?'M-2 0 Q0 -4 2 0':'M-2 0 L2 0',null,1.9);c.restore();
   }
-  window.drawFootballer=function drawFootballer(c,p,t=0,scale=1) {
+  window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null) {
     const num=Math.max(0,Math.floor(p.num||0)),team=p.team===1?1:0;
     const kit=kits[p.gk?2:team],look=(num+team*3+(p.gk?2:0))%looks.length;
     const [skin,shade,hair,shine]=looks[look];
-    const dx=p.dx||0,dy=p.dy||0,dir=Math.hypot(dx,dy)||1;
+    const dx=contact?contact.x-p.x:p.dx||0,dy=contact?contact.y-p.y:p.dy||0,dir=Math.hypot(dx,dy)||1;
     const mirror=dx<0?-1:1,profile=.3+.7*Math.abs(dx)/dir;
     const tilt=dy/dir,back=tilt<-.57,cheer=!!p.celebrate;
-    const run=cheer?0:Math.min(1,Math.max(0,p.speed||0));
-    const kick=Math.max(0,Math.min(1,p.kick||0)),phase=p.step||0;
-    const jump=cheer?Math.max(0,Math.sin(t*10+num)):0;
+    const run=cheer||contact?0:Math.min(1,Math.max(0,p.speed||0));
+    const kick=contact?0:Math.max(0,Math.min(1,p.kick||0)),phase=p.step||0;
+    const jump=cheer&&!contact?Math.max(0,Math.sin(t*10+num)):0;
     const bob=Math.cos(t*3+num)*.65*(1-run)+Math.sin(phase)**2*run*2.4;
+    // Reach to the near edge of the ball without shifting the planted foot.
+    // Keep the boot or glove in contact while the result remains onscreen.
+    let glove,otherGlove,boot;
+    if(contact){
+      const x=Math.abs(dx)/scale,y=dy/scale;
+      if(p.gk&&y<5){
+        // Close the gloves around a central stop. From the side, stretch
+        // one arm toward the ball, keeping the glove visible by its rim.
+        if(x<17&&y<-20){
+          glove={x:x+18,y:y+4+bob};
+          otherGlove={x:x-18,y:y+4+bob};
+        }else{
+          const a=Math.atan2(y+34,x-10);
+          glove={x:x-18*Math.cos(a),y:y-18*Math.sin(a)+bob};
+        }
+      }else{
+        const fraction=Math.max(0,1-14/(Math.hypot(x-6,y+3)||1));
+        boot={x:6+(x-6)*fraction,y:Math.min(20,Math.max(-12,-3+(y+3)*fraction))};
+      }
+    }
     c.save();
     c.translate(p.x,p.y);c.scale(scale*mirror,scale);
     c.lineJoin='round';c.lineCap='round';
     oval(c,0,-1,20-3*jump,6.5,'rgba(0,22,40,.29)');
     oval(c,0,-.5,12-3*jump,4,'rgba(0,22,40,.22)');
     c.translate(0,-jump*9);
-    leg(c,1,phase,run,profile,tilt,kick,kit,skin,bob,jump);
+    leg(c,1,phase,run,profile,tilt,kick,kit,skin,bob,jump,boot);
     leg(c,-1,phase+Math.PI,run,profile,tilt,kick,kit,skin,bob,jump);
     c.translate(0,-bob);
     c.translate(0,-20);
     c.rotate((run*.145-kick*.16)*profile);
     c.translate(0,20);
-    arm(c,1,phase,run,profile,kick,cheer,kit,skin,p.gk);
+    if(!glove)arm(c,1,phase,run,profile,kick,cheer,kit,skin,p.gk);
     const nearArm=profile>.48 && !back;
-    if(!nearArm)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
+    if(!nearArm&&!otherGlove)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
     shape(c,'M-13 -31 Q-16 -37 -6 -40 L7 -40 Q14 -38 13 -31 L12 -20 Q3 -17 -12 -20Z',kit.shirt,2.45);
     shape(c,'M-12 -34 L-8 -35 -8 -24 11 -21 Q0 -18 -11 -21Z',kit.edge);
     shape(c,'M-12 -36 L-9 -38 8 -38 11 -36 Q0 -32 -12 -36Z',kit.light);
     shape(c,'M-5 -39 Q0 -33 5 -39',null,2.3,white);
-    if(nearArm)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
+    if(nearArm&&!otherGlove)arm(c,-1,phase+Math.PI,run,profile,kick,cheer,kit,skin,p.gk);
     c.save();
     c.translate(back?0:profile*1.8,-28.4);c.scale(mirror*.9,1);
     c.font='900 14px Arial, "DejaVu Sans", sans-serif';c.textAlign='center';c.textBaseline='middle';
@@ -152,10 +172,12 @@
     c.restore();
     const blink=(t+num*.7)%4.25<.085;
     head(c,skin,shade,hair,shine,back,profile,look%3,cheer,blink);
+    if(glove)arm(c,1,phase,run,profile,kick,cheer,kit,skin,true,glove);
+    if(otherGlove)arm(c,-1,phase,run,profile,kick,cheer,kit,skin,true,otherGlove);
     c.restore();
   };
   window.drawMatchBall=function drawMatchBall(c,x,y,angle=0,radius=13){
-    c.save();c.translate(x,y);c.scale(radius/13,radius/13);
+    c.save();c.translate(x,y);c.scale(radius/13.8,radius/13.8);
     oval(c,0,0,13.8,13.8,ink);
     oval(c,0,0,12.4,12.4,white);
     shape(c,'M-11 5 Q4 13 11 -5 Q14 5 5 11 Q-6 15 -11 5Z','#b8d1eb');

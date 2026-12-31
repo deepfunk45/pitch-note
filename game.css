@@ -273,3 +273,19 @@ body.match-focus .game-shell{max-width:none;position:fixed;inset:0;z-index:8;ove
   .match-focus .game-tools [data-game=sound]{display:none}
   .match-focus .game-shell .mission{width:calc(100% - 302px);font-size:11px}
 }
+.verdict-link{min-height:36px;color:#ffdf68;gap:5px;font-size:14px;white-space:nowrap}
+.verdict-link:hover{text-decoration:underline}
+.goal-view{display:block;width:100%;height:auto;border-radius:14px}
+.goal-review p{font-size:15px;font-weight:600;line-height:1.5;margin:13px 0}
+.replay-tools:not([hidden]){display:flex;align-items:center;gap:15px}
+.replay-toggle{background:var(--light);color:var(--blue);border-radius:12px;min-height:42px;padding:6px 12px;flex:none}
+.replay-tools input{min-width:0;flex:1;accent-color:var(--blue);height:42px;cursor:pointer;touch-action:none}
+@media (max-height:580px) and (orientation:landscape){
+  #info:has(.goal-review){width:min(94vw,620px);padding:10px 18px 14px}
+  .goal-review{display:grid;grid-template-columns:min(48%,calc(92dvh - 65px)) 1fr;align-items:center;gap:17px}
+  .goal-review p{margin-top:0}
+  .replay-tools:not([hidden]){flex-wrap:wrap;gap:7px}
+  .replay-tools input{flex-basis:85px}
+  .match-focus .verdict-link{font-size:12px}
+  .match-focus .outcome{justify-content:safe center}
+}

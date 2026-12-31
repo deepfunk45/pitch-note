@@ -140,9 +140,9 @@
     c.fillStyle=white;c.fillRect(width*power-2,-1,4,16);
     c.restore();
   }
-  function goals(c,pulse,aim){
-    for(const y of [270,418]){
-      if(aim&&aim!==y)continue;
+  function goals(c,pulse,aim,s){
+    const targets=aim?[aim]:[-1,1].map(side=>window.Soccer.corner(s,side));
+    for(const y of new Set(targets)){
       const x=950;
       ellipse(c,x,y,19+pulse*3,19+pulse*3,'#acf5754a');
       ellipse(c,x,y,15,15,'#0c4261e6');
@@ -173,6 +173,41 @@
       c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
       stroke(c,shot?'#ffd548':'#c8faff',k*(shot?18:12));
       stroke(c,white,k*5);
+    }
+    c.restore();
+  }
+  // The sprites extend up the pitch beyond their actual ground positions.
+  // A short mark under the boots makes the depth of a close pass legible.
+  function footprint(c,p,ball){
+    const proximity=Math.min(1,(115-Math.hypot(ball.x-p.x,ball.y-p.y))/57);
+    if(proximity<=0)return;
+    c.save();c.globalAlpha=proximity;
+    const r=p.reach;
+    ellipse(c,p.x,p.y,r,r*.41,'#21160666');
+    c.beginPath();
+    c.ellipse(p.x,p.y,r,r*.41,0,-.32,Math.PI+.32);
+    stroke(c,'#341b16ab',6);
+    stroke(c,p.gk?'#ffdd5c':'#ffab65',3.3);
+    c.restore();
+  }
+  function impact(c,hit,age){
+    const {x,y,kind}=hit;
+    const color=kind==='won'?mint:kind==='post'?white:'#ffc060';
+    c.save();c.translate(x,y);
+    // Leave the exact point visible, including for reduced motion, after
+    // a few blades of grass have settled. No looping flash on a stopped play.
+    const t=Math.min(1,Math.max(0,age/.28)),r=20+3*(1-t);
+    ellipse(c,0,0,r,r,'#08203ac9',6);
+    ellipse(c,0,0,r,r,color,3.4);
+    if(t<1){
+      for(let i=0;i<8;i++){
+        const a=i*tau/8+.24,travel=26+t*(22+5*(i%3));
+        c.globalAlpha=1-t*t;
+        const xx=Math.cos(a)*travel,yy=Math.sin(a)*travel*.85-36*t*(1-t);
+        c.beginPath();c.moveTo(xx,yy);
+        c.lineTo(xx+Math.cos(a)*(12-7*t),yy+Math.sin(a)*(12-7*t));
+        stroke(c,i%2?color:white,4.6);
+      }
     }
     c.restore();
   }
@@ -228,10 +263,10 @@
       if(!charge)destination(c,s.user,s.target,pulse);
       if(control&&s.dash)turf(c,s.user,t);
       if(control&&!defense){
-        const aim=shot?(Math.abs(s.input.y)>.22?344+74*Math.sign(s.input.y):window.Soccer.shotTarget(s)):0;
-        const origin=s.live?s.ball:s.owner;
+        const aim=shot?window.Soccer.stickAim(s,charge.aimY??s.input.y):0;
+        const origin=s.ball;
         if(shot)guide(c,origin,{x:915,y:aim},gold,t,false);
-        if(s.owner===s.user&&(!charge||shot))goals(c,pulse,aim);
+        if(s.owner===s.user&&(!charge||shot))goals(c,pulse,aim,s);
         if(selected&&charge){
           const target=window.Soccer.passTarget(s,selected,through,charge.power);
           guide(c,origin,target,color,t,through||s.user!==s.owner);
@@ -256,10 +291,29 @@
         }
       }
       const players=s.players.slice().sort((a,b)=>a.y-b.y);
-      for(const p of players)window.drawFootballer(c,p,t,scale);
+      const hit=s.end&&s.contact;
+      if(!s.end&&!defense){
+        for(const p of s.reds)footprint(c,p,b);
+      }
+      for(const p of players){
+        if(p===hit?.player)continue;
+        // Fade an out-of-reach foreground sprite if the ball rolls behind
+        // its head. The ball and its ground shadow stay fully visible.
+        if(p!==s.owner&&p.y>b.y+29){
+          const edge=Math.max(Math.abs(b.x-p.x)-17*scale,p.y-b.y-71*scale,44-(p.y-b.y),0);
+          if(edge<15)c.globalAlpha=.58+.42*edge/15;
+        }
+        window.drawFootballer(c,p,t,scale);
+        c.globalAlpha=1;
+      }
+      // Keep the boot or glove visible in a crowded challenge.
+      if(hit){
+        impact(c,hit,t?celebrationAge:1);
+        if(hit.player)window.drawFootballer(c,hit.player,t,scale,hit);
+      }
       if(!s.end)pointer(c,s.user,pulse,scale);
       ellipse(c,b.x+1,b.y+8,15,9,'#002a3a75');
-      window.drawMatchBall(c,b.x,b.y,b.angle,kid?15.5:14.5);
+      window.drawMatchBall(c,b.x,b.y,b.angle,s.radius);
       if(charge)gauge(c,s.user,charge,scale);
       if(s.end?.win)cheer(c,celebrationAge);
       c.restore();

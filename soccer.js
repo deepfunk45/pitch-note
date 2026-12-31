@@ -3,6 +3,10 @@
 window.Soccer = (() => {
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  // Match the ground markings and post bases in stadium.js, including line thickness.
+  const goal={right:915,left:85,top:250,bottom:438,post:3.7,halfLine:1.8};
+  const inMouth=y=>y>goal.top&&y<goal.bottom;
+  const beyondLine=s=>s.radius+goal.halfLine+1e-6;
   function rng(seed) {
     let n=seed>>>0;
     return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296};
@@ -14,7 +18,7 @@ window.Soccer = (() => {
     const y=n=>flip?688-n:n;
     const blues=[],reds=[];
     function player(team,x,yy,num,gk=false){
-      const p={team,x,y:y(yy),num,gk,dx:team?-1:1,dy:0,speed:0,step:random()*6,kick:0};
+      const p={team,x,y:y(yy),num,gk,reach:gk?23:19.5,dx:team?-1:1,dy:0,speed:0,step:random()*6,kick:0};
       p.home={x,y:p.y};
       (team?reds:blues).push(p);
       return p;
@@ -41,7 +45,7 @@ window.Soccer = (() => {
         break;
       case 3: // Give and go, run after releasing
         a=blue(322+shift,279+jitter(22),10);b=blue(508+shift,482+jitter(23),9);
-        red(494+shift,345+jitter(16),5).wall=true;
+        red(480+shift,345+jitter(16),5).wall=true;
         break;
       case 4: // Switch through the free side
         a=blue(388+shift,159+jitter(13),7);b=blue(506+shift,521+jitter(22),11);
@@ -70,7 +74,8 @@ window.Soccer = (() => {
         e=red(661+shift,242+jitter(53),9);
         break;
     }
-    const s={type,seed,kid,rank,live,dash:false,vx:0,vy:0,flip,mark,blues,reds,gk,clock:0,passes:[],flight:null,
+    const s={type,seed,kid,rank,live,dash:false,vx:0,vy:0,flip,mark,blues,reds,gk,clock:0,
+      radius:kid?15.5:14.5,contact:null,recent:[],review:null,passes:[],flight:null,
       user:type===7?b:a,owner:keep?e:a,ball:{x:0,y:0,angle:0},target:null,
       input:{x:0,y:0},end:null,trail:[],events:[],first:a,started:false,flash:0,
       timeLimit:kid?8:5,runSpeed:kid?190:226,
@@ -97,7 +102,7 @@ window.Soccer = (() => {
     if(d<.001)return;
     const m=rate*dt;
     p.dx=dx/d;p.dy=dy/d;
-    p.x=clamp(p.x+p.dx*m,86,895);p.y=clamp(p.y+p.dy*m,121,585);
+    p.x=clamp(p.x+p.dx*m,86,907);p.y=clamp(p.y+p.dy*m,121,585);
     p.step+=m*.086;p.speed=Math.min(1,rate/183);
   }
   function follow(p,target,rate,dt){
@@ -105,17 +110,14 @@ window.Soccer = (() => {
   }
   function dribble(s,dt){
     const p=s.user,b=s.ball;
-    if(!s.live&&!s.dash){
-      attach(s);
-      return;
-    }
     // Alternate a touch and a short roll in sync with the stride. A long
     // sprint touch is harder to protect, especially when changing direction.
     const run=Math.min(1,Math.hypot(s.vx,s.vy)/s.runSpeed);
     const roll=(1+Math.sin(p.step-1))*.5;
     const reach=26+run*(s.dash?10+16*roll:8*roll);
-    const dx=clamp(p.x+p.dx*reach,74,908)-b.x;
-    const dy=clamp(p.y+p.dy*reach*.82+2,97,598)-b.y;
+    const y=clamp(p.y+p.dy*reach*.82+2,97,598);
+    const dx=clamp(p.x+p.dx*reach,74,inMouth(y)?goal.right+reach:908)-b.x;
+    const dy=y-b.y;
     const d=Math.hypot(dx,dy);
     if(d>0){
       const moved=Math.min(d,dt*(s.dash?720:610));
@@ -145,17 +147,25 @@ window.Soccer = (() => {
     }else {
       stepPlayer(p,s.vx,s.vy,rate,dt);
     }
-    if(p.x===86||p.x===895)s.vx=0;
+    if(p.x===86||p.x===907)s.vx=0;
     if(p.y===121||p.y===585)s.vy=0;
-    if(s.owner===p){
-      dribble(s,dt);
-      if(!s.live&&!s.dash)s.ball.angle+=rate*dt/14;
-    }
+    if(s.owner===p)dribble(s,dt);
   }
   const opponents=s=>s.reds.filter(p=>!p.gk);
+  function record(s){
+    const {ball:b,gk:g,clock:t,recent}=s;
+    recent.push({x:b.x,y:b.y,gx:g.x,gy:g.y,t});
+    // Retain the approach to the line only. Cap the sample count on fast displays.
+    while(recent.length>120||t-recent[0].t>.65)recent.shift();
+  }
   function finish(s,kind,win=false){
     if(s.end)return;
     s.end={kind,win,goal:kind==='goal'||kind==='practice'};
+    if(s.end.goal||kind==='lost'||kind==='post'||s.contact?.player===s.gk){
+      // Keep the exact contact or crossing frame, before clearing the flight.
+      record(s);
+      s.review={path:s.recent,shot:!!s.flight};
+    }
     s.vx=s.vy=0;
     s.flight=null;s.target=null;s.input={x:0,y:0};
     s.events.push(kind);
@@ -177,7 +187,6 @@ window.Soccer = (() => {
     const len=dist(p,target)||1;
     p.dx=(target.x-p.x)/len;p.dy=(target.y-p.y)/len;
     p.kick=1;
-    if(!s.live)attach(s);
     s.vx=s.vy=0;
     s.trail=[];s.target=null;s.started=true;
     const speed=kind==='pass'?passSpeed(power):kind==='against'?480:812+clamp(power,0,1)*365;
@@ -238,22 +247,40 @@ window.Soccer = (() => {
     f.sprint=dist(target,p)*f.speed/Math.max(1,dist(s.ball,target));
     return true;
   }
+  function corner(s,side,against=false){
+    // On oblique approaches a fixed point 20 units inside a post can clip it.
+    // Move the assisted target inward just enough. Direct taps keep their aim.
+    const post=side<0?goal.top:goal.bottom;
+    const dx=against?s.ball.x-goal.left:goal.right-s.ball.x;
+    if(dx<=goal.halfLine)return s.ball.y;
+    for(let inset=against?23:20;inset<94;inset++){
+      const y=post-side*inset;
+      const clearance=inset*dx/Math.hypot(dx,y-s.ball.y);
+      if(clearance>s.radius+goal.post+.5)return y;
+    }
+    return 344;
+  }
   function shotTarget(s,goalY){
-    // If the keeper covers both sides equally, the near corner has a shorter path.
-    const aimNear=s.live&&Math.abs(s.gk.y-344)<10;
-    const y=goalY??((aimNear?s.ball.y<344:s.gk.y>=344)?270:418);
-    return clamp(y,266,422);
+    if(s.ball.x>=goal.right-goal.halfLine)return s.ball.y;
+    if(goalY!=null)return clamp(goalY,goal.top-32,goal.bottom+32);
+    const near=s.live&&Math.abs(s.gk.y-344)<10;
+    return corner(s,(near?s.ball.y<344:s.gk.y>=344)?-1:1);
+  }
+  function stickAim(s,y){
+    return Math.abs(y)>.22?corner(s,Math.sign(y)):shotTarget(s);
+  }
+  function kickAtGoal(s,aim,power,against=false){
+    const line=against?goal.left:goal.right;
+    const dir=against?-1:1,dx=dir*beyondLine(s),gap=dir*(line-s.ball.x);
+    // Extend the same ray through the line. If the ball is already on the
+    // paint, push it across instead of reversing or dividing by zero.
+    const y=gap<=goal.halfLine?s.ball.y:aim+(aim-s.ball.y)*dx/(line-s.ball.x);
+    launch(s,{x:line+dx,y},against?'against':'shot',null,power);
+    s.flight.aim=aim;
   }
   function shoot(s,goalY,power=0){
     if(s.end||s.flight||s.type===8||s.owner!==s.user)return false;
-    launch(s,{x:915,y:shotTarget(s,goalY)},'shot',null,power);
-    // Only shots whose entire ball clears the goal line can score.
-    const f=s.flight;
-    f.aim=f.y;
-    const exitY=f.y+(f.aim-f.origin.y)*16/(915-f.origin.x);
-    // A ball that clips a post must stay by the post instead of disappearing
-    // outside the canvas when the shot is taken from near the goal line.
-    f.y=clamp(exitY,244,444);f.x=931;
+    kickAtGoal(s,shotTarget(s,goalY),power);
     return true;
   }
   function finishPass(s,f){
@@ -268,8 +295,64 @@ window.Soccer = (() => {
     if(s.type===4 && to===s.blues[1])s.switched=true;
     s.owner=s.user=to;to.dx=1;to.dy=0;
     s.flight=null;s.flash=.4;s.events.push('receive');
-    if(!s.live)attach(s);
     s.players.forEach(p=>p.speed=0);
+  }
+  // Sweep two moving discs in relative coordinates. Return the first time
+  // of contact in this step, including a grazing hit between rendered frames.
+  function touchTime(b,x0,y0,x1,y1,r){
+    const x=b.ox-x0,y=b.oy-y0;
+    const vx=b.x-x1-x,vy=b.y-y1-y;
+    const c=x*x+y*y-r*r;
+    if(c<=0)return 0;
+    const dot=x*vx+y*vy;
+    if(dot>=0)return Infinity;
+    const discriminant=dot*dot-(vx*vx+vy*vy)*c;
+    if(discriminant < -1e-7)return Infinity;
+    return c/(-dot+Math.sqrt(Math.max(0,discriminant)));
+  }
+  function contact(s,dt){
+    const b=s.ball,defense=s.type===8;
+    let time=Infinity,player=null,kind;
+    const x=defense?goal.left:goal.right;
+    if(Math.abs(x-b.x)<=s.radius+goal.post+Math.abs(b.x-b.ox)){
+      for(const y of [goal.top,goal.bottom]){
+        const t=touchTime(b,x,y,x,y,s.radius+goal.post);
+        if(t<=1&&t<time){time=t;kind='post'}
+      }
+    }
+    for(const p of defense?s.blues:s.reds){
+      const t=touchTime(b,p.ox,p.oy,p.x,p.y,s.radius+p.reach);
+      if(t>1||t>=time)continue;
+      time=t;player=p;
+      kind=defense?'won':p.gk?'save':!s.flight?'tackle':s.flight.kind==='pass'?'cut':'block';
+    }
+    // A carry and a kick cross the same plane. Only an earlier contact
+    // can prevent a goal, even if both events fall within a single step.
+    const dir=defense?-1:1,line=x+dir*beyondLine(s);
+    if(dir*(b.x-b.ox)>0&&dir*(b.x-line)>=0&&dir*(b.ox-line)<0){
+      const crossing=(line-b.ox)/(b.x-b.ox);
+      if(crossing<time){time=crossing;kind='line'}
+    }
+    if(!kind)return false;
+    // Stop everyone at this instant so the rendered result agrees with the hit.
+    function freeze(p){
+      p.x=p.ox+(p.x-p.ox)*time;p.y=p.oy+(p.y-p.oy)*time;
+    }
+    freeze(b);
+    for(const p of s.players)freeze(p);
+    s.clock-=dt*(1-time);
+    if(kind==='line'){
+      if(!inMouth(b.y))finish(s,'wide');
+      else if(defense)finish(s,'lost');
+      else {
+        const win=objective(s);
+        finish(s,win?'goal':'practice',win);
+      }
+    }else{
+      s.contact={x:b.x,y:b.y,player,kind};
+      finish(s,kind,kind==='won');
+    }
+    return true;
   }
   function fly(s,dt){
     const f=s.flight,ball=s.ball;
@@ -278,42 +361,25 @@ window.Soccer = (() => {
       if(f.sprint)follow(f.receiver,f,f.sprint,dt);
       if(s.type===3&&f.from===s.first)follow(f.from,{x:f.from.x+140,y:s.flip?486:202},s.live?294:238,dt);
       if(s.type===6&&f.from===s.first&&f.receiver!==s.blues[2])follow(s.blues[2],{x:719,y:s.blues[2].y},148,dt);
+    }else{
+      const g=s.gk,delay=s.kid ? .24 : .15;
+      const reachTime=clamp(f.elapsed-delay,0,dt),limit=reachTime*(s.kid?120:166);
+      const mv=clamp(f.aim-g.y,-limit,limit);
+      g.y+=mv;g.step+=Math.abs(mv)*.08;if(mv)g.speed=.72;
     }
-    const d=dist(ball,f),k=Math.min(1,dt*f.speed/(d||1));
+    const d=dist(ball,f),k=d>dt*f.speed+1e-8?dt*f.speed/d:1;
     ball.x+=(f.x-ball.x)*k;ball.y+=(f.y-ball.y)*k;ball.angle+=k*d/14;
-    if(f.kind==='against'){
-      if(dist(s.user,ball)<44){finish(s,'won',true);return}
-      if(k===1)finish(s,'lost');
-      return;
-    }
-    for(const p of opponents(s)){
-      if(dist(p,ball)<(s.kid?28:34)){finish(s,f.kind==='pass'?'cut':'block');return}
-    }
-    if(f.kind==='shot'){
-      const g=s.gk;
-      if(f.elapsed>(s.kid ? .24 : .15)){
-        const mv=clamp(f.aim-g.y,-dt*(s.kid?120:166),dt*(s.kid?120:166));
-        g.y+=mv;g.step+=Math.abs(mv)*.08;g.speed=.72;
-      }
-      if(dist(ball,g)<(s.kid?37:45)){finish(s,'save');return}
-    }
-    if(k===1){
-      if(f.kind==='pass')finishPass(s,f);
-      else {
-        const win=objective(s);
-        if(ball.y<250 || ball.y>438)finish(s,'wide');
-        else finish(s,win?'goal':'practice',win);
-      }
-    }
+    if(contact(s,dt)||k<1)return;
+    if(f.kind==='pass')finishPass(s,f);
+    else finish(s,'wide');
   }
   function defend(s,dt){
-    const a=s.owner;
     if(s.flight){fly(s,dt);return}
-    if(dist(s.user,a)<55||dist(s.user,s.ball)<39){finish(s,'won',true);return}
-    const y=344+(s.flip?1:-1)*35;
+    const a=s.owner,y=344+(s.flip?1:-1)*35;
     follow(a,{x:94,y},(s.kid?101:133+s.rank*4)*(s.live?(s.kid ? .77 : .91):1),dt);
     attach(s);
-    if(a.x<255)launch(s,{x:69,y:s.gk.y>344?273:415},'against');
+    if(contact(s,dt))return;
+    if(a.x<255)kickAtGoal(s,corner(s,s.gk.y>344?-1:1,true),0,true);
   }
   function ai(s,dt){
     const target=s.flight?.receiver||s.owner;
@@ -343,14 +409,25 @@ window.Soccer = (() => {
       if(p.wall && s.owner!==s.first)t=s.owner;
       if(p.wall && s.flight?.kind==='pass')t=s.owner;
       if(p.hold && dist(p,t)>175)t=p.home;
+      if(!s.flight&&t===s.owner&&dist(p,t)<86)t=s.ball;
       follow(p,t,rate,dt);
-      if(!s.flight&&(dist(s.owner,p)<(s.kid?40:48)||(s.dash&&dist(s.ball,p)<(s.kid?24:30)))){
-        finish(s,'tackle');return;
+      // A defender at the runner's back must go around the body to reach the ball.
+      if(!s.flight){
+        const gap=dist(p,s.owner);
+        if(gap>0&&gap<37){
+          p.x=s.owner.x+(p.x-s.owner.x)*37/gap;
+          p.y=s.owner.y+(p.y-s.owner.y)*37/gap;
+        }
       }
     }
   }
   function tick(s,dt){
     if(s.end)return;
+    // The last part of a kick can end between two simulation steps.
+    if(s.flight){
+      const remaining=dist(s.ball,s.flight)/s.flight.speed;
+      if(remaining>0)dt=Math.min(dt,remaining);
+    }
     const p=s.user;
     let {x,y}=s.input;
     if(s.target){
@@ -364,14 +441,16 @@ window.Soccer = (() => {
       s.vx=s.vy=0;
       return;
     }
+    if((s.flight&&s.flight.kind!=='pass')||(s.type===8?s.ball.x<295:s.ball.x>705))record(s);
+    s.ball.ox=s.ball.x;s.ball.oy=s.ball.y;
+    for(const q of s.players){q.ox=q.x;q.oy=q.y}
     s.started=true;s.clock+=dt;
     if(!s.flight||s.type===8)moveUser(s,x,y,moving,dt);
     if(s.type===8)defend(s,dt);
     else {
       ai(s,dt);
-      if(!s.end && s.flight)fly(s,dt);
+      if(s.flight)fly(s,dt);else contact(s,dt);
       if(!s.end && s.type===5 && s.clock>s.timeLimit)finish(s,'late');
-      if(!s.end && !s.flight && s.owner===s.user && dist(s.user,s.gk)<44)finish(s,'save');
     }
     if(s.trail.length===0||dist(s.trail[s.trail.length-1],s.ball)>12){
       s.trail.push({...s.ball}); if(s.trail.length>12)s.trail.shift();
@@ -381,5 +460,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
+  return {goal,corner,stickAim,make,run,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();
