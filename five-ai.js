@@ -6,7 +6,11 @@ window.FiveAI=(()=>{
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const local=(p,x)=>p.team?1000-x:x;
-  const move=(p,x,y,speed)=>({x:local(p,clamp(x,100,900)),y:clamp(y,102,586),speed});
+  // Use the same touchlines as BodyPhysics. The small pitch's margins
+  // would otherwise leave a strip that a fullback cannot reach.
+  const move=(p,x,y,speed)=>p.eleven?
+    {x:local(p,clamp(x,pitch.left+2,pitch.right-2)),y:clamp(y,pitch.top+2,pitch.bottom-2),speed}:
+    {x:local(p,clamp(x,100,900)),y:clamp(y,102,586),speed};
   const level=s=>clamp(s.level,0,2);
   // A keeper can adjust his angle before the kick. React to the actual
   // flight only after the reaction delay, with no knowledge of the aim input.
@@ -226,11 +230,25 @@ window.FiveAI=(()=>{
     // brings pressure even if there is time left on the beginner assist.
     if(team&&s.space>0&&speed<3.8)return null;
     const closing=(a.vx*nx+a.vy*ny)/m;
-    const threat=clamp((closing-1)/4,0,1);
+    // A winger advancing along the line can be nearly perpendicular to
+    // the goal. Use pitch progress too. Let a receiver settle before
+    // committing to a sustained run, especially after a quick one-two.
+    const forward=(team?1:-1)*a.vx/m;
+    const wide=clamp((Math.abs(gy)/m-5)/13,0,1);
+    const cut=clamp((a.vy*Math.sign(gy)/m-3)/3,0,1);
+    const sustained=clamp((s.held-1.6)/1.35,0,1);
+    const advancing=clamp((Math.max(closing,forward,cut*speed)-2)/3,0,1);
+    const drive=team?Math.max(wide,cut)*sustained*advancing:0;
+    const threat=Math.max(drive,clamp((closing-1)/4,0,1));
     const box=clamp((37-range/m)/14,0,1);
-    const read=[.19,.33,.48][skill]+.095*box;
+    const read=[.19,.33,.48][skill]+.095*box+.48*drive;
+    // The first defender meets the running lane. The second stays
+    // slightly inside it to take over when the winger turns in.
+    const blend=drive*.74,velocity=Math.max(m,speed*m);
+    const laneX=nx*(1-blend)+a.vx/velocity*blend;
+    const laneY=ny*(1-blend)+a.vy/velocity*blend;
     const future={x:b.x+a.vx*read,y:b.y+a.vy*read};
-    const line=q=>((q.x-b.x)*nx+(q.y-b.y)*ny)/m;
+    const line=q=>((q.x-b.x)*laneX+(q.y-b.y)*laneY)/m;
     let press,cover,best=Infinity;
     for(const q of s.teams[team]){
       if(q.gk||q.recover>0)continue;
@@ -245,19 +263,25 @@ window.FiveAI=(()=>{
     if(!press)return null;
     const gap=dist(press,b)/m;
     const front=clamp((range/m-26)/12,0,1);
-    const time=clamp((gap-.7)/12,0,read);
-    const buffer=clamp((gap-1.7)*.28,0,1.7);
-    const x=b.x+a.vx*time+nx*buffer*m;
-    const y=b.y+a.vy*time+ny*buffer*m;
+    const time=clamp((gap-.7)/(12-4*drive),0,read);
+    const buffer=clamp((gap-1.7)*.28,0,1.7)+drive*.7;
+    const x=b.x+a.vx*time+laneX*buffer*m;
+    const y=b.y+a.vy*time+laneY*buffer*m;
     const sprint=[5.65,6.75,7.7][skill]-(team&&s.kid?.28:0)+box*(1.4-.53*skill);
     const beaten=line(press)<0;
-    const pace=clamp(1.7+gap*.37+(1.35+box)*threat+(beaten?.6:0),2.3,sprint-front*(1.75-skill*.42));
+    const limit=sprint-front*(1.75-skill*.42)+drive*(.85+front*1.85);
+    // Ease off when trailing a winger who shields the ball. When the
+    // ball comes across the defender on an inside cut, close on the ball.
+    const bodyGap=dist(press,a)/m;
+    const brakeGap=gap-drive*(1-cut)*Math.max(0,gap-bodyGap);
+    const pace=clamp(1.7+gap*.37+(1.35+box)*threat+(beaten?.6:0)+drive,2.3,
+      Math.min(limit,Math.max(2.3,1.9*brakeGap+1.5-1.6*drive)));
     const close=move(press,local(press,x),y,rateFor(pace));
 
     // The second player protects the route inside. Leave the ball-side
     // passing option open when the carrier draws a marker out of the line.
     const distance=Math.min(range*.55,(5.8+clamp(gap*.28,0,3.4))*m);
-    const cx=b.x+nx*distance+a.vx*.24,cy=b.y+ny*distance+a.vy*.24;
+    const cx=b.x+laneX*distance+a.vx*.24,cy=b.y+laneY*distance+a.vy*.24;
     best=Infinity;
     for(const q of s.teams[team]){
       if(q===press||q.gk||q.recover>0||line(q)<1.6)continue;
@@ -269,10 +293,10 @@ window.FiveAI=(()=>{
     }
     let support=null;
     if(cover){
-      const recovery=clamp(2.55+.24*best+1.3*threat+box,3,sprint-.85*front);
+      const recovery=clamp(2.55+.24*best+1.3*threat+box+drive,3,sprint-.85*front+1.55*drive);
       support=move(cover,local(cover,cx),cy,rateFor(recovery));
     }
-    return {carrier:a,press,close,cover,support,threat,box,next:(s.motionTime??s.clock)+[.26,.18,.115][skill]};
+    return {carrier:a,press,close,cover,support,threat,box,next:(s.motionTime??s.clock)+[.26,.18,.115][skill]*(1-.38*drive)};
   }
   function mark(s){
     s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
