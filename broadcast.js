@@ -98,20 +98,25 @@ window.Broadcast=(()=>{
   function makeLens(full,kid,fixed=false,canvas){
     let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
     let height=H,close=3.7,fromX=0,fromY=0;
-    // A tall screen adds space above and below the action. Keep one
-    // projection for every metre, both axes and the touch inverse.
+    let padX=W,padY=H,fitPad=1;
+    // Keep the horizontal field of view and vary the vertical one. The
+    // camera, touch inverse and radar all use the same logical viewport.
     function viewport(width,h){
       if(h!==height)previous=null;
       height=h;
       close=clamp(4.25-(width-380)*.0015,3.55,4.35);
+      const data=canvas?.dataset;
+      const pad=data?.immersive==='true'&&+data.padRight>0&&+data.padTop>0;
+      padX=pad?W-data.padRight*W/width:W;
+      padY=pad?data.padTop*W/width:h;
     }
     function point(p){
       const q=project(p);
-      return {x:q.x*zoom+tx,y:q.y*zoom+ty,k:q.k*zoom};
+      return {x:(q.x*zoom+tx)*fitPad,y:(q.y*zoom+ty)*fitPad,k:q.k*zoom*fitPad};
     }
     function inverse(x,y){
-      const p=ground((x-tx)/zoom,(y-ty)/zoom);
-      p.k*=zoom;return p;
+      const p=ground((x/fitPad-tx)/zoom,(y/fitPad-ty)/zoom);
+      p.k*=zoom*fitPad;return p;
     }
     // Follow in projected pitch coordinates. A zoom around the centre of
     // the frame avoids the sideways jumps caused by scaling around (0,0).
@@ -167,7 +172,7 @@ window.Broadcast=(()=>{
         add({x,y:g.goalTop});add({x,y:g.goalBottom});
         // A dead ball can jump from the edge of the box to the penalty
         // spot in a single tick. Keep both posts tappable from that frame.
-        if(penalty){
+        if(penalty||(height<H&&(s.aim?.kind==='shoot'||shot||s.setPiece))){
           locked[0]=Math.min(locked[0],left);locked[1]=Math.max(locked[1],right);
           locked[2]=Math.min(locked[2],top);locked[3]=Math.max(locked[3],bottom);
         }
@@ -175,7 +180,7 @@ window.Broadcast=(()=>{
       const wanted=Math.min(close,880/(right-left),(height-147)/(bottom-top));
       const limit=Math.min(934/(locked[1]-locked[0]),(height-85)/(locked[3]-locked[2]));
       const mix=rate=>reset?1:1-Math.exp(-rate*dt);
-      zoom=clamp(Math.min(limit,zoom+(wanted-zoom)*mix(wanted<zoom?7:2.8)),1,close);
+      zoom=clamp(Math.min(limit,zoom+(wanted-zoom)*mix(wanted<zoom?7:2.8)),Math.min(1,height/H),close);
       const frame=(prev,aim,size,extent,lo,hi,hardLo,hardHi,pad)=>{
         const r=size/(2*zoom),safe=(size*.5-pad)/zoom;
         const want=hi-lo>2*safe?(hi+lo)*.5:clamp(aim,hi-safe,lo+safe);
@@ -189,13 +194,16 @@ window.Broadcast=(()=>{
       const cy=frame(prevY,b.base*.55+b.y*.23+u.y*.22-11+vy,height,H,top,bottom,locked[2],locked[3],62);
       tx=W/2-cx*zoom;ty=height/2-cy*zoom;
     }
-    function move(s,t,reduce){
+    function framePlay(s,t,reduce){
       const next=fixed||reduce?'wide':view(kid,s.eleven);
       const reset=s!==previous||next!==mode;
       previous=s;mode=next;
       const dt=clamp(t-last,0,.08);
       last=t;
-      if(next==='wide'){zoom=1;tx=ty=0;return}
+      const fit=Math.min(1,height/H);
+      if(next==='wide'){
+        zoom=fit;tx=(W-W*zoom)/2;ty=(height-H*zoom)/2;return;
+      }
       if(s.eleven)return trackXI(s,dt,reset);
       const b=project(s.ball),user=project(s.user);
       const goal=s.type===8?0:1000;
@@ -208,7 +216,7 @@ window.Broadcast=(()=>{
         left=Math.min(left,a.x-42);right=Math.max(right,a.x+42);
         top=Math.min(top,a.y-95*a.k);bottom=Math.max(bottom,a.y+32);
       };
-      let cx,focusY,desired;
+      let cx,focusY,desired,showGoal=!full;
       if(full){
         const passing=s.aim?.receiver||s.hint?.receiver||s.flight?.receiver;
         if(passing&&!passing.team)include(passing);
@@ -216,8 +224,10 @@ window.Broadcast=(()=>{
         const look=attacking?80:-65;
         cx=b.x*.68+user.x*.32+look;
         focusY=b.y*.52+user.y*.18+320*.3-22;
-        if(attacking&&(s.ball.x>537||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'))right=998;
-        if(!attacking&&s.ball.x<465)left=2;
+        if(attacking&&(s.ball.x>537||s.aim?.kind==='shoot'||s.hint?.kind==='shoot')){
+          right=998;showGoal=true;
+        }
+        if(!attacking&&s.ball.x<465){left=2;showGoal=true}
         if(s.phase==='goal'){cx=s.scorer?100:900;focusY=317}
         desired=kid||s.level===0?1.28:1.38;
       }else{
@@ -226,25 +236,55 @@ window.Broadcast=(()=>{
         cx=(right+left)*.5;focusY=(bottom+top)*.32+315*.36;
         desired=s.type===0||s.keeperMode?1.65:1.37;
       }
+      // On short landscape screens keep both posts in shot when the
+      // play moves to a wing. Include the net and both tap targets.
+      if(height<H&&showGoal){
+        top=Math.min(top,project({x:915,y:full?270:250}).y-24);
+        bottom=Math.max(bottom,project({x:915,y:full?418:438}).y+18);
+      }
       // The top ribbon of the practice canvas contains the selected player's name.
       const space=full?12:44;
-      const maxZoom=clamp(Math.min(W/(right-left),(H-space)/(bottom-top)),1,desired);
+      const maxZoom=clamp(Math.min(W/(right-left),(height-space)/(bottom-top)),fit,desired);
       const ease=reset?1:1-Math.exp(-dt*4.5);
       zoom=reset?maxZoom:zoom+(maxZoom-zoom)*ease*.6;
-      const fix=(v,dest,size,low,high,pad=0)=>{
-        const near=size-size*zoom;
+      // A switch of player or a new pass can be faster than the pan.
+      // Widen immediately when necessary, then ease back in.
+      if(height<H)zoom=Math.min(zoom,maxZoom);
+      const fix=(v,dest,size,extent,low,high,pad=0)=>{
+        const near=size-extent*zoom;
+        if(near>0)return near/2;
         const target=clamp(size/2-dest*zoom,near,0);
         const a=clamp(size-high*zoom,near,0),b=clamp(pad-low*zoom,near,0);
         const want=clamp(target,Math.min(a,b),Math.max(a,b));
-        return clamp(v+(want-v)*ease,near,0);
+        const pos=v+(want-v)*ease;
+        return height<H&&b<=a+.001?clamp(pos,b,a):clamp(pos,near,0);
       };
-      tx=fix(tx,cx,W,left,right);
-      ty=fix(ty,focusY,H,top,bottom,space);
+      tx=fix(tx,cx,W,W,left,right);
+      ty=fix(ty,focusY,height,H,top,bottom,space);
       // Never lose the ball, even during a hard clearance or a long switch.
-      tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
-      ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(H-H*zoom,H-26-b.y*zoom));
+      if(zoom>=1)tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
+      if(height<=H*zoom)ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(height-H*zoom,height-26-b.y*zoom));
     }
-    const lens={point,inverse,move,viewport,get height(){return height},get zoom(){return zoom},get x(){return tx},get y(){return ty},
+    function move(s,t,reduce){
+      framePlay(s,t,reduce);
+      // Only pull back when a target enters the lower-right touch pad.
+      // Keep this correction out of the next frame's damped pan and zoom.
+      fitPad=1;
+      if(padX===W)return;
+      function clear(p){
+        const q=project(p),x=q.x*zoom+tx,y=q.y*zoom+ty;
+        if(x<=padX||y<=padY)return;
+        // Ease the correction out as a post leaves the camera.
+        const outside=clamp(Math.max(x-W,y-height)/120,0,1);
+        const scale=Math.max(padX/x,padY/y);
+        fitPad=Math.min(fitPad,scale+(1-scale)*outside);
+      }
+      const g=window.PitchScale;
+      if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423});
+      // A fixed view must stay still even when a player takes a corner.
+      if(mode!=='wide'){clear(s.ball);clear(s.user)}
+    }
+    const lens={point,inverse,move,viewport,get height(){return height},get zoom(){return zoom*fitPad},get x(){return tx*fitPad},get y(){return ty*fitPad},
       get bodyScale(){return previous?.eleven?window.PitchScale.bodyScale:1}};
     if(canvas)lenses.set(canvas,lens);
     return lens;
@@ -514,14 +554,14 @@ window.Broadcast=(()=>{
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
     let res=initial,slow=0,lastPlay=0,needsSize=true;
     const ctx=canvas.getContext('2d',{alpha:false});
-    let field,wasEleven;
+    let field,wasEleven,immersive,backdrop;
     function resize(scale){
       res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
     }
     resize(initial);
     // Downsample once after sustained slow play. Ignore startup, countdowns and
-    // pauses. The camera and input always use the same 1000 x 640 logical units.
+    // pauses. Downsampling never changes the camera or picking coordinates.
     function adapt(s,t){
       if(!full||res<initial)return;
       if(s.phase!=='play'||!s.clock||!t){lastPlay=slow=0;return}
@@ -551,12 +591,15 @@ window.Broadcast=(()=>{
     }
     function begin(s,t,reduce,age){
       if(!field||wasEleven!==!!s.eleven){
-        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);needsSize=true;
+        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);backdrop=null;needsSize=true;
       }
-      if(s.eleven&&needsSize){
+      const expanded=canvas.dataset?.immersive==='true';
+      if(needsSize||immersive!==expanded){
+        immersive=expanded;
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
-        const tall=canvas.dataset?.xiView==='follow'&&!reduce;
-        const height=tall?clamp(Math.round(h*W/w),H,1080):H;
+        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
+        const ratio=Math.round(h*W/w);
+        const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,H,1080):H;
         lens.viewport(w,height);
         if(canvas.height!==Math.round(height*res))resize(res);
         needsSize=false;nextSize=0;
@@ -564,8 +607,18 @@ window.Broadcast=(()=>{
       adapt(s,t);
       lens.move(s,t,reduce);
       const c=ctx;c.setTransform(res,0,0,res,0,0);
-      if(lens.height>H*lens.zoom){
-        c.fillStyle='#081731';c.fillRect(0,0,W,lens.height);
+      if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
+        // A wide camera or a long switch can reveal the space outside the
+        // stadium. Use a soft, dimmed copy of the turf behind the play.
+        if(immersive){
+          if(!backdrop){
+            backdrop=(canvas.ownerDocument||document).createElement('canvas');
+            backdrop.width=24;backdrop.height=16;
+            backdrop.getContext('2d').drawImage(field,0,0,24,16);
+          }
+          c.drawImage(backdrop,0,0,W,lens.height);
+        }
+        c.fillStyle=immersive?'#081731ad':'#081731';c.fillRect(0,0,W,lens.height);
       }
       c.save();c.translate(lens.x,lens.y);c.scale(lens.zoom,lens.zoom);
       const reverse=!full&&s.type===8;

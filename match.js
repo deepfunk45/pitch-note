@@ -305,7 +305,14 @@ window.Match=(()=>{
       for(const b of buttons.children)b.classList.remove('pressed','buffered');
     }
     paceUI();focusView(orientation.matches||!!window.PadUI?.expanded());
-    window.PadUI?.mount(shell,kid,abort.signal,focusView);
+    window.PadUI?.mount(shell,abort.signal,{
+      focusView:on=>focusView(on||orientation.matches),
+      resize(){
+        render.resize();
+        if(paused)render(s,reduce?0:last,0);
+        drawn=-1;
+      }
+    });
     on(orientation,'change',e=>focusView(e.matches||!!window.PadUI?.expanded()));
     function checkpoint(){
       if(!Journey.checkpoint(s,course,solo,history,results,details))notify(text('この端末では続きから再開できません','きろくが のこらないよ'));
@@ -555,7 +562,8 @@ window.Match=(()=>{
       const score=won&&!last?'<strong class="round-best">'+icon('star',14,true)+' '+Math.min(3,record.wins)+' / 3'+
         (kid?'':('　'+s.clock.toFixed(2)+' 秒'+(oldBest&&oldBest>record.best?'　自己ベスト！':'')))+'</strong>':'';
       out.hidden=false;
-      out.innerHTML='<div>'+summary+score+'<p>'+hint+'</p>'+check+'</div><div class="out-actions">'+
+      const listen=kid?button('listen',icon('sound',17),'say outcome-listen','ヒントを きく'):'';
+      out.innerHTML='<div>'+summary+score+'<p>'+hint+'</p>'+listen+check+'</div><div class="out-actions">'+
         (won?'':button('retry',icon('redo',16)+text('再挑戦','もういちど'),'try-same'))+
         button('next',label+icon('arrow',17),'next-round')+'</div>';
       if(kid&&rec.sound)speak(hint);

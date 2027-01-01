@@ -52,7 +52,8 @@ window.FiveScreen=(()=>{
       dots.forEach((dot,i)=>move(dot,s.players[i]));
       move(active,s.user);move(ball,s.ball);
       if(camera){
-        const points=lens.zoom>1?[[0,0],[1000,0],[1000,lens.height],[0,lens.height]].map(([x,y])=>{
+        const cropped=lens.zoom>1||lens.zoom*640>lens.height+1;
+        const points=cropped?[[0,0],[1000,0],[1000,lens.height],[0,lens.height]].map(([x,y])=>{
           const p=lens.inverse(x,y);
           return Math.round(p.x)+','+Math.round(p.y);
         }).join(' '):'';
@@ -294,11 +295,6 @@ window.FiveScreen=(()=>{
       }
       if(camera){
         cameraUI();
-        if(window.ResizeObserver){
-          const observer=new ResizeObserver(draw.resize);
-          observer.observe(canvas);
-          signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
-        }else window.addEventListener('resize',draw.resize,{signal});
         reduced.addEventListener('change',cameraUI,{signal});
         camera.onclick=()=>{
           Broadcast.select(kid,Broadcast.view(kid,true)==='wide'?'follow':'wide');
@@ -307,7 +303,10 @@ window.FiveScreen=(()=>{
       }
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();Match.stopWhistle();if(modal.open)modal.close()};
-      window.PadUI?.mount(root,kid,signal);
+      window.PadUI?.mount(root,signal,{resize(){
+        draw.resize();
+        if(paused||s.phase==='half'||s.phase==='end')draw(s,lastPaint*.001,reduced.matches);
+      }});
       function audioUI(){
         const b=$('[data-sound]');
         b.innerHTML=icon(rec.sound?'sound':'mute',18);b.setAttribute('aria-pressed',String(rec.sound));

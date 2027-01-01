@@ -10,28 +10,47 @@ class Element extends EventTarget {
   prepend(el){this.children.unshift(el)}
   append(el){this.children.push(el)}
   querySelector(q){return this[q]}
-  fire(name){this.dispatchEvent(new Event(name))}
+  fire(name,props){this.dispatchEvent(Object.assign(new Event(name),props))}
+  contains(el){return el===this}
+  focus(){document.activeElement=this}
+  remove(){this.removed=true}
 }
 const window=new Element(),document=new Element(),root=new Element();
 document.createElement=()=>new Element();
 document.body=new Element();document.documentElement=root;document['#pad-dialog']=new Element();
 window.Match={icon:name=>name};
-let device=null,check;
+const orientation=new Element(),timers=new Map();
+let device=null,check,id=0;
+function idle(){
+  const entries=[...timers].filter(([,t])=>t.delay===3000);
+  assert.equal(entries.length,1);
+  for(const [key,t] of entries){timers.delete(key);t.fn()}
+}
 const context={window,document,navigator:{getGamepads:()=>[device],userAgent:'iPhone'},
-  matchMedia:()=>({matches:false}),setInterval:fn=>{check=fn},setTimeout:()=>{}};
+  matchMedia:q=>q.includes('orientation')?orientation:{matches:false},setInterval:fn=>{check=fn},
+  setTimeout(fn,delay){timers.set(++id,{fn,delay});return id},
+  clearTimeout(key){timers.delete(key)}};
 for(const file of ['pad','pad-ui'])runInNewContext(readFileSync(new URL('./'+file+'.js',import.meta.url),'utf8'),context);
 const UI=window.PadUI;
-for(const mode of ['native','rejected','missing']){
+for(const mode of ['native','rejected','missing','standalone']){
+  orientation.matches=true;
+  context.navigator.standalone=mode==='standalone';
   const shell=new Element(),tools=new Element(),pause=new Element(),controller=new AbortController();
   shell['.five-tools,.game-tools']=tools;
+  const canvas=shell['.ground canvas']=new Element();
+  canvas.getBoundingClientRect=()=>({right:844,top:0});
+  shell['.actions']={getBoundingClientRect:()=>shell.classes.has('pad-only')?
+    {width:0}:{width:123,left:674,top:242}};
   tools['[data-pause]']=pause;
   document.exitFullscreen=()=>{document.fullscreenElement=null;document.fire('fullscreenchange')};
-  root.requestFullscreen=mode==='missing'?undefined:async()=>{
+  let navigation;
+  root.requestFullscreen=['missing','standalone'].includes(mode)?undefined:async options=>{
+    navigation=options.navigationUI;
     if(mode==='rejected')throw Error('NotAllowedError');
     document.fullscreenElement=root;document.fire('fullscreenchange');
   };
-  let focus=false;
-  UI.mount(shell,false,controller.signal,value=>{focus=value});
+  let focus=false,resizes=0;
+  UI.mount(shell,controller.signal,{focusView:value=>{focus=value},resize:()=>resizes++});
   assert(!shell.classes.has('pad-only'));
   device={id:'DualSense',index:0,mapping:'standard',buttons:[]};window.fire('gamepadconnected');
   assert(shell.classes.has('pad-only'));assert(!tools.children[0].hidden);
@@ -42,11 +61,41 @@ for(const mode of ['native','rejected','missing']){
   const btn=pause.previous;
   btn.fire('click');await new Promise(setImmediate);
   assert(focus&&UI.expanded()&&shell.classes.has('pitch-expanded'));
+  assert.equal(canvas.dataset.immersive,'true');assert.equal(resizes,1);
+  assert.equal(canvas.dataset.padRight,'184');assert.equal(canvas.dataset.padTop,'232');
+  assert.equal(document.activeElement,canvas);
+  if(root.requestFullscreen)assert.equal(navigation,'hide');
+  const quiet=()=>shell.classes.has('tools-quiet');
+  idle();assert(quiet());
+  shell.fire('pointermove',{pointerType:'touch'});assert(quiet());
+  shell.fire('pointermove',{pointerType:'mouse'});assert(!quiet());
+  idle();tools.children.at(-1).fire('click');assert(!quiet());
+  idle();window.fire('keydown',{key:'Tab'});assert(!quiet());
+  idle();orientation.matches=false;orientation.fire('change');
+  assert(!quiet()&&!canvas.dataset.immersive&&UI.expanded());
+  orientation.matches=true;orientation.fire('change');
+  assert.equal(canvas.dataset.immersive,'true');assert.equal(resizes,3);
+  device={id:'Switch 2 Pro Controller',index:0,mapping:'standard',buttons:[]};
+  window.fire('gamepadconnected');
+  assert(!canvas.dataset.padRight&&!canvas.dataset.padTop&&canvas.dataset.immersive);
+  device=null;window.fire('gamepaddisconnected');
+  assert.equal(canvas.dataset.padRight,'184');
   assert.equal(btn.attrs['aria-pressed'],'true');
   if(mode==='native')document.exitFullscreen();
+  else if(mode==='standalone'){
+    assert.equal(shell.children.length,0);
+    document['dialog[open]']=true;
+    window.fire('keydown',{key:'Escape'});assert(UI.expanded());
+    document['dialog[open]']=false;
+    window.fire('keydown',{key:'Escape'});
+  }
   else{assert(shell.children.at(-1).textContent.includes('ホーム画面'));btn.fire('click')}
   assert(!focus&&!UI.expanded());assert.equal(btn.attrs['aria-pressed'],'false');
+  assert(!canvas.dataset.immersive&&!quiet());
   btn.fire('click');await new Promise(setImmediate);controller.abort();
-  assert(!UI.expanded()&&!document.fullscreenElement);
+  assert(!UI.expanded()&&!document.fullscreenElement&&!canvas.dataset.immersive);
+  assert(![...timers.values()].some(t=>t.delay===3000));
+  const total=resizes;
+  orientation.fire('change');window.fire('resize');assert.equal(resizes,total);
 }
-console.log('✓ Touch visibility, connection events, native fullscreen, iPhone fallback and cleanup');
+console.log('✓ Controller visibility, native and in-tab fullscreen, rotation, HUD, PWA and cleanup');

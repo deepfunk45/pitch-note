@@ -1,7 +1,7 @@
 // Canvas match view. The controller owns input, simulation and the frame loop.
 (() => {
   'use strict';
-  const W=1000, H=640, tau=Math.PI*2;
+  const W=1000,tau=Math.PI*2;
   const gold='#ffe637', dark='#052650', white='#fff';
   function ellipse(c,x,y,w,h,color,width=0){
     c.beginPath();c.ellipse(x,y,w,h,0,0,tau);
@@ -16,7 +16,7 @@
     ellipse(c,p.x,p.y+1,r+2,(r+2)*.45,'#1e333381');
     ellipse(c,p.x,p.y,r,r*.45,'#001d3080',6);
     ellipse(c,p.x,p.y,r,r*.45,gold,3.3);
-    ellipse(c,p.x,p.y,r-4,r*.45-3,'#ffdc4139');
+    ellipse(c,p.x,p.y,Math.max(1,r-4),Math.max(1,r*.45-3),'#ffdc4139');
   }
   function destination(c,p,spot,pulse){
     if(!spot)return;
@@ -30,7 +30,7 @@
     c.restore();
   }
   const mint='#6bffdc',sky='#82e4ff';
-  function direction(c,p,input,scale,dash){
+  function direction(c,p,input,scale,dash,height){
     const angle=Math.atan2(input.y,input.x);
     // Offset toward the shoulders when heading upfield, clear of the player.
     const lift=Math.max(0,-Math.sin(angle));
@@ -40,7 +40,7 @@
     const reach=(dash?79:61)*scale+lift*lift*55*scale;
     // Along the touchlines keep the chevron in view.
     const xLimit=(Math.cos(angle)>0?W-p.x-15:p.x-15)/Math.abs(Math.cos(angle));
-    const yLimit=(Math.sin(angle)>0?H-p.y-10:p.y-20)/Math.abs(Math.sin(angle));
+    const yLimit=(Math.sin(angle)>0?height-p.y-10:p.y-20)/Math.abs(Math.sin(angle));
     c.translate(Math.min(reach,xLimit,yLimit),0);
     c.scale(scale,scale);
     c.beginPath();c.moveTo(-10,-13);c.lineTo(8,0);c.lineTo(-10,13);
@@ -175,7 +175,7 @@
           guide(c,b,pt(target),color,t,through||s.user!==s.owner);
         }
       }
-      if(stick&&!charge)direction(c,p,s.input,Math.min(1.3,p.k),s.dash);
+      if(stick&&!charge)direction(c,p,s.input,Math.min(1.3,p.k),s.dash,cam.lens.height);
       const passing=s.flight?.kind==='pass'&&s.flight.receiver;
       if(!s.end){
         if(!s.flight&&s.owner===s.user){
@@ -193,7 +193,7 @@
       if(charge)gauge(c,p,charge,Math.min(1.28,p.k));
       c.setTransform(1,0,0,1,0,0);
     };
-    render.point=pt;
+    render.point=pt;render.resize=cam.resize;
     return render;
   };
 })();

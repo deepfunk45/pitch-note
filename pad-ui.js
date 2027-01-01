@@ -31,7 +31,11 @@ window.PadUI=(()=>{
     }
     if(session){
       const {shell,badge}=session;
-      shell.classList.toggle('pad-only',connected&&P.prefs.autoHide);
+      const hide=connected&&P.prefs.autoHide;
+      if(shell.classList.contains('pad-only')!==hide){
+        shell.classList.toggle('pad-only',hide);
+        if(session.expanded)session.measure();
+      }
       badge.hidden=!connected;
       badge.setAttribute('aria-label',badge.title=stateText(info));
     }
@@ -139,8 +143,11 @@ window.PadUI=(()=>{
     const exit=document.exitFullscreen||document.webkitExitFullscreen;
     if(native()===document.documentElement&&exit)Promise.resolve(exit.call(document)).catch(()=>{});
   }
-  function mount(shell,isKid,signal,focusView){
+  function mount(shell,signal,{focusView,resize}){
     const tools=shell.querySelector('.five-tools,.game-tools');
+    const canvas=shell.querySelector('.ground canvas');
+    const actions=shell.querySelector('.actions');
+    const landscape=matchMedia('(orientation:landscape)');
     const badge=document.createElement('span');
     badge.className='pad-badge';badge.setAttribute('role','img');badge.innerHTML=icon('controller',18);
     tools.prepend(badge);
@@ -150,25 +157,81 @@ window.PadUI=(()=>{
       tools.querySelector('[data-pause]').before(btn);
     }
     btn.dataset.fullscreen='';
-    const current=session={shell,badge,expanded:false};
+    const reveal=document.createElement('button');
+    reveal.type='button';reveal.className='game-tool show-tools';
+    reveal.setAttribute('aria-label',txt('操作メニューを表示','メニューを ひらく'));
+    reveal.textContent='•••';
+    tools.append(reveal);
+    const current=session={shell,badge,expanded:false,measure};
+    let timer;
+    function wake(){
+      clearTimeout(timer);
+      shell.classList.toggle('tools-quiet',false);
+      if(current.expanded&&landscape.matches){
+        timer=setTimeout(()=>shell.classList.toggle('tools-quiet',true),3000);
+      }
+    }
+    // Measure the controls on layout changes only. Their footprint includes
+    // safe-area insets and depends on whether a drill has one or two columns.
+    function measure(){
+      const immersive=current.expanded&&landscape.matches;
+      if(immersive)canvas.dataset.immersive='true';
+      else delete canvas.dataset.immersive;
+      const box=immersive?actions.getBoundingClientRect():null;
+      if(box?.width){
+        const field=canvas.getBoundingClientRect();
+        canvas.dataset.padRight=String(field.right-box.left+14);
+        canvas.dataset.padTop=String(box.top-field.top-10);
+      }else{
+        delete canvas.dataset.padRight;
+        delete canvas.dataset.padTop;
+      }
+      resize();
+    }
+    function layout(){wake();measure()}
+    landscape.addEventListener('change',layout,{signal});
+    if(window.ResizeObserver){
+      const observer=new ResizeObserver(measure);
+      observer.observe(canvas);
+      observer.observe(actions);
+      signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    }else window.addEventListener('resize',measure,{signal});
+    // A dedicated button lets touch users reveal the menu without kicking.
+    reveal.addEventListener('click',()=>{
+      wake();
+      canvas.focus({preventScroll:true});
+    },{signal});
+    shell.addEventListener('pointermove',e=>{
+      if(current.expanded&&e.pointerType==='mouse'&&!reveal.contains(e.target))wake();
+    },{signal});
+    tools.addEventListener('click',wake,{signal});
     function sync(enable){
       if(signal.aborted)return;
       if(!enable)shell.querySelector('.pad-tip')?.remove();
-      if(current.expanded!==enable)focusView?.(enable);
+      const changed=current.expanded!==enable;
       current.expanded=enable;
       shell.classList.toggle('pitch-expanded',enable);
+      if(changed){
+        focusView?.(enable);
+        layout();
+        if(enable)canvas.focus({preventScroll:true});
+      }
       btn.title=enable?txt('全画面を終了','もどる'):txt('全画面表示','おおきくする');
       btn.setAttribute('aria-label',btn.title);
       btn.setAttribute('aria-pressed',String(enable));
       btn.innerHTML=icon(enable?'shrink':'expand',18);
     }
-    function change(){sync(native()===document.documentElement)}
+    function change(){
+      // Navigation or a second tap can beat the browser's asynchronous request.
+      if(native()===document.documentElement&&!current.expanded)leave();
+      else if(!native())sync(false);
+    }
     function explain(){
       if(signal.aborted||!current.expanded||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
       const hint=document.createElement('span');
       hint.className='pad-tip';hint.setAttribute('role','status');
       hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?
-        txt('Safariの共有 → ホーム画面に追加で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
+        txt('「共有」→「ホーム画面に追加」で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
         txt('ブラウザ内で最大表示しています。','がめんを ひろげたよ。');
       shell.append(hint);
       setTimeout(()=>hint.remove(),3800);
@@ -178,15 +241,24 @@ window.PadUI=(()=>{
       if(current.expanded){leave();sync(false);return}
       const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
       sync(true);
-      try{if(request)await request.call(root);else explain()}catch{explain()}
-      if(signal.aborted)leave();
+      try{
+        if(root.requestFullscreen)await root.requestFullscreen({navigationUI:'hide'});
+        else if(request)await request.call(root);
+        else explain();
+      }catch{explain()}
+      if(signal.aborted&&!session?.expanded)leave();
     },{signal});
     window.addEventListener('keydown',e=>{
+      if(e.key==='Tab'&&current.expanded)wake();
       if(e.key==='Escape'&&current.expanded&&!document.querySelector('dialog[open]')){
         e.stopPropagation();leave();sync(false);
       }
     },{capture:true,signal});
     signal.addEventListener('abort',()=>{
+      clearTimeout(timer);
+      delete canvas.dataset.immersive;
+      delete canvas.dataset.padRight;
+      delete canvas.dataset.padTop;
       if(current.expanded)leave();
       if(session===current)session=null;
       if(dialog.open)dialog.close();

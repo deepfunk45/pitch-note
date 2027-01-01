@@ -62,8 +62,10 @@
 
 ## 全画面とiPhoneのホーム画面
 
-- 試合・練習の右上にある四隅のアイコンで全画面表示を切り替えます。ブラウザが全画面に対応していない場合は表示領域内に広げます。
-- iPhoneでは [PITCH NOTE](https://deepfunk45.github.io/pitch-note/) をSafariで開き、「共有」→「ホーム画面に追加」→「ウェブアプリとして開く」をオンにして追加します。アイコンから起動するとブラウザのバーを隠して遊べます。[Appleの手順](https://support.apple.com/ja-jp/guide/iphone/iphea86e5236/ios)
+- 試合・練習の右上の四隅アイコンで全画面を切り替えます。PC・AndroidのChromeなどでブラウザのバーを隠せます。全画面が使えない場合はタブの表示領域まで広げます。
+- 横向きにすると、ピッチにスコアと残り時間を重ね、左右の操作欄をなくします。コントローラーの接続中は標準でタッチ操作も消えます。「全体」表示や動きを減らす設定ではピッチ全体が収まるように調整します。
+- プレイ中は約3秒でメニューが隠れます。右上の「•••」をタップするか、マウスを動かすか、Tabキーで再表示できます。一時停止は常に使えます。全画面を終了するには四隅のアイコンかEscキーを使います。
+- iPhoneでは [PITCH NOTE](https://deepfunk45.github.io/pitch-note/) を[Chrome](https://support.google.com/chrome/answer/15085120?co=GENIE.Platform%3DiOS&hl=ja)または[Safari](https://support.apple.com/ja-jp/guide/iphone/iphea86e5236/ios)で開き、「共有」→「ホーム画面に追加」を選びます。「ウェブアプリとして開く」が表示されたらオンにします。ホーム画面のアイコンから起動するとブラウザのバーを隠して遊べます。
 - 初回はオンラインで開き、教材や音声の保存が終わるとオフラインでも起動できます。保存領域を消去した場合は再度オンラインで開いてください。Safariとホーム画面からの起動で記録が別々になることがあります。
 
 ## スマホでの操作
@@ -215,6 +217,7 @@ node game-test.mjs
 node control-test.mjs
 node pad-test.mjs
 node pad-ui-test.mjs
+node fullscreen-camera-test.mjs
 node practice-pad-test.mjs
 node match-pad-test.mjs
 node pwa-test.mjs
