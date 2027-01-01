@@ -83,7 +83,7 @@ window.FiveScreen=(()=>{
     }
     const tag=p=>Q.tag(p,kid);
     const members=()=>eleven?B.lineup(kid):cfg.nums.map(n=>Q.byNum.get(n));
-    const levelHint=()=>cfg.level===0?txt('パスの目印・シュート補助・自動守備','てんてんを みてね。まもりも おてつだい！'):
+    const levelHint=()=>cfg.level===0?txt('パスの目印・シュート補助・自動守備','てんてんの さきへ パス！ まもりも おてつだい'):
       cfg.level===1?txt('守備を少しサポート','まもりを すこし おてつだい'):txt('素早い寄せとカウンター','あいてが すぐに くるよ');
     const choice=(name,label,values,labels)=>'<div class="five-group" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
       labels.map((item,i)=>'<button data-choice="'+name+'" value="'+values[i]+'" aria-pressed="'+(values[i]===cfg[name])+'">'+item+'</button>').join('')+'</div></div>';
@@ -154,6 +154,7 @@ window.FiveScreen=(()=>{
       if(eleven&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
         lines.push(['field',txt('上の「全体」で両チームの配置を確認。「中継」でボールの近くに戻ります。','「ぜんたい」で みんなを みよう。「おう」で ボールに ちかづくよ。')]);
       if(eleven)lines.push(
+        ['pass',txt('相手を引きつけて横へパス。最初にパスを出した選手が裏へ走ったら、ボールを返そう。GKが飛び出したら、逆側の味方にも注目。','あいてが きたら よこへ パス！ さっき パスした こが はしったら、ボールを かえそう。')],
         ['loft',txt('味方を長押しして離すと、その選手への浮き球。サイドからは「浮き球」でゴール前へクロス。着地点の輪を見ましょう。','なかまを ながおしして はなすと、あいての あたまの うえを こえるよ。サイドで「うかす」を おすと ゴールまえへ！')],
         ['tackle',txt('タックルは相手の足からボールが離れた瞬間に。後ろから突っ込んだり、遅れて体に当たったりするとファウルです。','ボールが あしから はなれたら タックル！ うしろから からだに ぶつかると ファウルだよ。')],
         ['shoot',txt('接触の反則は直接フリーキック（FK）。守る側が自陣のペナルティーエリア内で犯すとPKです。FKはスティックの上下で狙う隅、左右でカーブを調整。パスも選べます。PKは隅を狙ってシュート。試合中は9秒待つと自動で蹴ります。','ファウルを されると フリーキック（FK）。よこに たおすと まがるよ。ゴールまえの おおきな わくの なかなら PK。ゴールの すみを ねらおう！')]);
@@ -328,7 +329,9 @@ window.FiveScreen=(()=>{
         }
         const loose=s.flight?.kind==='loose';
         s.hint=F.suggestion(s);
-        const help=s.hint?.kind==='shoot'?'シュート！':s.hint?.receiver?txt(s.hint.receiver.num+'番へパス',s.hint.receiver.num+'ばんに パス'):
+        const help=s.hint?.kind==='shoot'?'シュート！':
+          s.hint?.underPressure?txt('寄せてきた！'+s.hint.receiver.num+'番へ',s.hint.receiver.num+'ばんが あいた！'):
+          s.hint?.receiver?txt(s.hint.receiver.num+'番へパス',s.hint.receiver.num+'ばんに パス'):
           easy&&s.possession&&s.phase==='play'&&!s.press&&!s.contain&&!s.target&&!s.input.x&&!s.input.y?txt('守備サポート中','いっしょに まもる'):'';
         const guidance=help||(loose?txt('こぼれ球を拾おう','ボールを とろう'):s.possession?txt('← 守備','← まもる'):txt('攻撃 →','せめる →'));
         const goal=s.phase==='goal',restart=s.phase==='restart';
@@ -405,7 +408,7 @@ window.FiveScreen=(()=>{
           '<div class="five-result"><span>マリノス</span><b>'+points()+'</b><span>ベイシティ</span></div>'+
           (paused?window.Broadcast.options(kid,eleven)+(eleven?display()+
             '<button class="xi-coach" data-board>'+icon('field',18)+txt('配置と役割を見る','ならびと しごと')+'</button>':'')+'<div class="five-how">'+
-            (easy?'<p>'+txt('点線の先がパスやシュートの狙い目。守備は手を離すと自動で補助します。','てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+
+            (easy?'<p>'+txt('相手を引きつけたら、点線の先の味方をタップ。守備は手を離すと自動で補助します。','あいてが きたら てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+
             '<p>'+txt('左スティックか矢印キーで移動。押し続けると強く、離すとキック。','ひだりで うごく。みぎで キック！')+'</p>'+
             '<p>'+txt('攻撃　X パス　Z シュート　C スルー','なかまを タップで パス。ゴールを タップで シュート！')+'</p>'+
             '<p>'+txt('守備　Z 対応で待ち、X プレスで奪う。C で選手切替。','「ふさぐ」で まって「よせる」で とろう。「かえる」で ちかい こへ。')+'</p>'+

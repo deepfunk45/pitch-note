@@ -91,7 +91,7 @@ window.Five=(()=>{
         prev.recoverX=prev.x-sign(prev)*45;prev.recoverY=prev.y+(prev.y>mid?-76:76);
       }
     }
-    s.kickoffWing=null;
+    s.kickoffWing=null;s.defence=null;
     if(s.eleven)s.previousPass=!restart&&f?.kind==='pass'&&f.from.team===p.team?f.from:null;
     p.tackle=p.recover=p.kick=0;
     p.trap=restart?0:1;
@@ -214,17 +214,36 @@ window.Five=(()=>{
   }
   function shotPlan(s,a){
     const b=s.ball,p=s.owner,unit=pitch.unit,z=b.z/unit;
-    const d=Math.hypot(Math.max(6,(a.x-b.x)*sign(p)),a.y-b.y)/unit;
+    let d=Math.hypot(Math.max(6,(a.x-b.x)*sign(p)),a.y-b.y)/unit;
     const power=kickPower(s,p,true,a.power);
     const free=s.setPiece?.kind==='freeKick'&&d>14;
+    // On the move a clean strike needs a planted foot and time to open up.
+    // A defender within a stride makes the plant harder. No hidden dice:
+    // use the same leg and pressure state for the preview and the release.
+    const vx=p.vx/unit,vy=p.vy/unit;
+    const sprint=clamp((Math.hypot(vx,vy)-5.6)/2.6,0,1);
+    const twist=clamp(Math.abs((a.x-b.x)*vy-(a.y-b.y)*vx)/(d*unit*5),0,1);
+    let pressure=0;
+    if(!s.setPiece)for(const q of s.teams[1-p.team]){
+      if(!q.gk&&q.recover<=0)pressure=Math.max(pressure,clamp((2.4-dist(q,b)/unit)/1.4,0,1));
+    }
+    const strain=s.setPiece?0:Math.min(.18,.065*sprint+.06*twist+.1*pressure);
+    if(strain>0){
+      // When the supporting foot is still moving, the ball retains some
+      // of the runner's transverse velocity. A settled shot has no bias.
+      const across=((a.x-b.x)*vy-(a.y-b.y)*vx)/(unit*d);
+      const slip=clamp(across*strain*d/6,-1.25,1.25);
+      a.y+=sign(p)*slip*unit;
+      d=dist(b,a)/unit;
+    }
     // Give a direct free kick a little extra hang time. At ~22 metres a
     // half charge clears a standing wall 9.15 m away and dips under the bar.
-    const speed=free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):18+13*power;
+    const speed=free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):(18+13*power)*(1-strain);
     const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
     // Extra power raises the shot. From outside the box a fully charged
     // drive can skim the bar or go over, even if aimed between the posts.
     const target=free?1.05+.85*a.power+.7*a.power**9:
-      (.12+1.85*power**2+.046*Math.max(0,d-16)*power**5)*Math.min(1,d/10);
+      (.12+1.85*power**2+.19*strain*d*power**4+.046*Math.max(0,d-16)*power**5)*Math.min(1,d/10);
     const vz=clamp((target-z)/duration+.5*gravity*duration,-12,Math.sqrt(2*gravity*Math.max(0,10-z)));
     const t=clamp(vz/gravity,0,duration);
     const height=time=>Math.max(0,z+time*(vz-.5*gravity*time))*unit;
@@ -252,9 +271,25 @@ window.Five=(()=>{
     const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
     const shootable=!s.eleven||Math.abs(s.ball.y-mid)<Math.max(38,(right-s.ball.x)*.85);
     if(shootable&&range<=(s.eleven?(s.kid?221:201):(s.kid?332:300))&&lane(s,right,shot.y)>(s.eleven?15:32))return shot;
-    if(s.target||s.user.speed>.36)return null;
+    if(s.target||s.user.speed>.36){
+      if(!s.eleven||s.drill)return null;
+      // Reveal the outlet while there is still time to play it. A defender
+      // running away from the carrier is not a pressing threat.
+      const p=s.user,m=pitch.unit;
+      const closing=s.teams[1].some(q=>{
+        if(q.gk||q.recover>0)return false;
+        const x=q.x-p.x,y=q.y-p.y;
+        const vx=q.vx-p.vx,vy=q.vy-p.vy;
+        const t=clamp(-(x*vx+y*vy)/(vx*vx+vy*vy||1),0,.95);
+        return Math.hypot(x+t*vx,y+t*vy)<3.25*m;
+      });
+      if(!closing)return null;
+    }
     const pass=plan(s,'pass',0,{});
-    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?14:31))return pass;
+    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?14:31)){
+      pass.underPressure=s.eleven&&(!!s.target||s.user.speed>.36);
+      return pass;
+    }
     return null;
   }
   function plan(s,kind,power,v,receiver,goalY){
@@ -423,6 +458,8 @@ window.Five=(()=>{
       }
       speed=base*(s.dash?1.27:1)*(s.press?1:.89);
     }
+    // Running with the ball costs part of the top speed available off it.
+    if(s.eleven&&s.owner===p)speed=Math.min(speed,7.25*188/5.9);
     move(p,x,y,speed,dt);
   }
   function think(s,dt){
