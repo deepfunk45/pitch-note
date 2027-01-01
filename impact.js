@@ -93,6 +93,23 @@ window.Impact=(()=>{
       let t=capsule(u+du*from,v+dv*from,(z+dz*from)*k,du,dv,dz*k,base,top,radius);
       t+=from;
       if(t>1||t>=time)return;
+      // A committed lunge can intercept a ball in the path of the boot.
+      // Keep close control at the standing foot, but no long reach backwards.
+      if(part==='foot'&&q.tackle>0&&q.tx!=null){
+        const bx=u+du*t,by=v+dv*t;
+        if(bx*bx+by*by>(.43*m)**2&&
+            (bx*q.tx+by*q.ty<=0||Math.abs(bx*q.ty-by*q.tx)>.43*m))return;
+      }
+      // A boot cannot reach the far side of a dribbler by passing
+      // through their planted leg. Check the segment at the first hit.
+      if(part==='foot'&&p){
+        const time=start+span*t;
+        const ax=p.x+((p.ox??p.x)-p.x)*(1-time)-(x+dx*t);
+        const ay=p.y+((p.oy??p.y)-p.y)*(1-time)-(y+dy*t);
+        const bx=u+du*t,by=v+dv*t;
+        const length=bx*bx+by*by,dot=ax*bx+ay*by;
+        if(dot<0&&dot>-length&&(ax*by-ay*bx)**2<(.22*m)**2*length)return;
+      }
       const pz=(z+dz*t)*k;
       best=impact(t,'take',q,part,u+du*t,v+dv*t,(pz-clamp(pz,base,top))*k,du,dv,dz);
       time=t;

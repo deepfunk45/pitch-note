@@ -55,6 +55,7 @@ window.Five=(()=>{
   }
   function phase(s,name){
     s.phase=name;s.phaseTime=0;s.aim=s.target=null;
+    s.advantage=s.followThrough=null;
     s.input={x:0,y:0};s.dash=s.press=s.contain=false;
   }
   function select(s,p){
@@ -89,7 +90,14 @@ window.Five=(()=>{
       {x:clamp(x,94,906),y:clamp(y,105,586)};
   }
   function acquire(s,p,restart=false,part=null){
+    // A glancing deflection can still go in. Wait for actual control before
+    // cancelling a promising move, without crediting a turnover on a recall.
+    if(!restart&&s.advantage&&p.team!==s.advantage.team)return recall(s);
     const old=s.possession,f=s.flight;
+    // Winning the ball ends the tackle animation, but the player's forward
+    // momentum may still carry them dangerously through the dribbler.
+    if(s.eleven&&p.tackle>0&&s.owner&&old!==p.team&&!restart)
+      s.followThrough={offender:p,victim:s.owner,until:s.motionTime+.18};
     s.restartTouch=s.offside=null;s.penaltyFlight=false;
     p.feetOnly=!!(s.eleven&&p.gk&&!restart&&part!=='glove');
     if(restart)s.ball.z=s.ball.oz=0;
@@ -403,6 +411,11 @@ window.Five=(()=>{
   function release(s,a){
     const p=s.owner,shot=a.kind==='shoot',b=s.ball;
     const restart=s.setPiece?.kind||(s.kickoffTaker===p?'kickoff':null);
+    // A shot or an intentional one-touch continuation upfield has already
+    // used the opportunity. A subsequent miss cannot revive the old foul.
+    const prior=s.advantage;
+    if(prior?.team===p.team&&(shot||p!==prior.victim&&sign(p)*(p.x-prior.x)>3*pitch.unit))
+      s.advantage=null;
     if(s.eleven){
       s.restartTouch=restart?{taker:p,kind:restart}:null;
       s.penaltyFlight=restart==='penalty';
@@ -608,14 +621,7 @@ window.Five=(()=>{
       else if(p.speed>.08)face(p,p.vx,p.vy,dt);
       else if(p!==s.owner)face(p,s.ball.x-p.x,s.ball.y-p.y,dt);
     }
-    if(s.eleven){
-      const call=window.Referee.check(s);
-      if(call){
-        s.stats[call.offender.team].fouls++;
-        deadBall(s,call);return;
-      }
-      return window.BodyPhysics.resolve(s,dt);
-    }
+    if(s.eleven)return window.Referee.contacts(s,dt);
     // Separate overlapping bases so an opponent cannot go through a shielded player.
     for(let i=0;i<s.players.length;i++){
       const a=s.players[i];
@@ -632,6 +638,29 @@ window.Five=(()=>{
       }
       a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
     }
+  }
+  function recall(s){
+    if(!s.advantage)return false;
+    deadBall(s,{...s.advantage,recalled:true});
+    return true;
+  }
+  function whistle(s,contacts,hit,through){
+    const call=window.Referee.check(s,contacts,hit,through);
+    if(!call)return false;
+    const prior=s.advantage;
+    if(prior&&prior.team!==call.team)return recall(s);
+    const stats=s.stats[call.offender.team];
+    stats.fouls++;stats.lastFoul=call.reason;
+    if(call.followThrough)stats.steals--;
+    if(!prior&&window.Referee.benefit(s,call)){
+      s.advantage={...call,since:s.motionTime};
+      return false;
+    }
+    // A second offence stops play at the more useful restart.
+    if(prior&&call.kind!=='penalty'&&(prior.kind==='penalty'||
+        sign(call.victim)*(call.x-prior.x)<0))return recall(s);
+    deadBall(s,call);
+    return true;
   }
   function deadBall(s,call,practice=false){
     for(const p of s.players)resetPose(p);
@@ -683,6 +712,7 @@ window.Five=(()=>{
     deadBall(s,{...spot,team:0,kind:kind==='pk'?'penalty':'freeKick',victim:blue[6]},true);
   }
   function restart(s,side,forceGoalKick=false){
+    if(recall(s))return;
     const b=s.ball,team=side?1-s.lastTouch.team:(b.x<500?0:1);
     const corner=!forceGoalKick&&!side&&team===s.lastTouch.team;
     const next=corner?1-team:team;
@@ -724,10 +754,12 @@ window.Five=(()=>{
     }
     s.restartTouch=null;
     if(!call)return false;
+    if(recall(s))return true;
     deadBall(s,call);
     return true;
   }
   function score(s,team){
+    if(s.advantage&&team!==s.advantage.team)return recall(s);
     const first=s.restartTouch;
     if(first){
       if(team!==first.taker.team){
@@ -832,9 +864,9 @@ window.Five=(()=>{
     b.angle+=Math.hypot(x-b.x,y-b.y)/s.radius;
     b.x=x;b.y=y;
   }
-  const physicsHooks={acquire,involvement,score,restart,select,nearest,message,run};
-  function roll(s,dt){
-    if(s.eleven)return window.BallPhysics.step(s,dt,physicsHooks);
+  const physicsHooks={whistle,acquire,involvement,score,restart,select,nearest,message,run};
+  function roll(s,dt,contacts){
+    if(s.eleven)return window.BallPhysics.step(s,dt,physicsHooks,contacts);
     const b=s.ball,p=s.owner,f=s.flight;
     b.ox=b.x;b.oy=b.y;b.oz=b.z;
     if(p){
@@ -920,13 +952,22 @@ window.Five=(()=>{
     s.clock=Math.min(until,s.clock+live);
     s.stats[s.possession].time+=live;
     s.shield-=dt;
-    think(s,dt);moveAll(s,dt);
-    if(s.setPiece)return;
-    roll(s,dt);
-    // A deflected last kick can still cross the line before play ends.
-    const liveRebound=s.flight?.shotBy&&s.flight.elapsed<1.5||
+    think(s,dt);
+    const contacts=moveAll(s,dt);
+    // Sweep the ball and challenges against the same uncorrected paths.
+    // Separation impulses must not change which collision happened first.
+    roll(s,dt,contacts);
+    if(s.eleven&&s.phase==='play'&&!s.setPiece)window.BodyPhysics.resolve(s,dt);
+    // A deflected shot can still go in, including after a late foul.
+    const liveShot=s.flight?.kind==='shot'||s.flight?.shotBy&&s.flight.elapsed<1.5||
       s.penaltyFlight&&s.flight&&(s.ball.z>0||Math.hypot(s.flight.vx,s.flight.vy)>.15*pitch.unit);
-    if(s.clock>=until&&s.phase!=='goal'&&s.flight?.kind!=='shot'&&!liveRebound)interval(s);
+    if(s.advantage&&!liveShot){
+      const result=window.Referee.outcome(s);
+      if(result==='play')s.advantage=null;
+      else if(result==='recall')recall(s);
+    }
+    if(s.setPiece&&!s.setPiece.boundary)return;
+    if(s.clock>=until&&s.phase!=='goal'&&!liveShot)interval(s);
   }
   function advance(s,dt,onPassEnd){
     if(!Number.isFinite(dt)||dt<=0)return;

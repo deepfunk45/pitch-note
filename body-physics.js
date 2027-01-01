@@ -115,5 +115,5 @@ window.BodyPhysics=(()=>{
       p.speed=Math.min(1,Math.sqrt(v2)/(7.5*m),vmax/(7.5*m));
     }
   }
-  return {resolve};
+  return {resolve,size};
 })();

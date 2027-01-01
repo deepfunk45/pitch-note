@@ -6,12 +6,12 @@ const g=PitchScale,m=g.unit,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)/m;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' differs from '+b);
 function fixture(team,kid=false){
   const s=Five.make(kid,1,30,Object.values(Squad.lineup(kid)),432);
-  Five.start(s);s.kickoffTaker=null; // Stage live contact after the restart.
+  Five.start(s);s.kickoffTaker=null;s.shield=0; // Stage live contact after the restart.
   const a=s.teams[team][9],q=s.teams[1-team][2],dir=team?-1:1;
   const goal=team?g.left:g.right;
   function move(x=500,y=g.mid){
     Object.assign(a,{x,y,dx:dir,dy:0,vx:dir*1.7*m,vy:0});
-    Object.assign(q,{x:x-dir*.72*m,y,vx:dir*5*m,vy:0});
+    Object.assign(q,{x:x-dir*.63*m,y,vx:dir*5*m,vy:0});
     Object.assign(s.ball,{x:x+dir*.63*m,y});
   }
   move();s.owner=a;s.possession=team;
@@ -19,6 +19,9 @@ function fixture(team,kid=false){
 }
 for(const team of [0,1]){
   const {s,a,q,move,dir,goal}=fixture(team);
+  // Old proximity triggers fired at .72 m despite two .32 m bodies.
+  q.x=a.x-dir*.72*m;assert.equal(Referee.check(s),null);
+  move();
   const call=Referee.check(s);
   assert.equal(call.reason,'behind');assert.equal(call.kind,'freeKick');
   assert.equal(call.offender,q);assert.equal(call.victim,a);assert.equal(call.team,team);
@@ -27,7 +30,7 @@ for(const team of [0,1]){
   s.phase='restart';assert.equal(Referee.check(s),null);s.phase='play';
   // Matching a runner's pace and legal shoulder contact are allowed.
   q.vx=a.vx;assert.equal(Referee.check(s),null);
-  q.x=a.x;q.y+=.68*m;assert.equal(Referee.check(s),null);
+  q.x=a.x;q.y+=.63*m;assert.equal(Referee.check(s),null);
   // The challenger reaches a ball facing him before touching the player.
   q.vy=-4*m;s.ball.y+=.45*m;assert.equal(Referee.check(s),null);
   q.tackle=.25;assert.equal(Referee.check(s),null);

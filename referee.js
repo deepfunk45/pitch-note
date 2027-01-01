@@ -13,38 +13,152 @@ window.Referee=(()=>{
     return Math.abs(p.x-goal(team))<=16.5*m+g.halfLine&&
       Math.abs(p.y-mid)<=g.halfGoal+16.5*m+g.halfLine;
   }
-  function check(s){
-    if(!s.eleven||s.phase!=='play'||s.setPiece)return null;
-    const f=s.flight,late=!s.owner;
-    // A challenge can arrive a fraction late, just after the pass.
-    const a=s.owner||(f?.kind==='pass'&&f.elapsed<.20&&f.from);
-    if(!a||a.gk)return null;
-    const b=s.ball;
-    for(const q of s.teams[1-a.team]){
-      if(q.gk||q.recover>0)continue;
-      const tackle=q.tackle>0,press=q.team===1&&q===s.challengers?.[1];
-      const touch=m*(tackle?.96:press?.9:.75);
-      const x=a.x-q.x,y=a.y-q.y;
-      if(Math.abs(x)>touch||Math.abs(y)>touch)continue;
-      const d=Math.hypot(x,y);
-      if(!d||d>touch)continue;
-      // Closing relative speed and the challenger's own motion must both
-      // be into the opponent. Running alongside him is not a charge.
-      const toward=(q.vx*x+q.vy*y)/(d*m);
-      const closing=toward-(a.vx*x+a.vy*y)/(d*m);
-      const behind=(x*a.dx+y*a.dy)/d>.45;
-      const reach=distance(q,b);
-      if(reach<=q.reach+s.radius&&(!late||f.elapsed<.04))continue;
-      if(late&&(reach<1.15*m||!tackle&&toward<(press?2.4:3.3)))continue;
-      const trip=tackle&&closing>-.1&&toward>=0;
-      const charge=toward>=(behind?2.05:3.45)&&closing>=(behind?1.15:2.85);
-      // A committed presser can also clip the dribbler while reaching
-      // across him. Do not penalise a static marker the attacker runs into.
-      const clip=press&&toward>2.05&&closing>2.15;
-      if(trip||charge||clip)return {kind:inside(a,q.team)?'penalty':'freeKick',
-        team:a.team,x:a.x,y:a.y,offender:q,victim:a,reason:late?'late':behind?'behind':'charge'};
+  // BodyPhysics separates the players and changes their velocities. Collect
+  // contacts first, then compare against the ball sweep on the same timeline.
+  const at=(p,t)=>({x:p.x+(1-t)*((p.ox??p.x)-p.x),y:p.y+(1-t)*((p.oy??p.y)-p.y)});
+  function challenge(a,q,context,dt){
+    if(q.recover>0||Math.abs(q.x-a.x)>1.3*m||Math.abs(q.y-a.y)>1.3*m)return null;
+    const radius=window.BodyPhysics.size;
+    const tackle=q.tackle>0,after=context==='follow';
+    const prev=dt?a:{...a,ox:a.x,oy:a.y};
+    const ox=dt?q.ox:q.x,oy=dt?q.oy:q.y;
+    const hit=window.Soccer.touchTime;
+    const body=hit(prev,ox,oy,q.x,q.y,radius(a)+radius(q));
+    let t=body,boot=false;
+    // A lunge extends along its original aim, not in a circle around the
+    // defender. Sweep the boot as it extends and retracts with the animation.
+    if(tackle){
+      const speed=Math.hypot(q.vx,q.vy)||1;
+      const tx=q.tx??q.vx/speed,ty=q.ty??q.vy/speed;
+      const extension=time=>m*.58*Math.sin(Math.PI*clamp(time/.34,0,1));
+      const r0=extension(q.tackle+dt),r1=extension(q.tackle);
+      const foot=hit(prev,ox+r0*tx,oy+r0*ty,q.x+r1*tx,q.y+r1*ty,radius(a)+.17*m);
+      if(foot<t){t=foot;boot=true}
+    }
+    if(!(t<=1))return null;
+    const p=dt?at(a,t):a,k=dt?at(q,t):q;
+    const dx=p.x-k.x,dy=p.y-k.y,d=Math.hypot(dx,dy);
+    if(!d)return null;
+    const nx=dx/d,ny=dy/d;
+    // Speeds normal to contact in metres/second. A glancing run or a
+    // stationary marker shouldn't be blamed for the opponent's momentum.
+    const toward=(q.vx*nx+q.vy*ny)/m,away=(a.vx*nx+a.vy*ny)/m;
+    const closing=toward-away;
+    const running=Math.hypot(a.vx,a.vy)/m;
+    const alignment=running>1?away/running:a.dx*nx+a.dy*ny;
+    const behind=alignment>.56;
+    const hard=toward>5.8&&closing>4.2&&(tackle||after||behind||toward>7.25);
+    let reason,offender=q,victim=a,spot=p;
+    if(after){
+      if(!hard)return null;
+      reason='danger';
+    }else if(a.gk&&!a.feetOnly&&context==='carry'){
+      if(!boot&&(toward<1.8||closing<.2))return null;
+      reason='keeper';
+    }else if(!tackle&&context==='carry'&&!a.gk&&!q.gk&&-away>5.4&&
+        Math.hypot(q.vx,q.vy)<1.5*m&&closing>5.1&&alignment<-.86){
+      // The dribbler can be the one charging a planted opponent.
+      offender=a;victim=q;spot=k;reason='push';
+    }else{
+      const trip=boot&&closing>-.15&&toward>=0&&q.tackle>.07;
+      const charge=toward>=(behind?2.35:3.45)&&closing>=(behind?1.35:2.85);
+      if(!trip&&!charge)return null;
+      // Matching strides shoulder to shoulder is a fair contest. A hard
+      // lateral shove, unlike two converging runners, has a large normal speed.
+      const parallel=running>1.5&&Math.abs(alignment)<.5&&
+        (a.vx*q.vx+a.vy*q.vy)>.78*running*m*Math.hypot(q.vx,q.vy);
+      if(!trip&&parallel&&toward<4.4)return null;
+      if(context==='early'&&!trip&&toward<4.4)return null;
+      if(context==='loose'&&!trip&&!hard&&(toward<4.4||toward+away<2))return null;
+      reason=hard?'danger':context==='late'||context==='early'?context:
+        behind?'behind':trip&&!charge?'trip':'charge';
+    }
+    const kind=inside(spot,offender.team)?'penalty':'freeKick';
+    return {kind,team:victim.team,x:clamp(spot.x,g.left,g.right),y:clamp(spot.y,g.top,g.bottom),
+      offender,victim,reason,t,closing,followThrough:after,forward:sign(victim.team)*victim.vx/m};
+  }
+  function contacts(s,dt=0){
+    if(!s.eleven||s.phase!=='play'||s.setPiece||s.kickoffTaker)return null;
+    let list=null;
+    const add=c=>{if(c)(list??=[]).push(c)};
+    const scan=(a,context)=>{
+      for(const q of s.teams[1-a.team])add(challenge(a,q,context,dt));
+    };
+    const f=s.flight,follow=s.followThrough;
+    if(follow&&s.motionTime<=follow.until)add(challenge(follow.victim,follow.offender,'follow',dt));
+    if(s.owner)scan(s.owner,'carry');
+    else if(f?.kind==='pass'||f?.kind==='shot'){
+      if(f.elapsed<.25&&f.from&&!f.from.gk)scan(f.from,'late');
+      if(f.receiver&&!f.receiver.gk&&distance(s.ball,f.receiver)<(f.loft?10:6)*m)
+        scan(f.receiver,'early');
+    }else if(f?.kind==='loose'){
+      // Neither side owns a rebound. Judge both runners by their motion,
+      // never by the last team's nominal possession.
+      for(const p of s.players)if(!p.gk&&p.recover<=0&&distance(p,s.ball)<2.2*m)scan(p,'loose');
+    }
+    // Earliest offence wins. Prefer the more dangerous of simultaneous
+    // collisions, independent of squad iteration order.
+    if(list?.length>1)list.sort((a,b)=>a.t-b.t||
+      Number(b.reason==='danger')-Number(a.reason==='danger')||
+      b.closing-a.closing||a.offender.slot-b.offender.slot);
+    return list;
+  }
+  function check(s,list=contacts(s),hit,through){
+    if(!list)return null;
+    if(hit===undefined){
+      hit=window.Impact.first(s,s.ball,s.ball);
+      through=hit?.t??1;
+    }
+    for(const c of list){
+      if(c.t>through){
+        if(hit?.kind!=='take')break;
+        // An earlier offside or second touch already stops play.
+        const p=hit.who;
+        if(s.restartTouch?.taker===p||s.offside?.[p.team]?.includes(p))break;
+      }
+      const contested=c.reason==='push'?c.victim:c.offender;
+      // A winning foot or glove at or before this contact is fair unless
+      // the follow-through itself endangers the opponent.
+      if(hit?.who===contested&&through<=c.t+1e-8&&
+          (hit.part==='foot'||hit.part==='glove')&&c.reason!=='danger')continue;
+      const prior=s.advantage;
+      if(prior?.offender===c.offender&&prior.victim===c.victim&&
+          s.motionTime-prior.since<.35&&c.kind===prior.kind&&c.reason!=='danger')continue;
+      return c;
     }
     return null;
+  }
+
+  // Wait only for a plausible benefit. A shot already in flight when the
+  // foul happens can still score, including on a late hit inside the box.
+  function benefit(s,c){
+    const f=s.flight,dir=sign(c.team);
+    if(s.drill||s.possession!==c.team||f?.kind==='loose')return false;
+    if(f?.kind==='shot')return true;
+    if(c.kind==='penalty'||c.reason==='danger'||c.reason==='keeper'||
+        s.clock>=s.seconds*s.half)return false;
+    if(f?.kind==='pass'){
+      const r=f.receiver;
+      return r&&!r.gk&&!s.offside?.[c.team]?.includes(r)&&
+        (f.x-c.x)*dir>3*m&&distance(r,f)<12*m;
+    }
+    const p=s.owner;
+    if(!p||c.forward<3)return false;
+    return !s.teams[1-p.team].some(q=>!q.gk&&(q.x-p.x)*dir>0&&
+      (q.x-p.x)*dir<4*m&&Math.abs(q.y-p.y)<1.8*m);
+  }
+  // An unproductive wait expires in simulation time. Retaining the ball
+  // in place is not by itself an advantage.
+  function outcome(s){
+    const c=s.advantage;
+    if(!c)return;
+    const age=s.motionTime-c.since;
+    const gain=sign(c.team)*((s.owner??s.flight)?.x-c.x)/m;
+    if(s.owner?.team===c.team&&gain>3&&s.held>.22&&age>.32)return 'play';
+    // A long lofted pass can spend more than two seconds in the air.
+    // Include time to cushion it, but don't prolong an aimless scramble.
+    const forward=gain>3&&(s.flight?.kind==='pass'||s.owner?.team===c.team);
+    if(s.possession!==c.team||age>=(forward?3.25:2)||s.clock>=s.seconds*s.half)return 'recall';
   }
 
   // Preserve the live shape wherever possible. Find the nearest legal point
@@ -128,7 +242,8 @@ window.Referee=(()=>{
   function setup(s,call){
     const {team,kind}=call,dir=sign(team),end=goal(1-team);
     const pk=kind==='penalty',keeper=s.teams[1-team][0];
-    const taker=pk?s.teams[team][9]:call.victim;
+    const taker=pk?s.teams[team][9]:call.victim.gk?
+      s.teams[team].slice(1).sort((a,b)=>distance(a,call)-distance(b,call))[0]:call.victim;
     const y=pk?mid:call.y;
     // An attacking indirect kick in the goal area moves to its front line.
     const inGoalArea=kind==='indirect'&&Math.abs(call.x-end)<=5.5*m+g.halfLine&&
@@ -249,5 +364,5 @@ window.Referee=(()=>{
     }
     return {kind:'indirect',team,x,y,victim,reason:'offside',offender:who};
   }
-  return {check,setup,choose,boundary,isOffside,snapshot,offence};
+  return {contacts,check,benefit,outcome,setup,choose,boundary,isOffside,snapshot,offence};
 })();

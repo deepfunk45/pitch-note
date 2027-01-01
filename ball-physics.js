@@ -143,7 +143,7 @@ window.BallPhysics=(()=>{
     hooks.message(s,h.kind);
   }
 
-  function step(s,dt,hooks){
+  function step(s,dt,hooks,contacts){
     const b=s.ball;
     b.ox=b.x;b.oy=b.y;b.oz=b.z;
     let spent=0;
@@ -151,6 +151,7 @@ window.BallPhysics=(()=>{
       const a={x:b.x,y:b.y,z:b.z};
       window.BallControl.carry(s,s.owner,dt);
       const h=window.Impact.first(s,a,b);
+      if(contacts&&hooks.whistle(s,contacts,h,h?.t??1))return;
       if(h){
         b.x=a.x+h.t*(b.x-a.x);b.y=a.y+h.t*(b.y-a.y);b.z=a.z+h.t*(b.z-a.z);
         spent=h.t*dt;
@@ -173,6 +174,7 @@ window.BallPhysics=(()=>{
       const next=integrate(b,f,span);
       const h=window.Impact.first(s,b,next,spent/dt,span/dt);
       const t=h?span*h.t:span;
+      if(contacts&&hooks.whistle(s,contacts,h,(spent+t)/dt))return;
       const end=h?integrate(b,f,t):next;
       const distance=Math.hypot(end.x-b.x,end.y-b.y);
       b.angle+=air?Math.hypot(f.wx||0,f.wy||0,f.wz||0)*t:distance/r;
