@@ -72,7 +72,16 @@ for(const kid of [true,false]){
       if(focus!==game.user){focus=game.user;age=0}
       const ball=lens.point(game.ball),user=lens.point(game.user);
       assert(visible(ball));
-      if(age++>=15)assert(visible(user));
+      // A switch of play can take several seconds. Only the remote pass
+      // receiver may still be off-screen after the usual defender handover.
+      // Show them before the final fifth of the pass and within 8 metres.
+      if(age++>=15&&!visible(user)){
+        const f=game.flight;
+        assert.equal(f?.kind,'pass');
+        assert.equal(f.receiver,game.user);
+        assert(f.travel<.8*f.range);
+        assert(Math.hypot(game.user.x-game.ball.x,game.user.y-game.ball.y)>8*g.unit);
+      }
       assert(lens.zoom>=1&&lens.zoom<=4.35);
       for(const p of [game.ball,game.user]){
         const q=lens.point(p),inv=lens.inverse(q.x,q.y);

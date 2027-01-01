@@ -147,6 +147,12 @@ for(const kid of [false,true]){
       assert(tag);
       canvas.tap(tag.x,tag.y);
       assert.equal(s.flight?.receiver,far);
+      // The direction marker must not disappear when control changes to
+      // the distant receiver. The camera is still following the ball.
+      render(draw,s,2.1);
+      assert.equal(s.user,far);
+      assert(lens.point(far).y>lens.height);
+      assert(tags.some(a=>Broadcast.touch(canvas,canvas.at(a.x,a.y)).badge===far));
     }
     Broadcast.select(kid,'wide');
   }

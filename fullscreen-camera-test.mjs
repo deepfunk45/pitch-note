@@ -104,7 +104,12 @@ for(const kid of [false,true]){
       const b=lens.point(game.ball);
       b.y-=((xi?game.radius:0)+(game.ball.z||0))*b.k;
       visible(b,lens.height,game.radius*b.k);
-      if(!xi||++age>8)visible(lens.point(user),lens.height);
+      // In XI the camera can follow a long pass before the receiver comes
+      // into frame. Require both on the approach, even on a 32:9 screen.
+      const f=game.flight;
+      const distant=xi&&f?.kind==='pass'&&f.receiver===user&&f.travel<.8*f.range&&
+        Math.hypot(user.x-game.ball.x,user.y-game.ball.y)>8*PitchScale.unit;
+      if(!xi||++age>8&&!distant)visible(lens.point(user),lens.height);
     }
     delete canvas.dataset.immersive;
     resize(canvas,draw,390,400);draw(game,5,false);
