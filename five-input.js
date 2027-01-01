@@ -179,7 +179,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(p.x>=g.right-pad&&p.y>=g.goalTop-g.goalHeight-pad&&p.y<=g.goalBottom+pad){
         const side=p.y<g.mid?-1:1;
         const y=s.level===0&&Math.abs(p.y-g.mid)<g.halfGoal*.26?null:g.mid+side*g.corner;
-        order('shoot',.55,{x:1,y:0},null,y);return;
+        order('shoot',.55,{x:0,y:0},null,y);return;
       }
     }
     if(attack&&!s.eleven&&p.x>878&&p.y>245&&p.y<443){

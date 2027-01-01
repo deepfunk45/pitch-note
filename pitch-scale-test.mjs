@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 const stored=new Map();
 globalThis.localStorage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};
-for(const name of ['soccer','squad','five-ai','referee','five','broadcast'])await import('./'+name+'.js');
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast'])await import('./'+name+'.js');
 const {PitchScale:g,Broadcast:B,Five:F}=window;
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' expected '+b);
 near((g.right-g.left)/g.unit,105);
@@ -46,8 +46,11 @@ for(const kid of [true,false]){
   }
   for(const level of [0,1,2]){
     const game=start(level,122+level);
-    let focus,age=0;
-    for(let i=0;i<4300&&game.phase!=='end';i++){
+    // Whistles, celebrations and set-piece decisions pause the match clock.
+    // Budget those separately so a match with several fouls still completes.
+    let focus,age=0,liveFrames=0;
+    for(let i=0;i<9000&&game.phase!=='end';i++){
+      if(game.phase==='play'&&!game.setPiece)liveFrames++;
       if(game.phase==='half')F.start(game);
       if(game.phase==='play'){
         game.press=game.possession===1;game.dash=true;
@@ -72,6 +75,7 @@ for(const kid of [true,false]){
       }
     }
     assert.equal(game.phase,'end');
+    assert.equal(game.clock,60);assert(liveFrames<=4300);
     shots+=game.stats[0].shots+game.stats[1].shots;
   }
 }

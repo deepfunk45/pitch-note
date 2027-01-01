@@ -156,7 +156,7 @@ window.FiveScreen=(()=>{
       if(eleven)lines.push(
         ['loft',txt('味方を長押しして離すと、その選手への浮き球。サイドからは「浮き球」でゴール前へクロス。着地点の輪を見ましょう。','なかまを ながおしして はなすと、あいての あたまの うえを こえるよ。サイドで「うかす」を おすと ゴールまえへ！')],
         ['tackle',txt('タックルは相手の足からボールが離れた瞬間に。後ろから突っ込んだり、遅れて体に当たったりするとファウルです。','ボールが あしから はなれたら タックル！ うしろから からだに ぶつかると ファウルだよ。')],
-        ['shoot',txt('接触の反則は直接フリーキック（FK）。守る側が自陣のペナルティーエリア内で犯すとPKです。FKはパスも選べます。PKは隅を狙ってシュート。試合中は9秒待つと自動で蹴ります。','ファウルを されると フリーキック（FK）。あいての ゴールまえの おおきな わくの なかなら PK。ゴールの すみを ねらおう！')]);
+        ['shoot',txt('接触の反則は直接フリーキック（FK）。守る側が自陣のペナルティーエリア内で犯すとPKです。FKはスティックの上下で狙う隅、左右でカーブを調整。パスも選べます。PKは隅を狙ってシュート。試合中は9秒待つと自動で蹴ります。','ファウルを されると フリーキック（FK）。よこに たおすと まがるよ。ゴールまえの おおきな わくの なかなら PK。ゴールの すみを ねらおう！')]);
       const note=eleven?txt('GKは自動です。オフサイドとカードは省略しています。','キーパーは おまかせ。オフサイドと カードは ないよ。'):
         txt('GKは自動です。5対5はオフサイドとファウルなしです。','キーパーは おまかせ。5たい5は オフサイドと ファウルは ないよ。');
       const keys=txt('矢印か WASD で移動、Shift でダッシュ。攻撃は X パス、Z シュート、C スルー。守備は X プレス、Z 対応、C 切替。',
@@ -297,6 +297,7 @@ window.FiveScreen=(()=>{
       const active=$('.xi-active'),cue=$('.xi-cue');
       const update=(el,value)=>{if(el.textContent!==value)el.textContent=value};
       const words={lost:txt('ボールロスト','とられた！'),won:txt('奪い返した！','とった！'),save:'セーブ！',post:'ポスト！',
+        deflect:txt('こぼれ球！','ボールを とろう！'),parry:txt('GKが弾いた！','キーパーが はじいた！'),block:txt('シュートブロック！','ブロック！'),
         bar:txt('クロスバー！','バー！'),line:'キックイン',goalKick:'ゴールキック',corner:'コーナーキック'};
       const points=()=>s.score.join(' – ');
       const calls={behind:txt('後ろからの接触','うしろから ぶつかった'),late:txt('遅れたタックル','タックルが おそい'),charge:txt('無理なチャージ','つよく ぶつかった')};
@@ -304,7 +305,9 @@ window.FiveScreen=(()=>{
       function pieceHint(piece){
         if(piece.team)return txt('相手の','あいての ')+restartName(piece);
         if(piece.kind==='penalty')return txt('PK　隅をタップ','PK　すみを タップ');
-        return txt('FK　パスかシュート','FK　パスか キック');
+        if(s.aim?.kind==='shoot'&&s.aim.wz)
+          return 'カーブ'+(s.aim.wz<0?' ◀':' ▶');
+        return txt('FK　左右でカーブ','FK　よこで カーブ');
       }
       function paint(ms){
         update(score,points());
@@ -374,11 +377,11 @@ window.FiveScreen=(()=>{
         if(drill&&end){
           const success=s.score[0]>0;
           const note=drill==='loft'?txt('中央の味方へ浮き球。届く前にシュートを押すと、受けてすぐに打てます。','「うかす」で ゴールまえへ！ とどく まえに シュートを おしてみよう。'):
-            drill==='fk'?txt('シュートの強さを6割に合わせて壁を越すか、横の味方へパスしよう。','シュートを すこし ながおしして かべを こえよう。パスも できるよ。'):
+            drill==='fk'?txt('強さ6割で壁越え。左スティックの上下で狙う隅を選び、左右でカーブをかけよう。','シュートを おしながら、ひだりの スティックを よこに たおすと まがるよ。'):
             txt('右ゴールの上か下の目印をタップ。GKから離れた隅を狙おう。','みぎの ゴールの うえか したの わっかを タップしよう！');
           modal.classList.remove('xi-modal');
           modal.innerHTML='<div class="five-report"><h2 id="five-status">'+(success?'GOAL！':txt('練習終了','れんしゅう おわり'))+'</h2>'+
-            '<p class="five-lesson">'+note+'</p><button class="five-go" data-try="'+drill+'" autofocus>'+icon('redo',19)+txt('もう一度','もう いっかい')+'</button>'+
+            '<p class="five-lesson">'+(s.lastShotKmh?'<strong>'+txt('シュート初速 ','はやさ ')+s.lastShotKmh+' km/h</strong><br>':'')+note+'</p><button class="five-go" data-try="'+drill+'" autofocus>'+icon('redo',19)+txt('もう一度','もう いっかい')+'</button>'+
             '<div class="five-links">'+Object.entries(drills).filter(([id])=>id!==drill).map(([id,name])=>'<button data-try="'+id+'">'+name+'</button>').join('')+
             '<button data-five="lobby">'+txt('試合の準備へ','チームへ')+'</button></div></div>';
           if(!modal.open)modal.showModal();
@@ -480,8 +483,8 @@ window.FiveScreen=(()=>{
           if(phase==='goal'&&s.phase==='play'&&!s.possession)countdown=easy?Infinity:(kid?2:1);
           if(phase!==s.phase)input.clear();
           for(const evt of s.events){
-            if(['shot','pass','receive','save','goal','post','bar','foul','whistle'].includes(evt)){
-              Match.ping(rec,evt==='bar'?'post':evt==='whistle'?'on':evt==='goal'&&s.scorer?'against':evt);
+            if(['shot','pass','receive','save','goal','post','bar','parry','block','foul','whistle'].includes(evt)){
+              Match.ping(rec,evt==='parry'||evt==='block'?'save':evt==='bar'?'post':evt==='whistle'?'on':evt==='goal'&&s.scorer?'against':evt);
             }
           }
           s.events.length=0;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 const data=new Map();
 globalThis.localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
-for(const file of ['squad','match-roles','match-board','soccer','five-ai','referee','five','playbook','match','five-screen'])await import('./'+file+'.js');
+for(const file of ['squad','match-roles','match-board','soccer','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','playbook','match','five-screen'])await import('./'+file+'.js');
 const B=MatchBoard;
 const old='pitch-note:five:26-27:adult';
 localStorage.setItem(old,JSON.stringify({nums:[1,22,40,28,9],record:[2,1,3],seconds:45,level:1}));

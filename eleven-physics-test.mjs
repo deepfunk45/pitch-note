@@ -1,7 +1,7 @@
 // Regulation dimensions affect play, including contacts and timings, in both profiles.
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
-for(const name of ['soccer','squad','five-ai','referee','five'])await import('./'+name+'.js');
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five'])await import('./'+name+'.js');
 const F=Five,P=PitchScale,metres=P.unit,dt=1/120;
 const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' vs '+y);
 const speed=p=>Math.hypot(p.vx,p.vy)/metres;

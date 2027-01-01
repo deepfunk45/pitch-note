@@ -1,7 +1,7 @@
 // Height is the clearance below the ball, in the same world units as x/y.
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
-for(const name of ['soccer','squad','five-ai','referee','five'])await import('./'+name+'.js');
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five'])await import('./'+name+'.js');
 const g=PitchScale,u=g.unit,dt=1/120,F=Five;
 const near=(a,b,tolerance=1e-6)=>assert(Math.abs(a-b)<tolerance,a+' vs '+b);
 function make(kid=false,level=0){

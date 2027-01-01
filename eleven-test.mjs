@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
-for(const name of ['soccer','squad','five-ai','referee','five'])await import('./'+name+'.js');
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five'])await import('./'+name+'.js');
 const F=Five,P=PitchScale;
 // Observe the precise reception time. A 40-metre return to the keeper
 // takes longer than a short exchange in midfield.

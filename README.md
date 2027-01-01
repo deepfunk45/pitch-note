@@ -58,6 +58,13 @@
 - 身長の基準は全選手共通で1.78 mです。ゴールから反対側のゴールまでは約59人分です。[ボールの外周](https://www.theifab.com/laws/latest/the-ball/)は69 cmで、直径は約22 cm。小さな画面で見失わないように付ける輪や、タップ用の目印は当たり判定に含みません。
 - 走る時間やパスの到達時間は等速です。フィールド選手の最高速度は8.4 m/秒、通常のシュートの最大水平初速は31 m/秒に設定しています。進行方向を変えるときの減速や、GKが飛び込んだときのリーチも同じ縮尺で計算します。5対5とテーマ別の練習は従来の広さで遊べます。
 
+### 11対11のボールと接触
+
+- [FKの練習](https://deepfunk45.github.io/pitch-note/?v=17#match/intro/fk)でシュートを押したまま左スティックを左右に倒すと、軌道が曲がります。上下で狙う隅を選び、強さ6割を目安に離します。矢印キーと Z でも操作できます。練習後の初速は蹴った瞬間の水平・垂直の速度から計算しています。
+- [浮き球の練習](https://deepfunk45.github.io/pitch-note/?v=17#match/intro/loft)ではサイドからのクロスが自然に曲がります。破線は誰にも当たらない場合の軌道です。GKが手先で弾いたり、DFがブロックしたりすると、こぼれ球を狙えます。
+- 1秒を120回に分け、飛行中は重力・水平の空気抵抗・横回転、接地時は滑りと転がりを計算します。衝突時は接触面での相対速度と回転から反発と摩擦を求め、残り時間も進めます。ゴール後はネットに触れた場所に合わせて揺れます。
+- 選手同士は平面上の円、ボールとの接触は足・胴・頭・グローブの立体的な範囲で近似します。ドリブルは足を運ぶタイミングで力を加え、トラップは入ってきた球の勢いを吸収します。反発係数や回転による曲がり方はプレイ用に調整した値です。個別の選手の体格や関節、ネットの糸一本ごとの動きは扱いません。
+
 ### ポジションの見方
 
 - 基本配置は4-3-3です。GKを除いて自陣からDFが4人、MFが3人、FWが3人。右に攻めるので、画面上側がマリノスの左サイドです。学習用の配置で、公式戦の先発や戦術を示すものではありません。
@@ -156,6 +163,11 @@ node game-test.mjs
 node control-test.mjs
 node eleven-test.mjs
 node eleven-physics-test.mjs
+node ball-physics-test.mjs
+node impact-test.mjs
+node body-physics-test.mjs
+node ball-control-test.mjs
+node net-physics-test.mjs
 node aerial-test.mjs
 node aerial-view-test.mjs
 node match-actions-test.mjs
@@ -187,7 +199,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 選手交代のテストは両モード計180通りです。守備は対応とプレスの押し方を変えた4,000回、GKは方向と入力の有無を変えた4,800回を検証します。
 
-11対11の寸法は `soccer.js` の `PitchScale` が管理し、`stadium.js` が白線と芝、`players.js` が選手、`broadcast.js` がカメラと画面上の位置を担当します。11対11・5対5は `five.js` が時間とボールの運動・接触判定、`referee.js` が11人制のファウルと再開位置、`five-ai.js` が味方と相手、`five-field.js` が描画、`five-input.js` が操作、`five-screen.js` が編成・進行・振り返りを担当します。配置図は `match-board.js`、攻守の説明は `match-roles.js` にあります。試合テストは両モード・全難易度・全試合時間の計18試合と、左右のゴール、終了間際のシュート、GK配球、再開位置、各種入力を検証します。さらに初心者がパスを受けてから1秒以上考えて操作する想定で16試合を検証します。
+11対11の寸法は `soccer.js` の `PitchScale` が管理し、`stadium.js` が白線と芝、`players.js` が選手、`broadcast.js` がカメラと画面上の位置を担当します。`five.js` が両形式の試合進行と5対5の接触を担当します。11対11は `ball-physics.js` が飛行・転がり・反発、`impact.js` が連続衝突判定、`ball-control.js` が足元のタッチ、`body-physics.js` が選手同士の接触、`net-physics.js` がゴール後のネットを担当します。`referee.js` が11人制のファウルと再開位置、`five-ai.js` が味方と相手、`five-field.js` が描画、`five-input.js` が操作、`five-screen.js` が編成・進行・振り返りを担当します。配置図は `match-board.js`、攻守の説明は `match-roles.js` にあります。試合テストは両モード・全難易度・全試合時間の計18試合と、左右のゴール、終了間際のシュート、GK配球、再開位置、各種入力を検証します。さらに初心者がパスを受けてから1秒以上考えて操作する想定で16試合を検証します。
 
 オフラインで開く単体版は、プロジェクトのルートで `node bundle.mjs ../PitchNote.html` を実行して作成できます。出力先は新しいファイルを指定します。公開版と単体版は別の保存領域を使います。
 

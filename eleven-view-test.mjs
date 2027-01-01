@@ -1,7 +1,7 @@
 // Exercise projected labels and real pointer handlers, without a browser or image snapshots.
 import assert from 'node:assert/strict';
 globalThis.window=new EventTarget();
-for(const name of ['squad','match-roles','soccer','five-ai','referee','five','broadcast','five-field','five-input'])
+for(const name of ['squad','match-roles','soccer','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast','five-field','five-input'])
   await import('./'+name+'.js');
 const {Squad,MatchRoles,Five,Broadcast}=window;
 const figures=[],tags=[];

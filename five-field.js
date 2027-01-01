@@ -33,18 +33,15 @@
   function aerialGuide(c,pt,b,cue,t){
     // Sample in world space before projecting. Vertical speed changes with
     // gravity while the horizontal component slows a little in the air.
-    const g=window.PitchScale,shot=cue.kind==='shoot',k=cue.drag*cue.duration;
+    const g=window.PitchScale,shot=cue.kind==='shoot';
     const high=shot&&cue.goalZ+2*g.ball>=g.goalHeight;
     const color=shot?(high?coral:yellow):sky;
     let end;
     c.save();
     c.beginPath();
     for(let i=0;i<=32;i++){
-      const u=i/32,v=k?Math.expm1(-k*u)/Math.expm1(-k):u;
-      const q=pt({x:b.x+v*(cue.x-b.x),y:b.y+v*(cue.y-b.y)});
-      const time=u*cue.duration;
-      const z=Math.max(0,(b.z||0)+time*(cue.vz-.5*9.81*g.unit*time));
-      const y=q.y-(z+g.ball)*q.k;
+      const point=window.BallPhysics.sample(b,cue,cue.duration*i/32);
+      const q=pt(point),y=q.y-(point.z+g.ball)*q.k;
       if(i===0)c.moveTo(q.x,y);else c.lineTo(q.x,y);
       if(i===32)end={x:q.x,y};
     }
@@ -96,8 +93,7 @@
     const top=g.goalTop-g.postR,bottom=g.goalBottom+g.postR;
     const height=g.goalHeight+g.postR;
     const scored=s.phase==='goal'&&s.scorer===1-side;
-    const age=s.phaseTime;
-    const ripple=scored&&!reduced&&age<1?Math.sin(age*18)*Math.exp(-4*age)*6:0;
+    const ripple=scored&&!reduced?(s.net?.ripple||0):0;
     function point(y,d,z){
       const pushed=d*ripple*Math.max(0,1-Math.abs(y-s.ball.y)/24);
       const p=pt({x:x+dir*(d*g.netDepth+pushed),y});

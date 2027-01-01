@@ -12,7 +12,7 @@ Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[device]}})
 Object.defineProperty(globalThis,'performance',{value:{now:()=>clock}});
 globalThis.document={querySelector:()=>null};
 globalThis.window=new Node();
-for(const name of ['soccer','squad','five-ai','referee','five','broadcast','pad','five-input'])
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast','pad','five-input'])
   await import('./'+name+'.js');
 window.Match={icon:()=>''};
 const {Five:F,Squad}=window;
@@ -81,4 +81,18 @@ assert(!buttons[4].disabled);
 key('x',100);
 assert.equal(s.flight.kind,'pass');
 assert.equal(s.setPiece,null);
-console.log('✓ XI taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');
+// Aim, indicator and release must use the same direction even with two thumbs.
+for(const side of [-1,1]){
+  reset();F.practice(s,'fk');ctrl.poll(clock);
+  actions.closest=()=>buttons[1];
+  actions.send('pointerdown',{button:0,pointerId:2});
+  stick.send('pointerdown',{button:0,pointerId:3,clientX:500+side*350,clientY:320});
+  clock+=540;ctrl.poll(clock);
+  const spin=s.aim.wz;
+  assert.equal(Math.sign(spin),side);
+  actions.send('pointerup',{pointerId:2});
+  stick.send('pointerup',{pointerId:3});
+  assert.equal(s.flight.wz,spin);
+  assert.equal(s.flight.restart,'freeKick');
+}
+console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');

@@ -1,7 +1,7 @@
 // Record the projected geometry without comparing pixels or requiring a browser.
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
-for(const name of ['squad','match-roles','soccer','five-ai','referee','five','broadcast','five-field'])
+for(const name of ['squad','match-roles','soccer','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast','five-field'])
   await import('./'+name+'.js');
 const g=PitchScale,noop=()=>{},near=(x,y)=>assert.ok(Math.abs(x-y)<1e-5,x+' vs '+y);
 const ellipse=[],tags=[],strokes=[],players=[];

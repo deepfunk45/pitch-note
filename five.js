@@ -39,7 +39,7 @@ window.Five=(()=>{
     }));
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,half:1,phase:'ready',phaseTime:0,
-      goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,time:0})),
+      goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0})),
       input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     kickoff(s,0);return s;
   }
@@ -121,6 +121,7 @@ window.Five=(()=>{
     else if(p.team&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
     if(!s.user)s.user=s.teams[0][s.eleven?9:4];
     s.lastTouch=p;
+    if(s.eleven)window.BallControl.acquire(s,p,f,restart);
   }
   function kickoff(s,team){
     s.setPiece=null;
@@ -224,7 +225,7 @@ window.Five=(()=>{
     // drive can skim the bar or go over, even if aimed between the posts.
     const target=free?1.05+.85*a.power+.7*a.power**9:
       (.12+1.85*power**2+.046*Math.max(0,d-16)*power**5)*Math.min(1,d/10);
-    const vz=Math.min(Math.sqrt(2*gravity*(10-z)),(target-z)/duration+.5*gravity*duration);
+    const vz=clamp((target-z)/duration+.5*gravity*duration,-12,Math.sqrt(2*gravity*Math.max(0,10-z)));
     const t=clamp(vz/gravity,0,duration);
     const height=time=>Math.max(0,z+time*(vz-.5*gravity*time))*unit;
     return {...a,drag:shotDrag,duration,speed:speed*unit,vz:vz*unit,peak:height(t),goalZ:height(duration)};
@@ -275,7 +276,11 @@ window.Five=(()=>{
       const shift=s.eleven?pitch.corner:s.kid||!s.level||Math.abs(v?.y||0)>.2?53:51;
       const y=goalY==null?mid+side*shift:s.eleven?clamp(goalY,pitch.goalTop-10,pitch.goalBottom+10):clamp(goalY,246,442);
       const a={kind,x:p.team?left:right,y,receiver:null,power};
-      return s.eleven?shotPlan(s,a):a;
+      if(!s.eleven)return a;
+      const curve=s.setPiece?.kind==='freeKick'?clamp(v?.x||0,-1,1)*.68:0;
+      // Even almost on the line the shot must go forwards.
+      a.x=s.ball.x+dir*Math.max(6,dir*(a.x-s.ball.x));
+      return window.BallPhysics.launch(s.ball,shotPlan(s,a),curve);
     }
     const loft=kind==='loft';
     if(loft&&!s.eleven)return null;
@@ -290,7 +295,10 @@ window.Five=(()=>{
     }
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
-    return loft?loftPlan(s,a):a;
+    if(!loft)return a;
+    const cross=(p.x-500)*dir>170&&Math.abs(p.y-mid)>108;
+    const curve=cross?.25*Math.sign(p.y-mid)*dir:0;
+    return window.BallPhysics.launch(s.ball,loftPlan(s,a),curve);
   }
   function aim(s,kind,power=0,v={},receiver=null){
     s.aim=kind&&s.owner===s.user?plan(s,kind,power,v,receiver):null;
@@ -317,17 +325,23 @@ window.Five=(()=>{
         const max=pace(7.4),ramp=(max*max-v*v)/(2*accel);
         const time=run>ramp?(max-v)/accel+(run-ramp)/max:
           (Math.sqrt(v*v+2*accel*run)-v)/accel;
-        speed=Math.min(speed,drag*d/-Math.expm1(-drag*Math.max(time,.01)));
+        speed=Math.min(speed,window.BallPhysics.groundSpeed(d,Math.max(time,.01)));
       }
-      speed=Math.max(speed,d*drag+pace(3));
+      speed=Math.min(pace(26),Math.max(speed,Math.sqrt(2*pace(1.8)*d)+.095*d+pace(1)));
     }else{
       const rate=shot?540+290*power:400+190*power;
       speed=drag*d/-Math.expm1(-drag*d/rate);
     }
     s.flight={kind:shot?'shot':'pass',from:p,x:a.x,y:a.y,vx:dx/d*speed,vy:dy/d*speed,
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
-    if(s.eleven)Object.assign(s.flight,{loft,vz:a.vz??(b.z?-pace(4):0),
-      peak:a.peak||0,duration:a.duration||0,bounces:0});
+    if(s.eleven){
+      const f=s.flight;
+      Object.assign(f,{loft,vx:a.vx??f.vx,vy:a.vy??f.vy,vz:a.vz??(b.z?-pace(4):0),
+        wx:a.wx??-f.vy/s.radius,wy:a.wy??f.vx/s.radius,wz:a.wz||0,
+        peak:a.peak||0,duration:a.duration||0,goalZ:a.goalZ,bounces:0});
+      b.vx=f.vx;b.vy=f.vy;b.vz=f.vz;
+      if(shot)s.lastShotKmh=Math.round(3.6*Math.hypot(f.vx,f.vy,f.vz)/pitch.unit);
+    }
     if(loft)s.stats[p.team].lofts++;
     if(s.setPiece){
       s.flight.restart=s.setPiece.kind;
@@ -477,6 +491,7 @@ window.Five=(()=>{
         s.stats[call.offender.team].fouls++;
         deadBall(s,call);return;
       }
+      return window.BodyPhysics.resolve(s,dt);
     }
     // Separate overlapping bases so an opponent cannot go through a shielded player.
     for(let i=0;i<s.players.length;i++){
@@ -484,7 +499,7 @@ window.Five=(()=>{
       for(let j=i+1;j<s.players.length;j++){
         const b=s.players[j];
         const keepClear=s.owner?.gk&&(s.owner===a||s.owner===b);
-        const r=s.eleven?(a.team===b.team?10:keepClear?28:5.5):a.team===b.team?35:keepClear?88:32;
+        const r=a.team===b.team?35:keepClear?88:32;
         if(Math.abs(a.x-b.x)>r||Math.abs(a.y-b.y)>r)continue;
         const d=dist(a,b);
         if(d>=r)continue;
@@ -492,11 +507,7 @@ window.Five=(()=>{
         const z=(r-d)*(a.gk?0:b.gk?1:.5);
         a.x+=dx*z;a.y+=dy*z;b.x-=dx*(r-d-z);b.y-=dy*(r-d-z);
       }
-      if(s.eleven){
-        a.x=clamp(a.x,left+2,right-2);a.y=clamp(a.y,pitch.top+2,pitch.bottom-2);
-      }else{
-        a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
-      }
+      a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
     }
   }
   // Spread nearby players around a restart. Pushing everyone to the same
@@ -595,19 +606,23 @@ window.Five=(()=>{
   }
   function score(s,team){
     s.scorer=team;s.score[team]++;
-    s.goals.push({team,num:s.lastTouch.num,own:s.lastTouch.team!==team,clock:s.clock});
-    const b=s.ball,v=s.flight||s.lastTouch;
+    const shooter=s.flight?.shotBy,save=s.flight?.parriedBy;
+    const scorer=shooter?.team===team?shooter:s.lastTouch;
+    if(save&&save.team!==team)s.stats[save.team].saves--;
+    s.goals.push({team,num:scorer.num,own:scorer.team!==team,clock:s.clock});
+    const b=s.ball,v=s.flight||(s.eleven?b:s.lastTouch);
     s.net={x:b.x,y:b.y,z:b.z,vx:v.vx,vy:v.vy,vz:v.vz||0};
     for(const p of s.players){
       p.celebrate=p.team===team&&!p.gk;p.kick=p.trap=p.speed=p.dive=0;
     }
     phase(s,'goal');message(s,'goal');
   }
+  // Five-a-side retains the short-pitch arcade contacts.
   function contact(s){
     const b=s.ball,r=s.radius,f=s.flight,p=s.owner,hit=window.Soccer.touchTime;
     let time=Infinity,kind='',who;
     const check=(t,k,q)=>{if(t>=0&&t<=1&&t<time){time=t;kind=k;who=q}};
-    const {top,bottom,goalTop,goalBottom,postR,halfLine}=s.eleven?pitch:small;
+    const {top,bottom,goalTop,goalBottom,postR,halfLine}=small;
     const line=r+halfLine;
     if(b.x<left-line||b.x>right+line){
       check(((b.x<500?left-line:right+line)-b.ox)/(b.x-b.ox),'end');
@@ -615,22 +630,9 @@ window.Five=(()=>{
     if(b.y<top-line||b.y>bottom+line){
       check(((b.y<mid?top-line:bottom+line)-b.oy)/(b.y-b.oy),'side');
     }
-    const height=t=>b.oz+(b.z-b.oz)*t;
-    // The regulation width is between inside edges, not post centres.
-    const offset=s.eleven?postR:0;
-    for(const x of [left,right])for(const y of [goalTop-offset,goalBottom+offset]){
+    for(const x of [left,right])for(const y of [goalTop,goalBottom]){
       const t=hit(b,x,y,x,y,r+postR);
-      if(t<=1&&(!s.eleven||height(t)+r<=pitch.goalHeight+postR))check(t,'post',{x,y});
-    }
-    if(s.eleven&&Math.max(b.oz,b.z)+2*r>=pitch.goalHeight){
-      // A crossbar is a cylinder in the x/z plane, with its underside
-      // 2.44 m above the turf. Sweep the ball centre against both bars.
-      const path={ox:b.ox,oy:b.oz+r,x:b.x,y:b.z+r};
-      const z=pitch.goalHeight+postR;
-      for(const x of [left,right]){
-        const t=hit(path,x,z,x,z,r+postR),y=b.oy+(b.y-b.oy)*t;
-        if(t<=1&&y>=goalTop-postR&&y<=goalBottom+postR)check(t,'bar',{x,z});
-      }
+      if(t<=1)check(t,'post',{x,y});
     }
     if(!p||!p.gk){
       for(const q of s.players){
@@ -638,61 +640,23 @@ window.Five=(()=>{
         if(p&&s.shield>0&&(!q.gk||s.level===2)&&!(q.tackle>0))continue;
         if(f?.from===q&&f.elapsed<.17)continue;
         if(f?.kind==='shot'&&f.from.team===q.team)continue;
-        const stretch=s.eleven&&q.gk?pitch.unit*.58*q.dive:0;
-        const reach=q.reach+stretch;
-        const t=hit(b,q.ox,q.oy,q.x,q.y,r+reach);
-        if(t>1||t>=time)continue;
-        if(!s.eleven||Math.max(b.oz,b.z)<.48*pitch.unit){check(t,'take',q);continue}
-        // A foot reaches farther than a chest or head. A descending ball
-        // can first enter the reach of a player already under its path.
-        const hands=q.gk&&Math.abs(b.x-(q.team?right:left))<=16.5*pitch.unit&&
-          Math.abs(b.y-mid)<=20.16*pitch.unit;
-        const body=(h,radius)=>{
-          const limit=h*pitch.unit;
-          if(Math.min(b.z,b.oz)>limit)return;
-          let u=radius===reach?t:hit(b,q.ox,q.oy,q.x,q.y,r+radius);
-          if(u>1||u>=time)return;
-          if(height(u)>limit){
-            if(b.z>=b.oz)return;
-            u=(b.oz-limit)/(b.oz-b.z);
-            const dx=b.ox-q.ox+(b.x-b.ox-q.x+q.ox)*u;
-            const dy=b.oy-q.oy+(b.y-b.oy-q.y+q.oy)*u;
-            if(dx*dx+dy*dy>(r+radius)**2)return;
-          }
-          check(u,'take',q);
-        };
-        if(hands){
-          body(1.35,reach);body(2.08,.84*pitch.unit+stretch);body(2.35,.55*pitch.unit);
-        }else{
-          body(.48,reach);body(1.35,.47*pitch.unit);body(1.78,.3*pitch.unit);
-        }
+        check(hit(b,q.ox,q.oy,q.x,q.y,r+q.reach),'take',q);
       }
     }
     if(!kind)return;
     b.x=b.ox+time*(b.x-b.ox);b.y=b.oy+time*(b.y-b.oy);
-    if(s.eleven)b.z=height(time);
     if(kind==='take')acquire(s,who);
-    else if(kind==='bar'){
-      const dx=b.x-who.x,dz=b.z+r-who.z,d=Math.hypot(dx,dz)||1;
-      const nx=dx/d,nz=dz/d,u=f?.vx??p.vx,w=f?.vz||0;
-      const k=2*Math.min(0,u*nx+w*nz);
-      b.x=who.x+nx*(r+postR+.02);b.z=who.z-r+nz*(r+postR+.02);
-      s.flight={kind:'loose',from:s.lastTouch,receiver:null,
-        vx:(u-k*nx)*.68,vy:(f?.vy??p.vy)*.8,vz:(w-k*nz)*.68,elapsed:0};
-      s.owner=null;s.aim=s.target=null;message(s,'bar');
-    }
     else if(kind==='post'){
       const d=dist(b,who)||1,nx=(b.x-who.x)/d,ny=(b.y-who.y)/d;
       const u=f?.vx??p.vx,v=f?.vy??p.vy,k=2*Math.min(0,u*nx+v*ny);
       b.x=who.x+nx*(r+postR+.2);b.y=who.y+ny*(r+postR+.2);
       s.flight={kind:'loose',from:s.lastTouch,receiver:null,vx:(u-k*nx)*.68,vy:(v-k*ny)*.68,elapsed:0};
-      if(s.eleven)s.flight.vz=(f?.vz||0)*.8;
       s.owner=null;s.aim=s.target=null;message(s,'post');
-    }else if(kind==='end'&&b.y>goalTop&&b.y<goalBottom&&
-      (!s.eleven||b.z+2*r<=pitch.goalHeight))score(s,b.x>500?0:1);
+    }else if(kind==='end'&&b.y>goalTop&&b.y<goalBottom)score(s,b.x>500?0:1);
     else restart(s,kind==='side');
   }
   function carry(s,p,dt){
+    if(s.eleven)return window.BallControl.carry(s,p,dt);
     const b=s.ball;
     // A touch at each forward footfall. Between taps the ball runs ahead,
     // loses pace on the turf and is caught by the next stride. A sprint
@@ -701,9 +665,8 @@ window.Five=(()=>{
     const sprint=p===s.user&&s.dash;
     // The shallower second half keeps even sprint touches rolling forward.
     const roll=2.598*phase*(1-phase)*(2-phase);
-    const scale=s.eleven ? .6*pitch.unit/22 : 1;
-    const reach=scale*(p.gk?18:22+p.speed*((s.eleven&&sprint?24:sprint?13:8)*roll-4));
-    const side=p.gk?0:p.speed*Math.sin(p.step)*3.1*scale;
+    const reach=p.gk?18:22+p.speed*((sprint?13:8)*roll-4);
+    const side=p.gk?0:p.speed*Math.sin(p.step)*3.1;
     const dx=p.gk?sign(p):p.dx,dy=p.gk?0:p.dy;
     const forward=reach*dx-side*dy,across=reach*dy+side*dx;
     // Keep the incoming contact point and cushion the first touch. Keeper
@@ -712,43 +675,27 @@ window.Five=(()=>{
     const mix=catchTime*catchTime*(3-2*catchTime);
     const x=p.x+forward+(p.touchX-forward)*mix;
     const y=p.y+across+(p.touchY-across)*mix;
-    const gain=Math.min(1,dt*(s.eleven?pace(14):570)/(Math.hypot(x-b.x,y-b.y)||1));
+    const gain=Math.min(1,dt*570/(Math.hypot(x-b.x,y-b.y)||1));
     b.x+=(x-b.x)*gain;b.y+=(y-b.y)*gain;
-    if(s.eleven){
-      b.z=(p.touchZ||0)*mix;
-      if(p.contact)p.contact.z=b.z;
-    }
     if(p.contact){p.contact.x=b.x;p.contact.y=b.y}
     if(s.trail.length)s.trail.shift();
   }
-  function net(s){
+  function net(s,dt){
+    if(s.eleven)return window.NetPhysics.step(s,dt);
     const b=s.ball,n=s.net;
     if(!n||s.phaseTime>.7)return;
     // A damped rebound inside the net starts only after the whole ball
     // crossed the line. Nothing here participates in scoring.
     const t=s.phaseTime,dir=s.scorer?-1:1;
-    const pocket=s.eleven?clamp(Math.abs(n.vx)*.038,3,(pitch.netDepth-2*s.radius)/1.4):clamp(Math.abs(n.vx)*.031,11,21);
+    const pocket=clamp(Math.abs(n.vx)*.031,11,21);
     const x=n.x+dir*pocket*(1-Math.exp(-8*t)*Math.cos(23*t));
-    const y=clamp(n.y+n.vy*(1-Math.exp(-16*t))/16,s.eleven?pitch.goalTop+s.radius:284,s.eleven?pitch.goalBottom-s.radius:404);
+    const y=clamp(n.y+n.vy*(1-Math.exp(-16*t))/16,284,404);
     b.angle+=Math.hypot(x-b.x,y-b.y)/s.radius;
     b.x=x;b.y=y;
-    if(s.eleven)b.z=clamp(n.z+n.vz*(1-Math.exp(-16*t))/16-.5*pace(gravity)*t*t,0,pitch.goalHeight-2*s.radius);
   }
-  function rise(b,f,dt){
-    const g=pace(gravity),v=f.vz||0;
-    const z=b.z+(v-.5*g*dt)*dt;
-    if(z>0){b.z=z;f.vz=v-g*dt;return}
-    // Resolve turf contact within the fixed step. The first hop loses
-    // speed in both planes, then low rebounds settle to a rolling ball.
-    const impact=Math.sqrt(v*v+2*g*b.z);
-    const remaining=clamp(dt-(v+impact)/g,0,dt),bounce=.45*impact;
-    f.bounces=(f.bounces||0)+1;
-    f.vx*=.8;f.vy*=.8;
-    if(bounce<pace(.8)){b.z=f.vz=0;f.drag=.29;return}
-    b.z=remaining*(bounce-.5*g*remaining);
-    f.vz=bounce-g*remaining;
-  }
+  const physicsHooks={acquire,score,restart,select,nearest,message,run};
   function roll(s,dt){
+    if(s.eleven)return window.BallPhysics.step(s,dt,physicsHooks);
     const b=s.ball,p=s.owner,f=s.flight;
     b.ox=b.x;b.oy=b.y;b.oz=b.z;
     if(p){
@@ -759,7 +706,6 @@ window.Five=(()=>{
       const k=Math.exp(-drag*dt),step=drag?(1-k)/drag:dt;
       b.x+=f.vx*step;b.y+=f.vy*step;
       f.vx*=k;f.vy*=k;
-      if(s.eleven&&(f.vz||b.z))rise(b,f,dt);
       if(f.kind==='pass')f.travel=(f.travel||0)+Math.hypot(b.x-b.ox,b.y-b.oy);
       if(f.kind==='pass'&&f.travel>f.range+36){
         f.kind='loose';f.receiver=null;
@@ -783,7 +729,7 @@ window.Five=(()=>{
     s.phaseTime+=dt;
     const until=s.seconds*s.half;
     if(s.phase==='goal'||s.phase==='restart'){
-      if(s.phase==='goal')net(s);
+      if(s.phase==='goal')net(s,dt);
       if(s.phaseTime<(s.phase==='goal'?1.65:s.setPiece?1.55:.72))return;
       if((s.drill&&!s.setPiece)||(s.clock>=until&&s.setPiece?.kind!=='penalty'))return interval(s);
       if(s.phase==='goal')kickoff(s,1-s.scorer);
@@ -812,7 +758,9 @@ window.Five=(()=>{
     think(s,dt);moveAll(s,dt);
     if(s.setPiece)return;
     roll(s,dt);
-    if(s.clock>=until&&s.phase!=='goal'&&s.flight?.kind!=='shot')interval(s);
+    // A deflected last kick can still cross the line before play ends.
+    const liveRebound=s.flight?.shotBy&&s.flight.elapsed<1.5;
+    if(s.clock>=until&&s.phase!=='goal'&&s.flight?.kind!=='shot'&&!liveRebound)interval(s);
   }
   function advance(s,dt){
     if(!Number.isFinite(dt)||dt<=0)return;

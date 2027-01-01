@@ -1,7 +1,7 @@
 // Contact judgement and Law 13 / 14 restart geometry for either direction.
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
-for(const file of ['soccer','squad','five-ai','referee','five'])await import('./'+file+'.js');
+for(const file of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five'])await import('./'+file+'.js');
 const g=PitchScale,m=g.unit,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)/m;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' differs from '+b);
 function fixture(team,kid=false){
