@@ -77,6 +77,12 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       F.kick(s,k.kind,k.power,k.vector,k.receiver,k.goalY);
     }
   }
+  function finishPass(){
+    if(!queued)return;
+    const k=queued;queued=null;
+    if(enabled())fire(k);
+    light();
+  }
   function order(kind,power,vector,receiver=null,goalY=null){
     const player=waitingFor();
     if(!player||player.team!==0||player.gk||player===receiver)return;
@@ -282,10 +288,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(g.dash)press('pad-dash','dash',ms);else release('pad-dash');
       if(!attack&&g.matchup)press('pad-contain','shoot',ms);else release('pad-contain');
     }
-    if(queued&&!passInFlight()){
-      const k=queued;queued=null;
-      fire(k);light();
-    }
+    if(queued&&!passInFlight())finishPass();
     if(s.eleven&&attack&&!penalty&&drag&&!drag.moved&&drag.player&&drag.source===s.owner&&
         drag.player!==s.owner&&!charging&&ms-drag.start>=longTap){
       drag.preview=true;F.aim(s,'loft',.55,{},drag.player);
@@ -295,5 +298,5 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       else if(!s.flight)F.aim(s,charging.kind,power(ms),aim(ms));
     }
   }
-  return {poll,clear};
+  return {poll,clear,finishPass};
 };

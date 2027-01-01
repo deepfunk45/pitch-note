@@ -90,6 +90,10 @@ body.match-focus :is(header.top,footer){display:none}
 .five-how p+p{margin-top:6px}
 .five-lesson{background:var(--light);padding:10px 13px;border-radius:10px;color:#174497;font-weight:650}
 .five-scorers{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:13px;overflow-wrap:anywhere}
+/* Keep resume next to the speed settings, above the longer control guide. */
+.five-report:has(.five-how){display:flex;flex-direction:column}
+.five-report .five-how{order:1}
+.five-report:has(.five-how) .five-links{order:2}
 .five-report .five-go{min-height:48px}
 .five-report .five-links{justify-content:space-around;margin-top:4px}
 @media(orientation:portrait),(max-width:529px){

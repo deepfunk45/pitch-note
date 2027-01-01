@@ -113,4 +113,17 @@ for(let i=0;i<150&&!s.stats[0].shots;i++){
   clock+=10;F.advance(s,.01);ctrl.poll(clock);
 }
 assert(s.stats[0].completed===1&&s.stats[0].shots===1);
+// Process the queued finish in the contact step, not at the next render.
+for(const rate of F.tempos){
+  let x;
+  for(const fps of [20,60,120]){
+    reset();F.setTempo(s,rate);
+    key('x',70);key('z',65);
+    assert(s.flight?.kind==='pass'&&s.stats[0].shots===0);
+    for(let i=0;i<fps;i++)F.advance(s,1/fps,ctrl.finishPass);
+    assert(s.stats[0].completed===1&&s.stats[0].shots===1);
+    if(x!=null)assert.equal(s.ball.x,x);
+    x=s.ball.x;
+  }
+}
 console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');

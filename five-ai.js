@@ -94,7 +94,7 @@ window.FiveAI=(()=>{
   function support(s,p,rate){
     const b=s.ball,x=local(p,b.x),y=b.y-mid;
     const side=p.slot===2?-1:1;
-    const wave=Math.sin(s.clock*1.6+p.slot*2);
+    const wave=Math.sin((s.motionTime??s.clock)*1.6+p.slot*2);
     let u,v;
     if(p.slot===1){
       // Cover the centre against a counter, but give the wing a return pass.
@@ -146,7 +146,7 @@ window.FiveAI=(()=>{
   function shape(s,p,rate,own){
     const b=s.ball,x=local(p,b.x),y=b.y-mid;
     const side=Math.sign(p.home.y-mid),near=clamp(side*y/160,0,1);
-    const wave=Math.sin(s.clock*1.36+p.slot*2.1);
+    const wave=Math.sin((s.motionTime??s.clock)*1.36+p.slot*2.1);
     const back=own?clamp(111+.485*x,197,508):clamp(84+.42*x,166,440);
     let u,v;
     if(own){
@@ -217,7 +217,7 @@ window.FiveAI=(()=>{
   function organise(s,team,old){
     const a=s.owner,b=s.ball,m=pitch.unit;
     if(!a||a.gk||a.team===team)return null;
-    if(old?.carrier===a&&old.next>s.clock&&old.press.recover<=0)return old;
+    if(old?.carrier===a&&old.next>(s.motionTime??s.clock)&&old.press.recover<=0)return old;
     const skill=team?level(s):1;
     const gx=(team?pitch.right:pitch.left)-b.x,gy=mid-b.y;
     const range=Math.hypot(gx,gy)||1,nx=gx/range,ny=gy/range;
@@ -272,7 +272,7 @@ window.FiveAI=(()=>{
       const recovery=clamp(2.55+.24*best+1.3*threat+box,3,sprint-.85*front);
       support=move(cover,local(cover,cx),cy,rateFor(recovery));
     }
-    return {carrier:a,press,close,cover,support,threat,box,next:s.clock+[.26,.18,.115][skill]};
+    return {carrier:a,press,close,cover,support,threat,box,next:(s.motionTime??s.clock)+[.26,.18,.115][skill]};
   }
   function mark(s){
     s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));

@@ -37,10 +37,10 @@
 .xi-assign b{display:inline-flex;align-items:center;border-radius:6px;color:#a2381c;background:#ffede7;padding:2px 7px;font-size:13px;white-space:nowrap}
 .xi-assign>div+div b{background:#e7efff;color:#154eb8}
 .xi-tally{color:#57677f;font-size:12px;font-weight:700}
-.five-config .five-group:has([data-choice=showRoles]),.five-report .five-group:has([data-choice=showRoles]){display:flex;align-items:center;gap:6px;background:#eef2fa;border-radius:12px;margin:0 0 14px;padding-left:10px}
-.five-group:has([data-choice=showRoles]) strong{font-size:13px;white-space:nowrap}
-.five-group:has([data-choice=showRoles]) div{flex:1;margin:0;min-width:0}
-.five-group:has([data-choice=showRoles]) button{font-size:13px;min-height:38px}
+.five-config .five-group.inline-choice,.five-report .five-group.inline-choice{display:flex;align-items:center;gap:6px;background:#eef2fa;border-radius:12px;margin:0 0 14px;padding-left:10px}
+.five-group.inline-choice strong{font-size:13px;white-space:nowrap}
+.five-group.inline-choice div{flex:1;margin:0;min-width:0}
+.five-group.inline-choice button{font-size:13px;min-height:38px}
 .five-title:has(.xi-switch){margin-bottom:14px}
 .five-board:has(.xi-field) .five-pair{padding-block:12px}
 .five-board:has(.xi-field) .five-badge{width:clamp(23px,3.3vw,38px)}
@@ -85,9 +85,9 @@
   .xi-switch button{font-size:13px;min-height:34px;padding:0 12px}
   .five-board:has(.xi-field) .five-lower{padding:10px;gap:4px}
   .five-board:has(.xi-field) .five-pair{padding-block:7px;font-size:14px}
-  .five-board:has(.xi-field) .five-config .camera-options,.five-config .five-group:has([data-choice=showRoles]){margin-bottom:7px}
-  .five-board:has(.xi-field) .five-group strong,.five-group:has([data-choice=showRoles]) button{font-size:12px}
-  .five-config .five-group:has([data-choice=showRoles]){padding-left:7px;gap:3px}
+  .five-board:has(.xi-field) .five-config .camera-options,.five-config .five-group.inline-choice{margin-bottom:7px}
+  .five-board:has(.xi-field) .five-group strong,.five-group.inline-choice button{font-size:12px}
+  .five-config .five-group.inline-choice{padding-left:7px;gap:3px}
   .xi-name{font-size:14px;column-gap:6px}
   .xi-inspect{padding:10px}
   .xi-summary{padding:9px 1px 0}

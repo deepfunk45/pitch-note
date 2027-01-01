@@ -5,8 +5,12 @@ window.Five=(()=>{
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const tick=1/120, left=85,right=915,top=82,bottom=606,mid=344;
   const small={top,bottom,goalTop:270,goalBottom:418,postR:3.7,halfLine:1.8};
-  // One second of XI play uses a second of running and ball travel.
-  // Match length only sets the whistle time.
+  // The simulation always integrates 1/120 s at a time. Match speed
+  // changes how often that happens, never the contact or gravity step.
+  const tempos=Object.freeze([1,1.25,1.45]);
+  function setTempo(s,rate){
+    s.tempo=!s.drill&&tempos.includes(rate)?rate:1;
+  }
   const pitch=window.PitchScale;
   const pace=mps=>mps*pitch.unit;
   const gravity=9.81,airDrag=.072,shotDrag=.065;
@@ -38,7 +42,7 @@ window.Five=(()=>{
         eleven,reach:eleven?(slot ? .90 : 1.05)*pitch.unit:(slot?28.5:36.5)-radius};
     }));
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
-      flight:null,target:null,aim:null,trail:[],acc:0,clock:0,half:1,phase:'ready',phaseTime:0,
+      flight:null,target:null,aim:null,trail:[],acc:0,clock:0,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
       goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0})),
       input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     kickoff(s,0);return s;
@@ -372,7 +376,10 @@ window.Five=(()=>{
     if(loft||s.eleven&&shot)speed=a.speed;
     else if(s.eleven){
       const distance=d/pitch.unit;
-      speed=pace(Math.min(26,8+6*power+distance*.26));
+      // Put more weight on a pass to feet. A through pass still follows
+      // the runner's actual arrival time and a lob its original arc.
+      const firm=a.kind==='pass'&&s.tempo>1?1.1:1;
+      speed=pace(Math.min(26,(8+6*power+distance*.26)*firm));
       if(a.kind==='through'){
         // Account for the time to accelerate. A standing runner should be
         // able to meet a well weighted pass into an unmarked channel.
@@ -438,12 +445,15 @@ window.Five=(()=>{
     // Leave room to brake at a target, especially for short supporting steps.
     if(p.eleven)speed=Math.min(pace(p.gk?5.2:8.4),speed*pace(5.9)/188);
     const manual=p.eleven&&!p.gk&&control;
-    const brake=p.eleven?pace(p.gk?16:manual?15:9.5):p.gk?2600:1760;
+    // A quicker plant when changing direction, with momentum preserved
+    // until the player brakes. Do not grant a higher sprint speed.
+    const quick=manual&&control.tempo>1;
+    const brake=p.eleven?pace(p.gk?16:quick?19:manual?15:9.5):p.gk?2600:1760;
     const v=Math.min(speed,d/dt,Math.sqrt(2*brake*d));
     const ax=(x-p.x)*v/d-p.vx,ay=(y-p.y)*v/d-p.vy;
     // Push harder in the first few strides. Steering still changes velocity
     // through a bounded impulse, including when turning back at full speed.
-    const push=manual?(control.dash?5.2:3)*(1-p.speed):0;
+    const push=manual?((control.dash?5.2:3)+(quick?2.8:0))*(1-p.speed):0;
     const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:p.eleven?pace(6.8+push):1320;
     const k=Math.min(1,dt*accel/(Math.hypot(ax,ay)||1));
     p.vx+=ax*k;p.vy+=ay*k;
@@ -605,7 +615,7 @@ window.Five=(()=>{
   // No goals or results from these sessions are written to the match record.
   function practice(s,kind){
     if(!s.eleven||!['loft','fk','pk'].includes(kind))return;
-    s.drill=kind;
+    s.drill=kind;setTempo(s,1);
     const [blue,red]=s.teams,flank=s.random()<.5?-1:1;
     const place=(p,x,y)=>{
       resetPose(p);
@@ -790,8 +800,8 @@ window.Five=(()=>{
     s.setPiece=null;
     phase(s,s.half===1&&!s.drill?'half':'end');message(s,'whistle');
   }
-  function step(s,dt){
-    s.phaseTime+=dt;
+  function step(s,dt,elapsed){
+    s.phaseTime+=elapsed;
     const until=s.seconds*s.half;
     if(s.phase==='goal'||s.phase==='restart'){
       if(s.phase==='goal')net(s,dt);
@@ -824,7 +834,10 @@ window.Five=(()=>{
       if(s.owner?.gk)carry(s,s.owner,dt);
       return;
     }
-    const live=Math.min(dt,until-s.clock);
+    // Count real seconds towards the whistle, possession and the HUD.
+    // Decisions and supporting runs follow the simulated ball instead.
+    s.motionTime+=dt;
+    const live=Math.min(elapsed,until-s.clock);
     s.clock=Math.min(until,s.clock+live);
     s.stats[s.possession].time+=live;
     s.shield-=dt;
@@ -835,13 +848,21 @@ window.Five=(()=>{
     const liveRebound=s.flight?.shotBy&&s.flight.elapsed<1.5;
     if(s.clock>=until&&s.phase!=='goal'&&s.flight?.kind!=='shot'&&!liveRebound)interval(s);
   }
-  function advance(s,dt){
+  function advance(s,dt,onPassEnd){
     if(!Number.isFinite(dt)||dt<=0)return;
     s.acc+=dt;
-    while(s.acc+1e-10>=tick){
-      if(!['play','restart','goal'].includes(s.phase)){s.acc=0;return}
-      s.acc-=tick;step(s,tick);
+    while(true){
+      if(s.phase!=='play'&&s.phase!=='restart'&&s.phase!=='goal'){s.acc=0;return}
+      // Check again inside the loop: a foul or goal can land mid-frame.
+      const live=s.phase==='play'&&!s.setPiece&&!s.kickoffTaker;
+      const elapsed=live?tick/s.tempo:tick;
+      if(s.acc+1e-10<elapsed)return;
+      const pass=onPassEnd&&s.flight?.kind==='pass'?s.flight:null;
+      s.acc-=elapsed;step(s,tick,elapsed);
+      // Resolve buffered one-touch input at contact, even when several
+      // physics steps fit between successive frames on a slower screen.
+      if(pass&&s.flight!==pass)onPassEnd();
     }
   }
-  return {make,start,advance,select,change,direction,run,kick,aim,needsPass,suggestion,tackle,practice};
+  return {make,start,advance,tempos,setTempo,select,change,direction,run,kick,aim,needsPass,suggestion,tackle,practice};
 })();
