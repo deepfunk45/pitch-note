@@ -266,7 +266,7 @@ window.FiveScreen=(()=>{
       const rec=Playbook.read(kid),reduced=matchMedia('(prefers-reduced-motion: reduce)');
       if(rec.sound&&!Match.enableAudio(true))rec.sound=false;
       const easy=cfg.level===0;
-      let raf=0,paused=false,last=0,finished=false;
+      let raf=0,paused=false,last=0,ending;
       const opening=()=>s.phase==='play'&&s.kickoffTaker===s.user;
       const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
       document.body.classList.add('match-focus');
@@ -306,7 +306,8 @@ window.FiveScreen=(()=>{
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();Match.stopWhistle();if(modal.open)modal.close()};
       window.PadUI?.mount(root,signal,{resize(){
         draw.resize();
-        if(paused||s.phase==='half'||s.phase==='end')draw(s,lastPaint*.001,reduced.matches);
+        if(ending)ending.redraw();
+        else if(paused||s.phase==='half'||s.phase==='end')draw(s,lastPaint*.001,reduced.matches);
       }});
       function audioUI(){
         const b=$('[data-sound]');
@@ -404,6 +405,8 @@ window.FiveScreen=(()=>{
         update(status,strip);
         call.hidden=stripOnly||!label;call.classList.toggle('major',goal||restart);
         call.classList.toggle('offence',!!foul);
+        call.classList.toggle('goal-ribbon',goal);
+        call.classList.toggle('goal-away',goal&&!!s.scorer);
         if(foul){
           const line=piece.kind==='indirect'?(piece.team?'ベイシティ':'マリノス')+'　'+restartName(piece):
             calls[piece.reason]+' → '+restartName(piece)+(piece.recalled?txt('に戻る','に もどる'):'');
@@ -444,20 +447,25 @@ window.FiveScreen=(()=>{
           if(!modal.open)modal.showModal();
           return;
         }
-        const result=s.score[0]===s.score[1]?1:s.score[0]>s.score[1]?0:2;
-        if(end&&!finished&&!drill){
+        const [id,tip]=review();
+        if(end){
+          if(ending)return;
+          // Persist once at the final whistle, even if the user navigates
+          // away before the last camera shot has finished.
+          const result=s.score[0]===s.score[1]?1:s.score[0]>s.score[1]?0:2;
           const fresh=settings(kid);
           cfg.record=fresh.record;cfg.recordXI=fresh.recordXI;
-          finished=true;cfg[eleven?'recordXI':'record'][result]++;save();note('match',-1);
+          cfg[eleven?'recordXI':'record'][result]++;save();note('match',-1);
+          Match.finalCrowd(rec,result);
+          const training='<a href="#play/'+course+'/'+id+'">'+icon('controller',18)+Playbook.drills[id-1].title[+kid]+icon('arrow',15)+'</a>';
+          ending=window.FullTime.start({s,result,root,modal,draw,kid,badge,format:format(),tip,training,gamesLink,reduced,signal});
+          return;
         }
-        const title=end?[txt('勝利！','かった！'),txt('引き分け','ひきわけ'),txt('敗戦','まけたね')][result]:
-          halfTime?'ハーフタイム':txt('一時停止','おやすみ');
-        const [id,tip]=review();
-        const [a,b]=s.stats;
-        const row=(label,h,v)=>'<div><b>'+h+'</b><span>'+label+'</span><b>'+v+'</b></div>';
+        const title=halfTime?'ハーフタイム':txt('一時停止','おやすみ');
+        const row=([label,h,v])=>'<div><b>'+h+'</b><span>'+label+'</span><b>'+v+'</b></div>';
         const scorer=s.goals.filter(g=>!g.team).map(g=>g.own?'オウンゴール':tag(Q.byNum.get(g.num)));
-        const possession=Math.round(a.time/Math.max(.01,a.time+b.time)*100);
         modal.classList.remove('xi-modal');
+        modal.classList.toggle('ft-half',halfTime);
         modal.innerHTML='<div class="five-report"><h2 id="five-status">'+title+'</h2>'+
           '<div class="five-result"><span>マリノス</span><b>'+points()+'</b><span>ベイシティ</span></div>'+
           (!drill&&(paused||halfTime)?tempo():'')+
@@ -470,19 +478,17 @@ window.FiveScreen=(()=>{
             '<p>'+txt('守備　Z 対応で待ち、X プレスで奪う。C で選手切替。','「ふさぐ」で まって「よせる」で とろう。「かえる」で ちかい こへ。')+'</p>'+
             '<p>'+(eleven?txt('V で攻撃時は浮き球、守備時はタックル。味方の長押しでも浮き球。','「うかす」で とおくへ パス。タックルは ボールを ねらおう！'):txt('V で浮き球やクロス。','V で ボールを うかそう！'))+'</p>'+
             (kid?'':'<p>Shift ダッシュ　P 一時停止</p>')+'</div>':
-          '<div class="five-stats">'+row('シュート',a.shots,b.shots)+row(txt('パス成功 / 試行','パス せいこう'),kid?a.completed:a.completed+' / '+a.passes,kid?b.completed:b.completed+' / '+b.passes)+
-          row(txt('GKセーブ','セーブ'),a.saves,b.saves)+row(txt('浮き球','うかした パス'),a.lofts,b.lofts)+(eleven?row('ファウル',a.fouls,b.fouls):'')+(kid?'':row('ボール保持',possession+'%',(100-possession)+'%'))+'</div>'+
+          '<div class="five-stats">'+window.FullTime.stats(s,kid).map(row).join('')+'</div>'+
           (scorer.length?'<div class="five-scorers">'+icon('football',16)+[...new Set(scorer)].map(name=>name+(scorer.filter(x=>x===name).length>1?' ×'+scorer.filter(x=>x===name).length:'')).join('　')+'</div>':'')+
           '<p class="five-lesson">'+tip+'</p>')+
-          '<button class="five-go" data-five="'+(end?'go':'continue')+'" autofocus>'+icon(end?'redo':'resume')+(end?txt('再戦する','もう いっかい'):halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける'))+'</button>'+
-          '<div class="five-links">'+gamesLink+'<button data-five="lobby">'+(end?txt('編成に戻る','チームへ'):drill?txt('練習をやめて編成へ','やめて チームへ'):txt('試合をやめて編成へ','やめて チームへ'))+'</button>'+
-          (end?'<a href="#play/'+course+'/'+id+'">'+icon('controller',18)+Playbook.drills[id-1].title[+kid]+'</a>':'')+'</div></div>';
+          '<button class="five-go" data-five="continue" autofocus>'+icon('resume')+(halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける'))+'</button>'+
+          '<div class="five-links">'+gamesLink+'<button data-five="lobby">'+(drill?txt('練習をやめて編成へ','やめて チームへ'):txt('試合をやめて編成へ','やめて チームへ'))+'</button></div></div>';
         if(!modal.open)modal.showModal();
         modal.scrollTop=0;
       }
       function resume(){
         if(!drill)F.setTempo(s,cfg.tempo);
-        if(s.phase==='half'){Match.stopWhistle();F.start(s)}
+        if(s.phase==='half'){modal.classList.remove('ft-half');Match.stopWhistle();F.start(s)}
         cameraUI();paused=false;last=0;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
       }
       function pause(){

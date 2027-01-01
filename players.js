@@ -331,7 +331,12 @@
     // Show the short adjustment steps too. Keep phase tied to ground
     // travel and settle into the same low stance used for the first touch.
     const meet=gk?0:Math.max(trap,smooth(pose.receive||0)*(1-.65*speed));
-    const stance=gk ? .32+ready*.68 : load*.36+meet*.3;
+    // Ease out of the ready stance after the whistle. Defeated players
+    // fold at the hips, others catch their breath or salute the stand.
+    const reaction=smooth(pose.reaction||0);
+    const bow=pose.outcome<0?reaction*(.77+.11*(num%3)):0;
+    const salute=pose.outcome>0?reaction:0;
+    const stance=gk ? (.32+ready*.68)*(1-reaction) : load*.36+meet*.3;
     const strideSpeed=pose.receive!=null ? .18 : .44-.26*meet;
     const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-kick*.85)*(1-overhead)*(1-lunge);
     const phase=p.step||0,wave=Math.sin(phase);
@@ -347,9 +352,9 @@
     // precisely the same pose. Suppress it while controlling or striking.
     const still=cheer||contact?0:1-clamp(run+swing+windup+trap+dive+overhead+lunge);
     const rest=still*Math.sin(.84*t+num*1.76+team);
-    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+hop*7-1.9*windup-11*lunge-2.1*turn*turn;
+    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+hop*7-1.9*windup-11*lunge-2.1*turn*turn-3.4*bow;
     const lean=1.8+rest*1.1+run*(1.8+3.3*speed)+stance*3+windup*4.5-5*swing+
-      overhead*(15*smooth(release/.5)-5)+lunge*4;
+      overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute;
     const shift=1.4*rest-.8*stride+turn*1.6;
     let hip=project(0,shift,hipHeight);
     let neck=project(lean,shift-1.8*swing+windup+turn*4.8,hipHeight+22+breath-.026*lean*lean);
@@ -381,7 +386,7 @@
     const gaze=heading+clamp(Math.atan2(Math.sin(view),Math.cos(view)),-.86,.86)*
       (ball||tossing||cheer?0:gk?.46:.82-.38*speed);
     const gx=Math.cos(gaze),gy=Math.sin(gaze);
-    const skull=offset(neck,(neck.x-hip.x)*.17+gx*1.27,-6.1+gy*.5+trap*1.3+overhead*.5);
+    const skull=offset(neck,(neck.x-hip.x)*.17+gx*1.27+dx*bow*3,-6.1+gy*.5+trap*1.3+overhead*.5+bow*3);
     const legs=[],arms=[];
     // Counter-rotation of the shoulders. The shoulders open towards the
     // camera when waiting for a pass, then square up into a sprint.
@@ -461,7 +466,7 @@
 
       const shoulder=offset(neck,-side*front*6.7,3.2+side*across*3.3);
       const armStep=-stride*side;
-      const guard=gk ? .46+.54*ready : 0;
+      const guard=gk ? (.46+.54*ready)*(1-reaction) : 0;
       const balance=(side<0?windup+swing:lunge)+.48*meet;
       const backswing=side>0?swing+windup:lunge;
       const shoulderAngle=-.18+armStep*.94-run*.29+side*.17*rest+.48*balance-.7*backswing;
@@ -473,7 +478,24 @@
       let elbow=offset(shoulder,upper.x,upper.y);
       let wrist=offset(elbow,lower.x,lower.y);
       let fist=offset(wrist,.26*lower.x,.26*lower.y-.74*run);
-      if(cheer){
+      if(salute){
+        // A staggered lift with a short fist pump. Swing the joints through
+        // arcs so the upper arm and forearm retain their lengths.
+        const pulse=Math.sin(5*t+num+side*.4);
+        const angle=salute*(2.28+.1*pulse+.1*side);
+        const fore=salute*(2.86+.27*pulse);
+        const outward=front>0?-side:side;
+        const raise=(joint,a,length)=>offset(joint,outward*Math.sin(a)*length,Math.cos(a)*length);
+        elbow=mid(elbow,raise(shoulder,angle,11),salute);
+        wrist=mid(wrist,raise(elbow,fore,10),salute);
+        fist=mid(fist,raise(wrist,fore,3.1),salute);
+      }else if(reaction){
+        // Hands at the hips on a draw, lower towards the thighs on a loss.
+        const hand=project(2+6*bow,side*(6.5-bow),hipHeight+1.5-8*bow);
+        elbow=mid(elbow,project(lean*.36-5,side*(12-3*bow),hipHeight+9-6*bow),reaction);
+        fist=mid(fist,hand,reaction);
+        wrist=mid(elbow,fist,.78);
+      }else if(cheer){
         elbow=offset(shoulder,side*8,-6);
         wrist=offset(elbow,side*3,-9);fist=offset(wrist,side,-2.5);
       }else if(tossing){

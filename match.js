@@ -33,14 +33,15 @@ window.Match=(()=>{
     whistle:[0,.41],foul:[.416,.56],drillEnd:[0,.41],
     halfTime:[0,.98],fullTime:[0,2.41]
   };
-  let whistleBuffer,playing,sequence=0;
+  let whistleBuffer,crowdBuffer,playing,crowd,sequence=0;
   function stopWhistle(){
     sequence++; // Also invalidate a pending load on mute, replay or navigation.
-    if(!playing)return;
-    const {source,gain}=playing,now=audio.currentTime;
-    playing=null;
-    gain.gain.setTargetAtTime(0,now,.004);
-    source.stop(now+.025);
+    for(const sound of [playing,crowd]){
+      if(!sound)continue;
+      sound.gain.gain.setTargetAtTime(0,audio.currentTime,.004);
+      sound.source.stop(audio.currentTime+.025);
+    }
+    playing=crowd=null;
   }
   async function loadWhistle(){
     const response=await fetch(document.documentElement.dataset.whistle);
@@ -68,6 +69,68 @@ window.Match=(()=>{
       source.start(audio.currentTime,...cue);
       playing={source,gain};
     }catch{ /* Audio interruptions must not interrupt play. */ }
+  }
+  // Broad resonant noise makes a bank of distant voices, or a sharp
+  // handclap with a shorter decay. Render everything into one stereo cue.
+  const crowdRate=16000,crowdLength=3.75;
+  function crowdBand(data,start,end,k,amp,lift,decay){
+    let low=0,band=0;
+    for(let i=start;i<end;i++){
+      const step=k+lift*Math.min(crowdRate,i);
+      low+=step*band;
+      band+=step*(Math.random()*2-1-low-.38*band);
+      data[i]+=amp*band;
+      amp*=decay;
+    }
+  }
+  function stand(data){
+    // Overlapping vowel bands rise as the crowd stands up.
+    for(const [hz,level] of [[320,.2],[620,.17],[1080,.09]]){
+      const k=2*Math.sin(Math.PI*hz/crowdRate);
+      crowdBand(data,0,data.length,k,level,k*.15/crowdRate,1);
+    }
+    // Each spectator claps at a different pace and resonance.
+    for(let j=0;j<44;j++){
+      const period=.18+.19*Math.random(),k=.43+Math.random()*.43;
+      const level=.05+.3*Math.random()**4;
+      for(let t=.24+Math.random();t<crowdLength;t+=period+.04*Math.random()){
+        const start=Math.floor(t*crowdRate),end=Math.min(data.length,start+.05*crowdRate);
+        crowdBand(data,start,end,k,level*(.6+.4*Math.random()),0,.993);
+      }
+    }
+    // Leave room for the last whistle, swell into the score reveal
+    // and fade out before the post-match controls take over.
+    for(let i=0;i<data.length;i++){
+      const t=i/crowdRate,rise=Math.min(1,t/.8);
+      const swell=Math.min(1,Math.max(0,(t-1.85)/.62));
+      const tail=Math.min(1,(crowdLength-t)/1.25);
+      data[i]*=rise*(.5+.5*swell)*tail*tail;
+    }
+  }
+  function prepareCrowd(){
+    if(crowdBuffer)return crowdBuffer;
+    try{
+      const buffer=audio.createBuffer(2,crowdRate*crowdLength,crowdRate);
+      for(let side=0;side<2;side++)stand(buffer.getChannelData(side));
+      return crowdBuffer=buffer;
+    }catch{return null}
+  }
+  function finalCrowd(rec,result){
+    if(!rec.sound||!audio||audio.state!=='running'||crowd)return;
+    try{
+      const buffer=prepareCrowd();
+      if(!buffer)return;
+      const source=audio.createBufferSource(),gain=audio.createGain();
+      source.buffer=buffer;
+      gain.gain.value=[.14,.09,.055][result]; // Win, draw, defeat.
+      source.connect(gain);gain.connect(audio.destination);
+      source.onended=()=>{
+        source.disconnect();gain.disconnect();
+        if(crowd?.source===source)crowd=null;
+      };
+      source.start();
+      crowd={source,gain};
+    }catch{ /* The referee's recording can play without the crowd. */ }
   }
   // Short synthesized impacts. Create the audio context only after a gesture.
   let noise;
@@ -122,7 +185,8 @@ window.Match=(()=>{
       if(!Audio)return false;
       audio=audio||new Audio();
       if(audio.state==='suspended')audio.resume().catch(()=>{});
-      if(inMatch)prepareWhistle();
+      // Build the stadium cue once, before play, not on the final frame.
+      if(inMatch){prepareWhistle();prepareCrowd()}
       return true;
     }catch{return false}
   }
@@ -853,5 +917,5 @@ window.Match=(()=>{
     raf=requestAnimationFrame(frame);
     if(action==='demo')showDemo();
   }
-  return {icon,guide,start,menu,enableAudio,ping,stopWhistle,dispose(){active?.dispose()}};
+  return {icon,guide,start,menu,enableAudio,ping,finalCrowd,stopWhistle,dispose(){active?.dispose()}};
 })();

@@ -304,7 +304,26 @@ window.Broadcast=(()=>{
       if(zoom>=1)tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
       if(height<=H*zoom)ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(height-H*zoom,height-26-b.y*zoom));
     }
-    function move(s,t,reduce){
+    // A slow push from the last live composition. Interpolate the projected
+    // centre, not the translation, to avoid arcing past the subject.
+    function closeUp(shot){
+      const q=project(shot.subject),u=shot.progress;
+      fitPad=1;
+      zoom=shot.zoom*(1+u*(shot.eleven?.55:.32));
+      const frame=(start,target,size,extent)=>{
+        const travel=size*.36/shot.zoom;
+        const centre=start+u*clamp(target-start,-travel,travel);
+        const min=size-extent*zoom;
+        const offset=size/2-centre*zoom;
+        // If touch controls previously reduced the pitch, ease away
+        // the old safe area rather than snapping to the screen edges.
+        return offset+u*((min>0?min/2:clamp(offset,min,0))-offset);
+      };
+      tx=frame(shot.cx,q.x,W,W);
+      ty=frame(shot.cy,q.y+height*.06/zoom,height,H);
+    }
+    function move(s,t,reduce,shot){
+      if(shot&&!reduce)return closeUp(shot);
       const next=fixed||reduce?'wide':view(kid,s.eleven);
       const reset=s!==previous||next!==mode;
       previous=s;mode=next;
@@ -645,7 +664,7 @@ window.Broadcast=(()=>{
       }
       c.restore();
     }
-    function begin(s,t,reduce,age){
+    function begin(s,t,reduce,age,shot){
       if(!field||wasEleven!==!!s.eleven){
         wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);backdrop=null;needsSize=true;
       }
@@ -661,7 +680,7 @@ window.Broadcast=(()=>{
         needsSize=false;nextSize=0;
       }
       adapt(s,t);
-      lens.move(s,t,reduce);
+      lens.move(s,t,reduce,shot);
       const c=ctx;c.setTransform(res,0,0,res,0,0);
       if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
         // A wide camera or a long switch can reveal the space outside the
