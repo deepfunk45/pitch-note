@@ -327,9 +327,13 @@
     const tackle=clamp((p.tackle||0)/.34);
     const lunge=Math.sin(tackle*Math.PI)**2;
     const dive=gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
-    const stance=gk ? .32+ready*.68 : load*.36+trap*.3;
     const speed=clamp(p.speed||0);
-    const run=cheer||contact?0:smooth(speed/.44)*(1-stance*.49)*(1-kick*.85)*(1-overhead)*(1-lunge);
+    // Show the short adjustment steps too. Keep phase tied to ground
+    // travel and settle into the same low stance used for the first touch.
+    const meet=gk?0:Math.max(trap,smooth(pose.receive||0)*(1-.65*speed));
+    const stance=gk ? .32+ready*.68 : load*.36+meet*.3;
+    const strideSpeed=pose.receive!=null ? .18 : .44-.26*meet;
+    const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-kick*.85)*(1-overhead)*(1-lunge);
     const phase=p.step||0,wave=Math.sin(phase);
     const stride=Math.sin(phase+.24)*run*(.36+.64*speed);
     const turn=clamp((dx*(p.vy||0)-dy*(p.vx||0))/(Math.hypot(p.vx||0,p.vy||0)||1),-1,1)*run;
@@ -458,7 +462,7 @@
       const shoulder=offset(neck,-side*front*6.7,3.2+side*across*3.3);
       const armStep=-stride*side;
       const guard=gk ? .46+.54*ready : 0;
-      const balance=side<0?windup+swing:lunge;
+      const balance=(side<0?windup+swing:lunge)+.48*meet;
       const backswing=side>0?swing+windup:lunge;
       const shoulderAngle=-.18+armStep*.94-run*.29+side*.17*rest+.48*balance-.7*backswing;
       const elbowAngle=.53+run*(.72+.38*speed)+armStep*.91+.19*rest+.53*balance-.57*backswing;

@@ -386,10 +386,19 @@ window.Five=(()=>{
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
     let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);
+    let minLead=0;
+    if(s.eleven&&kind==='pass'){
+      // Leave room for a controlled stop at 8 m/s². When a runner
+      // crosses the lane above 4 m/s, braking takes over a metre and
+      // even the safer short option needs to lead their run.
+      const stopLead=Math.hypot(q.vx,q.vy)/(2*pace(8));
+      const across=Math.abs((q.x-s.ball.x)*q.vy-(q.y-s.ball.y)*q.vx)/(dist(q,s.ball)||1);
+      anticipation=Math.max(anticipation,stopLead);
+      if(across>pace(4))minLead=stopLead;
+    }
     if(!p.team&&s.level===0&&kind==='pass'){
-      // Don't lead a teammate into an opponent if the ball can reach their feet.
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
-      if(ahead<50&&lane(s,q.x,q.y)>ahead)anticipation=0;
+      if(ahead<50&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
     }
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
@@ -466,6 +475,7 @@ window.Five=(()=>{
       b.z=0;
       if(loft)Object.assign(s.flight,{loft,duration:a.duration,peak:a.peak,vz:a.duration*smallGravity/2});
     }
+    if(!shot)s.flight.meet=meetingPoint(s,s.flight);
     if(loft&&!a.throwIn)s.stats[p.team].lofts++;
     if(s.setPiece){
       s.flight.restart=s.setPiece.kind;
@@ -530,6 +540,45 @@ window.Five=(()=>{
       p.speed=Math.min(m/182,1);p.step+=m*dt*clamp(.107-m*.00013,.071,.1);
     }
     p.x+=p.vx*dt;p.y+=p.vy*dt;
+  }
+  // Keep the kick and the run separate. The ball still travels down the
+  // original lane and can be intercepted before the receiver gets there.
+  function meetingPoint(s,f){
+    const p=f.receiver;
+    if(!p||f.through||!f.range)return null;
+    const m=s.eleven?pitch.unit:35;
+    const ux=(f.x-s.ball.x)/f.range,uy=(f.y-s.ball.y)/f.range;
+    const along=(p.vx*ux+p.vy*uy)/m;
+    // A runner already breaking away should carry on into space, not
+    // double back through the pass. A marked player checks a little deeper.
+    const marked=s.teams[1-p.team].some(q=>dist(p,q)<3*m);
+    const check=1-clamp(Math.max(along/2.6,Math.hypot(p.vx,p.vy)/(4*m)),0,1);
+    // A wide player only needs a short step infield to keep the width.
+    const wide=s.eleven?clamp((Math.abs(p.y-mid)/m-18)/10,0,1):0;
+    const step=Math.min(f.range*(marked?.15:.11),m*(p.gk?1.25:s.eleven?1.6-.8*wide:1));
+    const back=check*step;
+    if(f.loft&&s.eleven){
+      // Aim for the falling arc, including spin, a stride before the bounce.
+      // Keep the height playable and never change the visible landing mark.
+      const t=Math.min(.11,back/(Math.hypot(f.vx,f.vy)||1),f.duration*.16);
+      const at=window.BallPhysics.sample(s.ball,f,f.duration-t);
+      return {x:at.x,y:at.y,time:f.duration-t};
+    }
+    return {x:f.x-ux*back,y:f.y-uy*back,time:f.duration};
+  }
+  function receive(s,p,dt){
+    const f=s.flight,target=f.meet;
+    if(!target||f.bounces){
+      move(p,f.x,f.y,p.gk?140:236,dt);return;
+    }
+    // Regulate the run against time left, so a long pass does not leave
+    // the receiver standing still halfway through its flight. The ordinary
+    // stride, acceleration, braking and contact rules still apply.
+    const gap=dist(s.ball,target)-(p.reach+s.radius);
+    const eta=f.loft?target.time-f.elapsed:gap/(Math.hypot(f.vx,f.vy)||1);
+    const speed=dist(p,target)/Math.max(.05,eta+.1);
+    const rate=s.eleven?speed*188/pace(5.9):speed;
+    move(p,target.x,target.y,Math.min(p.gk?140:236,rate),dt);
   }
   function steer(s,p,dt){
     const v=s.input,d=Math.min(1,Math.hypot(v.x,v.y)),base=s.kid?164:188;
@@ -607,8 +656,7 @@ window.Five=(()=>{
         p.recover-=dt;
         move(p,p.recoverX,p.recoverY,118,dt);
       }else if(s.flight?.receiver===p){
-        const f=s.flight;
-        move(p,f.x,f.y,p.gk?140:236,dt);
+        receive(s,p,dt);
       }else if(p===s.user)steer(s,p,dt);
       else {
         let t;

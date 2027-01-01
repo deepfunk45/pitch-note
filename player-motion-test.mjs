@@ -50,6 +50,11 @@ for(const speed of [.5,.78,1])for(const side of [-1,1])for(const angle of [0,.7,
 }
 const idle=render({},.1),breath=render({},1.1);
 assert.deepEqual(idle.boots,breath.boots);assert(dist(idle.head,breath.head)>.28);
+const braced=render({},.1,{receive:1});
+assert(braced.head.y>idle.head.y+1,'bend the knees before the first touch');
+assert(braced.arms.every((arm,i)=>dist(arm[2],idle.arms[i][2])>2),'open arms for balance');
+const walk=step=>render({speed:.1,step},0,{receive:0});
+assert(dist(walk(0).boots[0],walk(Math.PI).boots[0])>3,'short adjustment steps are visible');
 const kick=render({kick:.6}),tackle=render({tackle:.17});
 assert(kick.boots[1].y<idle.boots[1].y-10&&Math.abs(kick.boots[0].y-idle.boots[0].y)<.01);
 assert(tackle.head.y>idle.head.y+6);

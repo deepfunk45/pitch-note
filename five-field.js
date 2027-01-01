@@ -177,7 +177,16 @@
       cam.players(s,t,p,live,q=>{
         const shot=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
         const ready=shot||q.gk&&penalty&&s.setPiece.team!==q.team;
-        return {load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
+        // Time the weight shift to the ball, including the descent of a lob.
+        let receive,watch;
+        if(!q.gk&&f?.kind==='pass'&&q===f.receiver){
+          const gap=Math.hypot(b.x-q.x,b.y-q.y)-q.reach-s.radius;
+          const eta=gap/Math.max(1,Math.hypot(f.vx,f.vy));
+          const left=f.loft?Math.max(eta,f.duration-f.elapsed-.12):eta;
+          receive=clamp(1-left/.42,0,1);
+          watch=Math.atan2(b.y-q.y,b.x-q.x);
+        }
+        return {receive,watch,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot?clamp((f.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       });
