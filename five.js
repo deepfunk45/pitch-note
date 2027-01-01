@@ -126,13 +126,20 @@ window.Five=(()=>{
   function kickoff(s,team){
     s.setPiece=null;
     for(const p of s.players){
+      p.y=p.home.y;
       if(s.eleven){
-        p.x=p.roleId==='cf'&&p.team===team?500-sign(p)*.6*pitch.unit:p.home.x;
+        p.x=p.home.x;
+        // Start the two interiors about 10 m from the kicker, one on each
+        // side. They spread into their regular lanes as play develops.
+        if(p.roleId==='cf'&&p.team===team)p.x=500-sign(p)*.6*pitch.unit;
+        if(p.team===team&&(p.roleId==='lm'||p.roleId==='rm')){
+          p.y=mid+Math.sign(p.home.y-mid)*54;
+          p.x=500-sign(p)*69;
+        }
       }else{
         const kickoffX=[116,252,380,380,p.team===team?478:393][p.slot];
         p.x=p.team?1000-kickoffX:kickoffX;
       }
-      p.y=p.home.y;
       resetPose(p);
     }
     s.ball.x=500;s.ball.y=mid;s.trail.length=0;s.net=null;
@@ -171,7 +178,9 @@ window.Five=(()=>{
         (Math.abs(carrier.y-mid)-Math.abs(q.y-mid))*.16:0;
       const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
         -(blocked?95:0)-repeat+switchSide-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
-      if(value>best){pick=q;best=value}
+      // Near-symmetric routes can trade places by a fraction of a point
+      // on alternate footfalls. Keep a neutral recommendation stable.
+      if(value>best+(s.eleven&&easy&&!directed?.5:0)){pick=q;best=value}
     }
     return pick;
   }
@@ -412,14 +421,18 @@ window.Five=(()=>{
     const dx=p.dx*cos-p.dy*sin;
     p.dy=p.dx*sin+p.dy*cos;p.dx=dx;
   }
-  function move(p,x,y,speed,dt){
+  function move(p,x,y,speed,dt,control=null){
     const d=Math.hypot(x-p.x,y-p.y)||1;
     // Leave room to brake at a target, especially for short supporting steps.
     if(p.eleven)speed=Math.min(pace(p.gk?5.2:8.4),speed*pace(5.9)/188);
-    const brake=p.eleven?pace(p.gk?16:9.5):p.gk?2600:1760;
+    const manual=p.eleven&&!p.gk&&control;
+    const brake=p.eleven?pace(p.gk?16:manual?15:9.5):p.gk?2600:1760;
     const v=Math.min(speed,d/dt,Math.sqrt(2*brake*d));
     const ax=(x-p.x)*v/d-p.vx,ay=(y-p.y)*v/d-p.vy;
-    const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:p.eleven?pace(6.8):1320;
+    // Push harder in the first few strides. Steering still changes velocity
+    // through a bounded impulse, including when turning back at full speed.
+    const push=manual?(control.dash?5.2:3)*(1-p.speed):0;
+    const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:p.eleven?pace(6.8+push):1320;
     const k=Math.min(1,dt*accel/(Math.hypot(ax,ay)||1));
     p.vx+=ax*k;p.vy+=ay*k;
     const m=Math.hypot(p.vx,p.vy);
@@ -460,7 +473,7 @@ window.Five=(()=>{
     }
     // Running with the ball costs part of the top speed available off it.
     if(s.eleven&&s.owner===p)speed=Math.min(speed,7.25*188/5.9);
-    move(p,x,y,speed,dt);
+    move(p,x,y,speed,dt,s);
   }
   function think(s,dt){
     const p=s.owner;

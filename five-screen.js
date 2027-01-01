@@ -50,7 +50,7 @@ window.FiveScreen=(()=>{
       dots.forEach((dot,i)=>move(dot,s.players[i]));
       move(active,s.user);move(ball,s.ball);
       if(camera){
-        const points=lens.zoom>1?[[0,0],[1000,0],[1000,640],[0,640]].map(([x,y])=>{
+        const points=lens.zoom>1?[[0,0],[1000,0],[1000,lens.height],[0,lens.height]].map(([x,y])=>{
           const p=lens.inverse(x,y);
           return Math.round(p.x)+','+Math.round(p.y);
         }).join(' '):'';
@@ -152,7 +152,7 @@ window.FiveScreen=(()=>{
         ['field',txt('4-3-3は、GKを除いて自陣からDF4人・MF3人・FW3人。右に攻めるので、画面の上が左サイドです。','4-3-3 は キーパーの まえに、まもりが 4にん、まんなかに 3にん、せめが 3にん。みぎへ せめるから、うえが ひだりサイドだよ。')],
         ['controller',txt('選手の上の英字がポジション、数字が背番号です。画面上の「配置」で試合を止め、基本位置と今の位置を見比べられます。','せんしゅの うえの えいごが ポジションだよ。「ならび」で とめて、きほんと いまを くらべよう。')]);
       if(eleven&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        lines.push(['field',txt('上の「全体」で両チームの配置を確認。「中継」でボールの近くに戻ります。','「ぜんたい」で みんなを みよう。「おう」で ボールに ちかづくよ。')]);
+        lines.push(['field',txt('「全体」で22人の配置を確認。「中継」でボールに寄ります。画面の端に矢印と背番号が出たら、タップでその味方にパスできます。','「ぜんたい」で みんなを みよう。「おう」で ボールに ちかづくよ。はしの やじるしの ばんごうを おすと パス！')]);
       if(eleven)lines.push(
         ['pass',txt('相手を引きつけて横へパス。最初にパスを出した選手が裏へ走ったら、ボールを返そう。GKが飛び出したら、逆側の味方にも注目。','あいてが きたら よこへ パス！ さっき パスした こが はしったら、ボールを かえそう。')],
         ['loft',txt('味方を長押しして離すと、その選手への浮き球。サイドからは「浮き球」でゴール前へクロス。着地点の輪を見ましょう。','なかまを ながおしして はなすと、あいての あたまの うえを こえるよ。サイドで「うかす」を おすと ゴールまえへ！')],
@@ -268,12 +268,19 @@ window.FiveScreen=(()=>{
       function cameraUI(){
         if(!camera)return;
         const wide=Broadcast.view(kid,true)==='wide';
+        canvas.dataset.xiView=wide||reduced.matches?'wide':'follow';
+        draw.resize();
         camera.hidden=reduced.matches;
         camera.textContent=wide?txt('中継','おう'):txt('全体','ぜんたい');
         camera.setAttribute('aria-label',wide?txt('中継に切り替え','ボールを おう'):txt('全体に切り替え','ぜんたいを みる'));
       }
       if(camera){
         cameraUI();
+        if(window.ResizeObserver){
+          const observer=new ResizeObserver(draw.resize);
+          observer.observe(canvas);
+          signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+        }else window.addEventListener('resize',draw.resize,{signal});
         reduced.addEventListener('change',cameraUI,{signal});
         camera.onclick=()=>{
           Broadcast.select(kid,Broadcast.view(kid,true)==='wide'?'follow':'wide');

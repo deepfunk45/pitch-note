@@ -16,19 +16,25 @@ for(const kid of [true,false]){
   near(distance(s.ball,p),.6);
   F.direction(s,1,0);s.dash=true;
   // The first second is clear of the opponents' defensive line.
-  const initial=p.x;
+  const initial=p.x,jog=make(kid);
+  F.direction(jog,1,0);
   for(let i=0;i<120;i++){
-    F.advance(s,dt);
+    F.advance(s,dt);F.advance(jog,dt);
     assert.equal(p,s.owner);
     assert(speed(p)<=8.4+1e-6);
     assert(distance(p,s.ball)>.45&&distance(p,s.ball)<1.20);
-    if(i===18)assert(speed(p)>1&&speed(p)<2);
+    if(i===23)assert(speed(p)>2&&speed(p)>speed(jog.user)+.25);
+    if(i===59)assert((p.x-initial)/metres>1.3&&p.x-jog.user.x>.15*metres);
   }
-  near(speed(p),6.8);
-  assert(Math.abs((p.x-initial)/metres-3.4)<.1);
+  near(speed(p),kid?164*1.4*5.9/188:7.25);
+  assert(Math.abs((p.x-initial)/metres-4.7)<.1);
   const forward=p.vx;
+  const turn=p.x;
   F.direction(s,-1,0);F.advance(s,dt);
   assert(p.vx>0&&p.vx<forward);
+  for(let i=1;i<60;i++)F.advance(s,dt);
+  assert(p.vx<0&&s.owner===p);
+  assert((p.x-turn)/metres>1.5&&(p.x-turn)/metres<1.8);
   for(const slot of [0,6,8]){
     const m=make(kid),target=m.teams[0][slot];
     F.kick(m,'pass',.4,{},target);

@@ -31,10 +31,15 @@ for(const kid of [false,true]){
       assert.equal(p.reach,(p.gk?1.05:.90)*P.unit);
     }
   }
+  const opening=s.teams.map(team=>team.map(p=>({x:p.x,y:p.y})));
   for(const a of s.teams[0]){
     const b=s.teams[1][a.slot];
     assert.equal(a.home.x+b.home.x,1000);
-    assert.equal(a.y+b.y,688);
+    assert.equal(a.home.y+b.home.y,688);
+    if(a.roleId==='lm'||a.roleId==='rm'){
+      const gap=distance(s.user,a)/P.unit;
+      assert(gap>9&&gap<11);
+    }else assert.equal(a.y+b.y,688);
     if(a.slot===0||a.roleId==='cf')continue;
     // All nine outfield teammates can receive a direct opening pass, even
     // when their numeric slot is greater than the previous squad size.
@@ -67,6 +72,12 @@ for(const kid of [false,true]){
   F.start(s);
   assert.equal(s.owner.team,1);
   assert.equal(s.owner.roleId,'cf');
+  // At the change of ends it is the kicking team's turn to come short.
+  for(const p of s.players){
+    const q=opening[1-p.team][p.slot];
+    assert.equal(q.x+p.x,1000);
+    assert.equal(q.y+p.y,688);
+  }
   assert.ok(['lw','rw','lm','rm'].includes(s.kickoffWing.roleId));
   for(const p of s.teams[0].slice(1)){
     F.select(s,p);assert.equal(s.user,p);

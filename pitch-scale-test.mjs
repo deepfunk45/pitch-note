@@ -24,8 +24,13 @@ for(const kid of [true,false]){
   const s=start(0,235),lens=B.makeLens(true,kid);
   assert.equal(B.view(kid,true),'follow');
   lens.move(s,0,false);
-  assert(lens.zoom>2);
-  assert(visible(lens.point(s.hint.receiver)));
+  assert(lens.zoom>3.5);
+  // An unrequested suggestion on the opposite wing shouldn't drag the
+  // player across the screen. Off-screen picks are tested in eleven-view.
+  const before=lens.point(s.user);
+  s.hint={receiver:s.teams[0][10]};lens.move(s,.1,false);
+  near(lens.point(s.user).y,before.y);
+  near(lens.point(s.user).k,before.k);
   near(lens.bodyScale*67,g.height);
   const centre=lens.point({x:500,y:g.mid}),end=lens.point({x:g.right,y:g.mid});
   near((end.x-centre.x)/(centre.k*g.height),52.5/1.78);
@@ -68,7 +73,7 @@ for(const kid of [true,false]){
       const ball=lens.point(game.ball),user=lens.point(game.user);
       assert(visible(ball));
       if(age++>=15)assert(visible(user));
-      assert(lens.zoom>=1&&lens.zoom<=3.25);
+      assert(lens.zoom>=1&&lens.zoom<=4.35);
       for(const p of [game.ball,game.user]){
         const q=lens.point(p),inv=lens.inverse(q.x,q.y);
         near(inv.x,p.x);near(inv.y,p.y);

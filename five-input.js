@@ -143,7 +143,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   function stickMotion(e){
     if(thumb!==e.pointerId||!enabled())return;
     const box=stick.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
-    const d=Math.hypot(x,y),gain=Math.max(0,Math.min(1,(d-box.width*.05)/(box.width*.28)))/(d||1);
+    // Preserve a fine walking range while reaching full travel inside
+    // the thumb rest. Keep a small neutral zone for accidental touches.
+    const d=Math.hypot(x,y),dead=s.eleven?.035:.05,travel=s.eleven?.22:.28;
+    const gain=Math.max(0,Math.min(1,(d-box.width*dead)/(box.width*travel)))/(d||1);
     direct(x*gain,y*gain);
   }
   on(stick,'pointerdown',e=>{

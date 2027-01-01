@@ -77,8 +77,8 @@
     ellipse(c,spot,r,r*.58,ink,5);ellipse(c,spot,r,r*.58,color,2.5);
     c.restore();
   }
-  function power(c,p,val){
-    const x=clamp(p.x-47,8,898),y=clamp(p.y-119*p.k-12,8,600);
+  function power(c,p,val,height){
+    const x=clamp(p.x-47,8,898),y=clamp(p.y-119*p.k-12,8,height-40);
     c.fillStyle='#05182ad9';c.fillRect(x-3,y-3,100,15);
     const gradient=c.createLinearGradient(x,y,x+94,y);
     for(const [at,col] of [[0,'#70ffd6'],[.6,'#fff599'],[1,'#ff8052']])gradient.addColorStop(at,col);
@@ -86,10 +86,10 @@
   }
   // The regulation frame stands above the goal line. Net, posts and shadow
   // are projected from their ground anchors at the current camera scale.
-  function goal(c,pt,s,side,reduced){
+  function goal(c,pt,s,side,reduced,heightPx){
     const g=window.PitchScale,x=side?g.right:g.left,dir=side?1:-1;
     const a=pt({x,y:g.mid});
-    if(a.x<-180||a.x>1180||a.y<-190||a.y>870)return;
+    if(a.x<-180||a.x>1180||a.y<-190||a.y>heightPx+230)return;
     const top=g.goalTop-g.postR,bottom=g.goalBottom+g.postR;
     const height=g.goalHeight+g.postR;
     const scored=s.phase==='goal'&&s.scorer===1-side;
@@ -142,10 +142,10 @@
       const receiver=aim?.receiver||f?.receiver||hint?.receiver;
       const penalty=s.setPiece?.kind==='penalty';
       const live=['play','ready','restart'].includes(s.phase);
-      if(reduceMotion)t=0;
       const c=cam.begin(s,t,reduceMotion,s.phase==='goal'?s.phaseTime:-1);
+      if(reduceMotion)t=0;
       if(s.eleven){
-        goal(c,pt,s,0,reduceMotion);goal(c,pt,s,1,reduceMotion);
+        goal(c,pt,s,0,reduceMotion,cam.lens.height);goal(c,pt,s,1,reduceMotion,cam.lens.height);
       }
       if(live){
         const cue=aim||hint;
@@ -184,10 +184,10 @@
       if(live&&aim&&p){
         const pos=pt(p);
         if(s.eleven)pos.k=(76*pos.k*cam.lens.bodyScale+47)/119;
-        power(c,pos,aim.power||0);
+        power(c,pos,aim.power||0,cam.lens.height);
       }
       c.setTransform(1,0,0,1,0,0);
     }
-    draw.lens=cam.lens;return draw;
+    draw.lens=cam.lens;draw.resize=cam.resize;return draw;
   };
 })();

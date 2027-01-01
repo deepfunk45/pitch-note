@@ -29,8 +29,9 @@ class Surface extends EventTarget{
   getBoundingClientRect(){return {left:14,top:7,width:this.clientWidth,height:this.clientHeight}}
   focus(){}setPointerCapture(){}
   at(x,y){
-    const {width:w,height:h}=this.getBoundingClientRect(),k=Math.min(w/1000,h/640);
-    return {clientX:14+w/2+(x-500)*k,clientY:7+h/2+(y-320)*k};
+    const {width:w,height:h}=this.getBoundingClientRect();
+    const logical=this.height*1000/this.width,k=Math.min(w/1000,h/logical);
+    return {clientX:14+w/2+(x-500)*k,clientY:7+h/2+(y-logical/2)*k};
   }
   tap(x,y){
     for(const event of ['pointerdown','pointerup'])
@@ -46,7 +47,7 @@ function render(draw,s,t=1){
   draw(s,t,false);
   if(Broadcast.view(s.kid,true)==='wide')assert.equal(figures.length,22);
   for(const [i,a] of tags.entries()){
-    assert.ok(a.x>a.w/2&&a.x<1000-a.w/2&&a.y>a.h/2&&a.y<640-a.h/2);
+    assert.ok(a.x>a.w/2&&a.x<1000-a.w/2&&a.y>a.h/2&&a.y<draw.lens.height-a.h/2);
     for(const b of tags.slice(0,i))
       assert.ok(Math.abs(a.x-b.x)>(a.w+b.w)/2||Math.abs(a.y-b.y)>(a.h+b.h)/2);
   }
@@ -106,6 +107,44 @@ for(const kid of [false,true]){
     for(const tag of tags){
       const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
       assert.equal(tag.text[0],MatchRoles.code(player.slot));
+    }
+    Broadcast.select(kid,'wide');
+  }
+  // Both orientations should show nearby support and allow direct taps
+  // to a suggested player even when that player is outside the view.
+  {
+    Broadcast.select(kid,'follow');
+    const canvas=new Surface(370,396),s=match(kid,0);
+    canvas.dataset.xiView='follow';
+    const draw=window.makeFiveField(canvas,kid),lens=draw.lens;
+    window.FiveInput({canvas,pad,s,enabled:()=>true,pause:noop,change:noop});
+    for(const [w,h] of [[370,396],[475,304],[320,256],[370,396]]){
+      canvas.clientWidth=w;canvas.clientHeight=h;draw.resize();
+      Object.assign(s,match(kid,0));
+      s.hint=Five.suggestion(s);render(draw,s);
+      assert.equal(lens.height,Math.round(h*1000/w));
+      const user=lens.point(s.user);
+      const body=user.k*window.PitchScale.height*w/1000;
+      assert(body>=18&&body<29);
+      for(const slot of [6,7]){
+        const p=s.teams[0][slot],q=lens.point(p);
+        assert(q.x>0&&q.x<1000&&q.y>0&&q.y<lens.height);
+        const pick=Broadcast.touch(canvas,canvas.at(q.x,q.y));
+        assert(Math.hypot(pick.x-p.x,pick.y-p.y)<.01);
+      }
+      Five.direction(s,1,0);s.dash=true;
+      for(let i=1;i<=60;i++){
+        Five.advance(s,1/60);s.hint=Five.suggestion(s);
+        render(draw,s,1+i/60);
+        assert(Math.abs(lens.point(s.user).y-user.y)*w/1000<3);
+      }
+      const far=s.teams[0][10];
+      s.hint={kind:'pass',receiver:far};render(draw,s,2.1);
+      assert(lens.point(far).y>lens.height);
+      const tag=tags.find(a=>Broadcast.touch(canvas,canvas.at(a.x,a.y)).badge===far);
+      assert(tag);
+      canvas.tap(tag.x,tag.y);
+      assert.equal(s.flight?.receiver,far);
     }
     Broadcast.select(kid,'wide');
   }

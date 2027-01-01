@@ -97,6 +97,14 @@ window.Broadcast=(()=>{
   // Fixed framing is used for demonstrations, wide view and reduced motion.
   function makeLens(full,kid,fixed=false,canvas){
     let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
+    let height=H,close=3.7,fromX=0,fromY=0;
+    // A tall screen adds space above and below the action. Keep one
+    // projection for every metre, both axes and the touch inverse.
+    function viewport(width,h){
+      if(h!==height)previous=null;
+      height=h;
+      close=clamp(4.25-(width-380)*.0015,3.55,4.35);
+    }
     function point(p){
       const q=project(p);
       return {x:q.x*zoom+tx,y:q.y*zoom+ty,k:q.k*zoom};
@@ -109,19 +117,26 @@ window.Broadcast=(()=>{
     // the frame avoids the sideways jumps caused by scaling around (0,0).
     function trackXI(s,dt,reset){
       const g=window.PitchScale,b=ballPoint(project,s.ball,s.radius),u=project(s.user);
-      const prevX=(W/2-tx)/zoom,prevY=(H/2-ty)/zoom;
+      const prevX=(W/2-tx)/zoom,prevY=(height/2-ty)/zoom;
       const attacking=s.possession===0;
       let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
       let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.base+6,u.y+5);
       // A long switch can instantly select a defender on the opposite wing.
       // Ease the new player's constraint in over a quarter second, keeping
       // the ball locked throughout the pan.
-      if(s.user!==lastUser)handover=.235;
+      if(s.user!==lastUser){
+        handover=.235;
+        // Anchor the start once. Re-clamping it against the moving camera
+        // each frame would compound the pan, especially at high refresh rates.
+        fromX=clamp(u.x,prevX-390/zoom,prevX+390/zoom);
+        const edge=(height/2-106)/zoom;
+        fromY=clamp(u.y,prevY-edge,prevY+edge);
+      }
       lastUser=s.user;
       handover=reset?0:Math.max(0,handover-dt);
-      const blend=handover/.235;
-      const ux=u.x+(clamp(u.x,prevX-440/zoom,prevX+440/zoom)-u.x)*blend;
-      const uy=u.y+(clamp(u.y,prevY-240/zoom,prevY+240/zoom)-u.y)*blend;
+      const t=handover/.235,blend=t*t*(3-2*t);
+      const ux=u.x+(fromX-u.x)*blend;
+      const uy=u.y+(fromY-u.y)*blend;
       const locked=[Math.min(b.x-6,ux-8),Math.max(b.x+6,ux+8),
         Math.min(b.y-6,uy-19*u.k),Math.max(b.base+6,uy+5)];
       const add=p=>{
@@ -129,7 +144,9 @@ window.Broadcast=(()=>{
         left=Math.min(left,a.x-10);right=Math.max(right,a.x+10);
         top=Math.min(top,a.y-21*a.k);bottom=Math.max(bottom,a.y+7);
       };
-      const target=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
+      // An optional passing hint can switch wings twice in one stride.
+      // Only deliberate aims and real passes should steer the camera.
+      const target=s.aim?.receiver||s.flight?.receiver;
       if(target&&!target.team)add(target);
       const loft=loftTarget(s);
       if(loft){
@@ -155,24 +172,22 @@ window.Broadcast=(()=>{
           locked[2]=Math.min(locked[2],top);locked[3]=Math.max(locked[3],bottom);
         }
       }
-      // The default window covers roughly 40 metres at midfield, opening up
-      // for cross-field passes. Keep the entire ball and the active player in.
-      const wanted=Math.min(3.25,880/(right-left),493/(bottom-top));
-      const limit=Math.min(934/(locked[1]-locked[0]),555/(locked[3]-locked[2]));
+      const wanted=Math.min(close,880/(right-left),(height-147)/(bottom-top));
+      const limit=Math.min(934/(locked[1]-locked[0]),(height-85)/(locked[3]-locked[2]));
       const mix=rate=>reset?1:1-Math.exp(-rate*dt);
-      zoom=clamp(Math.min(limit,zoom+(wanted-zoom)*mix(wanted<zoom?6.5:1.9)),1,3.25);
-      const frame=(prev,aim,size,lo,hi,hardLo,hardHi,pad)=>{
+      zoom=clamp(Math.min(limit,zoom+(wanted-zoom)*mix(wanted<zoom?7:2.8)),1,close);
+      const frame=(prev,aim,size,extent,lo,hi,hardLo,hardHi,pad)=>{
         const r=size/(2*zoom),safe=(size*.5-pad)/zoom;
         const want=hi-lo>2*safe?(hi+lo)*.5:clamp(aim,hi-safe,lo+safe);
         const center=prev+(want-prev)*mix(5.65);
         const hard=(size*.5-25)/zoom;
-        return clamp(clamp(center,hardHi-hard,hardLo+hard),r,size-r);
+        return 2*r>=extent?extent/2:clamp(clamp(center,hardHi-hard,hardLo+hard),r,extent-r);
       };
-      const dx=(attacking?1:-1)*Math.min(46,Math.abs(s.ball.x-goal)*.2);
+      const dx=(attacking?1:-1)*Math.min(30,Math.abs(s.ball.x-goal)*.2);
       const vx=clamp((s.flight?.vx||0)*.12,-45,45),vy=clamp((s.flight?.vy||0)*.1,-27,27);
-      const cx=frame(prevX,b.x*.8+u.x*.2+dx+vx,W,left,right,locked[0],locked[1],54);
-      const cy=frame(prevY,b.base*.55+b.y*.23+u.y*.22-11+vy,H,top,bottom,locked[2],locked[3],62);
-      tx=W/2-cx*zoom;ty=H/2-cy*zoom;
+      const cx=frame(prevX,b.x*.8+u.x*.2+dx+vx,W,W,left,right,locked[0],locked[1],54);
+      const cy=frame(prevY,b.base*.55+b.y*.23+u.y*.22-11+vy,height,H,top,bottom,locked[2],locked[3],62);
+      tx=W/2-cx*zoom;ty=height/2-cy*zoom;
     }
     function move(s,t,reduce){
       const next=fixed||reduce?'wide':view(kid,s.eleven);
@@ -229,18 +244,20 @@ window.Broadcast=(()=>{
       tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
       ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(H-H*zoom,H-26-b.y*zoom));
     }
-    const lens={point,inverse,move,get zoom(){return zoom},get x(){return tx},get y(){return ty},
+    const lens={point,inverse,move,viewport,get height(){return height},get zoom(){return zoom},get x(){return tx},get y(){return ty},
       get bodyScale(){return previous?.eleven?window.PitchScale.bodyScale:1}};
     if(canvas)lenses.set(canvas,lens);
     return lens;
   }
   function touch(canvas,e){
     const box=canvas.getBoundingClientRect();
-    const scale=Math.min(box.width/W,box.height/H);
-    const x=500+(e.clientX-box.left-box.width/2)/scale,y=320+(e.clientY-box.top-box.height/2)/scale;
     const lens=lenses.get(canvas);
+    const height=lens?.height||H,scale=Math.min(box.width/W,box.height/height);
+    const x=W/2+(e.clientX-box.left-box.width/2)/scale,y=height/2+(e.clientY-box.top-box.height/2)/scale;
     const raw=lens?lens.inverse(x,y):{x,y,k:1};
-    const mark=badges.get(canvas)?.find(b=>Math.abs(b.x-x)<=b.w/2&&Math.abs(b.y-y)<=b.h/2);
+    const tags=badges.get(canvas);
+    const within=(b,pad)=>Math.abs(b.x-x)<=b.w/2+pad&&Math.abs(b.y-y)<=b.h/2+pad;
+    const mark=tags?.find(b=>within(b,0))||tags?.find(b=>b.index===-2&&within(b,16));
     return {x:raw.x,y:raw.y,scale:scale*raw.k,pixelScale:scale,sx:x,sy:y,badge:mark?.player};
   }
   function playerDistance(canvas,q,p){
@@ -285,7 +302,7 @@ window.Broadcast=(()=>{
   }
   // Lay out the XI in screen coordinates. Keep the labels upright, large enough
   // to tap, and attached to players even in traffic or under a moving camera.
-  function positionLabels(c,canvas,pt,s,actors,selected,ball,size){
+  function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H){
     const roles=s.showRoles!==false,receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
     const priority=a=>a===selected?-2:a.source===receiver?-1:a.slot;
     const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
@@ -382,10 +399,51 @@ window.Broadcast=(()=>{
         c.fillText(number,x+stretch*(codeWidth+gap)/2,y+1,idWidth*stretch+1);
       }
     }
+    // Keep the suggested pass tappable without swinging the view to
+    // the opposite touchline. If the carrier is isolated, show two exits.
+    if(s.owner===s.user&&selected&&!s.setPiece?.team&&s.setPiece?.kind!=='penalty'&&
+        s.aim?.kind!=='shoot'&&s.hint?.kind!=='shoot'){
+      const far=actors.filter(a=>!a.team&&!home.includes(a)&&!a.gk);
+      const distance=a=>Math.hypot(a.x-selected.x,a.y-selected.y);
+      far.sort((a,b)=>(a.source===receiver?-1:b.source===receiver?1:distance(a)-distance(b)));
+      let options=tags.filter(t=>t.player!==s.user).length;
+      for(const a of far){
+        const suggested=a.source===receiver;
+        if(!suggested&&(options>=2||distance(a)>W*1.3))break;
+        const code=roles?window.MatchRoles.code(a.slot):'',number=String(a.num);
+        const idWidth=number.length*size*.6,codeWidth=code.length*size*.8,gap=roles?size*.28:0;
+        const w=Math.ceil(codeWidth+gap+idWidth+size*.85),h=Math.ceil(size*1.6);
+        const dx=a.x-selected.x,dy=a.y-selected.y,margin=18;
+        const ex=w/2+margin,ey=h/2+margin;
+        const tx=dx?((dx>0?W-ex:ex)-selected.x)/dx:Infinity;
+        const ty=dy?((dy>0?H-ey:ey)-selected.y)/dy:Infinity;
+        const k=Math.max(0,Math.min(tx,ty)),vertical=ty<tx;
+        const cx=selected.x+dx*k,cy=selected.y+dy*k;
+        for(const shift of [0,1,-1,2,-2]){
+          const x=clamp(cx+(vertical?shift*(w+10):0),ex,W-ex);
+          const y=clamp(cy+(vertical?0:shift*(h+12)),ey,H-ey);
+          if(blocks.some(b=>Math.abs(b.x-x)<(b.w+w)/2+6&&Math.abs(b.y-y)<(b.h+h)/2+6))continue;
+          const tag={x,y,w,h,player:a.source,index:-2};
+          tags.push(tag);blocks.push(tag);options++;
+          const tint=suggested?'#9bffe4':'#e3f1ff';
+          c.beginPath();
+          if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,h/2);
+          else c.rect(x-w/2,y-h/2,w,h);
+          c.fillStyle='#061b34ed';c.fill();c.strokeStyle=tint;c.lineWidth=3;c.stroke();
+          const ix=vertical?0:Math.sign(dx),iy=vertical?Math.sign(dy):0;
+          const bx=x+ix*(w/2+3),by=y+iy*(h/2+3);
+          c.beginPath();c.moveTo(bx+iy*10,by-ix*10);c.lineTo(bx+ix*12,by+iy*12);
+          c.lineTo(bx-iy*10,by+ix*10);c.closePath();c.fillStyle=tint;c.fill();
+          if(roles)c.fillText(code,x-(idWidth+gap)/2,y+1,codeWidth);
+          c.fillText(number,x+(codeWidth+gap)/2,y+1,idWidth);
+          break;
+        }
+      }
+    }
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H){
     const ball=s.eleven?ballPoint(pt,s.ball,s.radius):pt(s.ball),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     // Separate the shadow from the rising ball. A soft rim marks the
@@ -424,7 +482,7 @@ window.Broadcast=(()=>{
       c.globalAlpha=1;
     }
     const selected=order.find(q=>q.source===focus);
-    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size);
+    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H);
     else{
       badges.delete(canvas);
       if(show)labels(c,order,selected,ball,kid);
@@ -448,11 +506,11 @@ window.Broadcast=(()=>{
   function create(canvas,kid,full=false,fixed=false){
     const lens=makeLens(full,kid,fixed,canvas);
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
-    let res=initial,slow=0,lastPlay=0;
+    let res=initial,slow=0,lastPlay=0,needsSize=true;
     const ctx=canvas.getContext('2d',{alpha:false});
     let field,wasEleven;
     function resize(scale){
-      res=scale;canvas.width=W*res;canvas.height=H*res;
+      res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
     }
     resize(initial);
@@ -462,7 +520,7 @@ window.Broadcast=(()=>{
       if(!full||res<initial)return;
       if(s.phase!=='play'||!s.clock||!t){lastPlay=slow=0;return}
       const dt=t-lastPlay;
-      if(lastPlay&&dt>0&&dt<.5)slow=Math.max(0,slow+(dt>.044?1:-1));
+      if(lastPlay&&dt>0&&dt<.5)slow=Math.max(0,slow+(dt>.028?1:-1));
       else slow=0;
       lastPlay=t;
       if(slow>=18)resize(initial>1?1:.8);
@@ -487,11 +545,22 @@ window.Broadcast=(()=>{
     }
     function begin(s,t,reduce,age){
       if(!field||wasEleven!==!!s.eleven){
-        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);
+        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);needsSize=true;
+      }
+      if(s.eleven&&needsSize){
+        const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
+        const tall=canvas.dataset?.xiView==='follow'&&!reduce;
+        const height=tall?clamp(Math.round(h*W/w),H,1080):H;
+        lens.viewport(w,height);
+        if(canvas.height!==Math.round(height*res))resize(res);
+        needsSize=false;nextSize=0;
       }
       adapt(s,t);
       lens.move(s,t,reduce);
       const c=ctx;c.setTransform(res,0,0,res,0,0);
+      if(lens.height>H*lens.zoom){
+        c.fillStyle='#081731';c.fillRect(0,0,W,lens.height);
+      }
       c.save();c.translate(lens.x,lens.y);c.scale(lens.zoom,lens.zoom);
       const reverse=!full&&s.type===8;
       c.save();
@@ -509,13 +578,13 @@ window.Broadcast=(()=>{
     let nextSize=0,size=20,pixelRatio=1;
     function players(s,t,focus,show,pose){
       if(s.eleven&&(t>=nextSize||!t)){
-        const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/H);
+        const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/lens.height);
         size=clamp(Math.round(11300/w),kid?19:18,30);
         pixelRatio=w/W;nextSize=t+.5;
       }
-      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio);
+      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height);
     }
-    return {lens,pt,begin,players};
+    return {lens,pt,begin,players,resize:()=>{needsSize=true}};
   }
   return {project,ground,makeLens,create,touch,playerDistance,view,select,options,bind};
 })();

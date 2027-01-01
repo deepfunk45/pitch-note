@@ -368,7 +368,7 @@
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
-    if(eleven&&pixels<24){
+    if(eleven&&pixels<34){
       distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels);
       c.restore();return;
     }
