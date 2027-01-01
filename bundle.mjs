@@ -7,6 +7,9 @@ assert(output&&output.endsWith('.html'),'Specify an HTML output path');
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const inline=[];
 const html=read('index.html')
+  // The portable page must never install a worker in its host directory.
+  .replace(/<link rel="(?:manifest|apple-touch-icon)"[^>]*>/g,'')
+  .replace(/<script src="\.\/pwa\.js\?v=\d+" defer><\/script>/,'')
   .replaceAll('./mark.svg','data:image/svg+xml;base64,'+Buffer.from(read('mark.svg')).toString('base64'))
   .replace(/\.\/whistle\.mp3\?v=\d+/,()=>'data:audio/mpeg;base64,'+
     readFileSync(new URL('./whistle.mp3',import.meta.url)).toString('base64'))

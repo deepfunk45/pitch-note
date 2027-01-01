@@ -14,6 +14,8 @@ window.Five=(()=>{
   const pitch=window.PitchScale;
   const pace=mps=>mps*pitch.unit;
   const gravity=9.81,airDrag=.072,shotDrag=.065;
+  // Players on the short pitch are drawn about 63 units tall (1.8 m).
+  const smallGravity=35*gravity;
   const sign=p=>p.team?-1:1;
   const homes=[[116,344],[272,344],[412,196],[412,492],[555,344]];
   // Starting points in the team's own half, in Squad.slots order. Both ends
@@ -201,7 +203,7 @@ window.Five=(()=>{
     const flank=dir*(p.x-500)>154&&Math.abs(p.y-mid)>108;
     let pick,best=-Infinity;
     for(const q of s.teams[p.team]){
-      if(q===p||q.gk||mag<=.2&&window.Referee.isOffside(s,p,q))continue;
+      if(q===p||q.gk||s.eleven&&mag<=.2&&window.Referee.isOffside(s,p,q))continue;
       const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;
       let space=66;
       for(const e of s.teams[1-p.team])space=Math.min(space,dist(q,e));
@@ -366,7 +368,6 @@ window.Five=(()=>{
     }
     const throwing=s.setPiece?.kind==='throwIn';
     const loft=kind==='loft'&&!throwing;
-    if(loft&&!s.eleven)return null;
     let q=receiver;
     if(!q&&s.eleven&&loft&&s.setPiece?.kind==='corner'&&Math.hypot(v?.x||0,v?.y||0)<.2)q=s.teams[p.team][9];
     // A neutral tap plays a short corner. Holding loft sends a cross.
@@ -386,6 +387,12 @@ window.Five=(()=>{
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
     if(throwing)return throwPlan(s,a);
     if(!loft)return a;
+    if(!s.eleven){
+      // Match the short-pitch horizontal drag to the time of a simple lob.
+      const d=dist(s.ball,a),peak=Math.min(105,34+d*(.16+.09*power));
+      const duration=Math.sqrt(8*peak/smallGravity);
+      return {...a,peak,duration,speed:airDrag*d/-Math.expm1(-airDrag*duration)};
+    }
     const cross=(p.x-500)*dir>170&&Math.abs(p.y-mid)>108;
     const curve=cross?.25*Math.sign(p.y-mid)*dir:0;
     return window.BallPhysics.launch(s.ball,loftPlan(s,a),curve);
@@ -442,6 +449,9 @@ window.Five=(()=>{
         peak:a.peak||0,duration:a.duration||0,goalZ:a.goalZ,bounces:0});
       b.vx=f.vx;b.vy=f.vy;b.vz=f.vz;
       if(shot)s.lastShotKmh=Math.round(3.6*Math.hypot(f.vx,f.vy,f.vz)/pitch.unit);
+    }else{
+      b.z=0;
+      if(loft)Object.assign(s.flight,{loft,duration:a.duration,peak:a.peak,vz:a.duration*smallGravity/2});
     }
     if(loft&&!a.throwIn)s.stats[p.team].lofts++;
     if(s.setPiece){
@@ -765,8 +775,9 @@ window.Five=(()=>{
       for(const q of s.players){
         if(p?.team===q.team||q.recover>0)continue;
         if(p&&s.shield>0&&(!q.gk||s.level===2)&&!(q.tackle>0))continue;
-        if(f?.from===q&&f.elapsed<.17)continue;
+        if(f?.from===q&&f.elapsed<(f.loft?f.duration*.5:.17))continue;
         if(f?.kind==='shot'&&f.from.team===q.team)continue;
+        if(f?.loft&&b.z>(q.gk?76:60))continue;
         check(hit(b,q.ox,q.oy,q.x,q.y,r+q.reach),'take',q);
       }
     }
@@ -776,7 +787,7 @@ window.Five=(()=>{
     else if(kind==='post'){
       const d=dist(b,who)||1,nx=(b.x-who.x)/d,ny=(b.y-who.y)/d;
       const u=f?.vx??p.vx,v=f?.vy??p.vy,k=2*Math.min(0,u*nx+v*ny);
-      b.x=who.x+nx*(r+postR+.2);b.y=who.y+ny*(r+postR+.2);
+      b.x=who.x+nx*(r+postR+.2);b.y=who.y+ny*(r+postR+.2);b.z=0;
       s.flight={kind:'loose',from:s.lastTouch,receiver:null,vx:(u-k*nx)*.68,vy:(v-k*ny)*.68,elapsed:0};
       s.owner=null;s.aim=s.target=null;message(s,'post');
     }else if(kind==='end'&&b.y>goalTop&&b.y<goalBottom)score(s,b.x>500?0:1);
@@ -800,6 +811,7 @@ window.Five=(()=>{
     // gloves follow the ball from the actual save through to distribution.
     const catchTime=p.gk&&p.contact?clamp((.43-p.saveAge)/.35,0,1):p.trap;
     const mix=catchTime*catchTime*(3-2*catchTime);
+    b.z=(p.touchZ||0)*mix;
     const x=p.x+forward+(p.touchX-forward)*mix;
     const y=p.y+across+(p.touchY-across)*mix;
     const gain=Math.min(1,dt*570/(Math.hypot(x-b.x,y-b.y)||1));
@@ -833,6 +845,10 @@ window.Five=(()=>{
       const k=Math.exp(-drag*dt),step=drag?(1-k)/drag:dt;
       b.x+=f.vx*step;b.y+=f.vy*step;
       f.vx*=k;f.vy*=k;
+      if(f.loft){
+        b.z=Math.max(0,smallGravity*.5*f.elapsed*(f.duration-f.elapsed));
+        f.vz=b.z>0?smallGravity*(f.duration*.5-f.elapsed):0;
+      }
       if(f.kind==='pass')f.travel=(f.travel||0)+Math.hypot(b.x-b.ox,b.y-b.oy);
       if(f.kind==='pass'&&f.travel>f.range+36){
         f.kind='loose';f.receiver=null;

@@ -35,9 +35,9 @@ key('v',440);
 assert(s.flight.loft&&s.flight.vz>0);
 assert.equal(s.stats[0].lofts,1);
 reset();
-device.buttons[5]={pressed:true};ctrl.poll(clock);
+device.buttons[1]={pressed:true};ctrl.poll(clock);
 assert.equal(s.aim.kind,'loft');
-clock+=470;device.buttons[5].pressed=false;ctrl.poll(clock);
+clock+=470;device.buttons[1].pressed=false;ctrl.poll(clock);
 assert(s.flight.loft);
 for(const [ms,loft] of [[125,false],[440,true]]){
   reset();
@@ -144,4 +144,4 @@ assert(buttons[1].disabled);
 key('z',70);assert(!s.flight);
 key('x',70);assert.equal(s.flight?.restart,'throwIn');
 ctrl.poll(clock);assert(!buttons[1].disabled);
-console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');
+console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, loft button, tackle cooldown and dead ball controls');

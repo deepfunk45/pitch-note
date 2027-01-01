@@ -150,7 +150,7 @@
       if(live){
         const cue=aim||hint;
         if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
-        if(s.eleven&&f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
+        if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
         if(s.eleven&&cue?.duration&&(cue.kind==='loft'||cue.kind==='shoot'))aerialGuide(c,pt,b,cue,t);
         else if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
         else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);

@@ -185,7 +185,7 @@ try{
   assert.deepEqual(pad.poll(),{...neutral,connected:true});
   hold(0,false);
   assert.deepEqual(pad.poll().up,[]);
-  for(const [i,name] of [[0,'pass'],[2,'shoot'],[3,'through'],[1,'cancel'],[8,'restart'],[9,'pause']]){
+  for(const [i,name] of [[0,'pass'],[2,'shoot'],[3,'through'],[1,'loft'],[4,'switch'],[5,'cancel'],[8,'restart'],[9,'pause']]){
     hold(i);
     assert.deepEqual(pad.poll().down,[name]);
     assert.deepEqual(pad.poll(),{...neutral,connected:true,held:[name]});

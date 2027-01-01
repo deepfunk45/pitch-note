@@ -1,0 +1,197 @@
+'use strict';
+window.PadUI=(()=>{
+  const P=window.PlayPad,icon=window.Match.icon;
+  const dialog=document.querySelector('#pad-dialog');
+  const names={
+    shoot:['シュート','シュート','shoot'],loft:['浮き球・クロス','うかす・クロス','loft'],
+    pass:['パス','パス','pass'],through:['スルーパス','スルーパス','through'],
+    dash:['ダッシュ','ダッシュ','dash'],switch:['選手切替','せんしゅを かえる','mix'],
+    matchup:['対応','ふさぐ','shield'],cancel:['キックを取り消す','キックを やめる','close'],
+    pause:['一時停止・再開','とめる・つづける','pause'],restart:['練習をやり直す','れんしゅうを やりなおす','redo']
+  };
+  const title={ps:'DualSense',switch:'Switch Pro',standard:'ゲームパッド'};
+  const kid=()=>document.body.classList.contains('kid');
+  const txt=(adult,child)=>kid()?child:adult;
+  const put=(node,text)=>{if(node.textContent!==text)node.textContent=text};
+  function stateText(info){
+    if(info.device){
+      const pro2=info.family==='switch'&&/switch\s*2|2069|pro controller 2/i.test(info.device.id);
+      return (pro2?'Switch 2 Pro':title[info.family])+txt(' 接続中',' OK！');
+    }
+    if(info.state==='unavailable')return txt('このブラウザでは利用できません','この ブラウザでは つかえないよ');
+    if(info.state==='unsupported')return txt('未対応の入力形式です','この パッドは つかえないよ');
+    return txt('未接続','つないでみよう');
+  }
+  let indicator,session;
+  function status(info=P.inspect()){
+    const connected=!!info.device;
+    if(indicator?.isConnected){
+      indicator.classList.toggle('online',connected);
+      put(indicator.querySelector('small'),stateText(info));
+    }
+    if(session){
+      const {shell,badge}=session;
+      shell.classList.toggle('pad-only',connected&&P.prefs.autoHide);
+      badge.hidden=!connected;
+      badge.setAttribute('aria-label',badge.title=stateText(info));
+    }
+  }
+  // A previously paired browser may expose the device without firing an event.
+  for(const type of ['gamepadconnected','gamepaddisconnected','pageshow'])
+    window.addEventListener(type,()=>status());
+  setInterval(()=>{
+    if(!document.hidden&&(session||indicator?.isConnected))status();
+  },350);
+
+  function lobby(main){
+    const heading=main.querySelector('.hub-heading');
+    indicator=document.createElement('button');
+    indicator.type='button';indicator.className='pad-open';
+    indicator.dataset.padSettings='';
+    indicator.innerHTML=icon('controller',21)+'コントローラー<small role="status"></small>';
+    if(heading)heading.append(indicator);
+    else main.querySelector('.five-go').before(indicator);
+    status();
+  }
+
+  function settings(){
+    if(dialog.open)return;
+    const $=q=>dialog.querySelector(q);
+    const row=a=>'<label class="pad-row">'+icon(names[a][2],19)+
+      '<span>'+names[a][+kid()]+'</span><select data-bind="'+a+'"></select></label>';
+    dialog.innerHTML='<div class="pad-head"><h2 id="pad-title">'+icon('controller',24)+'コントローラー</h2>'+
+      '<button type="button" class="ctl" data-pad-close aria-label="'+txt('閉じる','とじる')+'">'+icon('close')+'</button></div>'+
+      '<div class="pad-body"><div class="pad-status"><b role="status"></b><output></output></div>'+
+      '<p class="pad-note"></p>'+
+      '<label class="pad-pref">'+txt('ボタンの表記','ボタンの なまえ')+'<select data-labels>'+
+        '<option value="auto">'+txt('自動','おまかせ')+'</option><option value="ps">PS5</option><option value="switch">Switch 2</option></select></label>'+
+      '<div class="pad-maps">'+P.actions.slice(0,6).map(row).join('')+'</div>'+
+      '<details class="pad-extra"><summary>'+txt('その他のボタン','ほかの ボタン')+icon('down',16)+'</summary>'+
+        P.actions.slice(6).map(row).join('')+'</details>'+
+      '<p>'+txt('同じボタンを選ぶと、2つの操作が入れ替わります。','おなじ ボタンを えらぶと、いれかわるよ。')+'</p>'+
+      '<label class="pad-toggle"><input type="checkbox" data-hide>'+txt('接続中は画面のスティックとボタンを隠す','つないだら がめんの ボタンを かくす')+'</label>'+
+      '<details class="pad-extra"><summary>'+txt('iPhoneで全画面にする','iPhoneで おおきく あそぶ')+icon('down',16)+'</summary>'+
+        '<p>'+txt('Safariの共有メニューで「ホーム画面に追加」を選び、「ウェブアプリとして開く」をオンにします。追加したアイコンから起動し、横向きでプレイできます。',
+        'Safariで ホームがめんに ついかして、アイコンから ひらこう。よこむきに すると おおきく なるよ。')+'</p></details></div>'+
+      '<div class="pad-foot"><button type="button" data-pad-reset>'+txt('初期配置に戻す','もとに もどす')+'</button>'+
+      '<span role="status"></span><button type="button" class="primary" data-pad-close>'+txt('完了','おわる')+'</button></div>';
+    const selectors=[...dialog.querySelectorAll('[data-bind]')];
+    const labels=$('[data-labels]'),hide=$('[data-hide]'),output=$('output'),note=$('.pad-note');
+    labels.value=P.prefs.labels;hide.checked=P.prefs.autoHide;
+    const saved=ok=>put($('.pad-foot span'),ok?txt('保存済み','ほぞんしたよ'):txt('今回のみ有効','いまだけ つかえるよ'));
+    let signature,raf;
+    function refresh(){
+      const info=P.inspect(),{device,type,map}=info;
+      const count=type==='standard'?12:Math.min(64,Math.max(10,device.buttons.length));
+      const next=[info.state,info.labels,info.family,type,count].join('/');
+      if(next!==signature){
+        signature=next;
+        $('.pad-status').classList.toggle('online',!!device);
+        put($('.pad-status b'),stateText(info));
+        put(note,!device?txt('端末と接続したら、ボタンを一度押して離してください。','つないだら ボタンを おして はなそう。'):
+          type!=='standard'?txt('標準外の配置です。実際に押して表示された番号を選んでください。','ボタンを おして でた ばんごうを えらぼう。'):
+          txt('ボタンを押すと、割り当てた操作が光ります。','ボタンを おすと ひかるよ。'));
+        labels.disabled=type!=='standard';
+        const options=Array.from({length:count},(_,i)=>
+          '<option value="'+i+'">'+P.button(i,info)+'</option>').join('');
+        for(const el of selectors){
+          el.innerHTML=options;
+          el.value=map[el.dataset.bind];
+        }
+      }
+      const active=[];
+      if(device)for(let i=0;i<count;i++){
+        if(P.pressed(device,i,.3))active.push(i);
+      }
+      put(output,active.map(i=>P.button(i,info)).join(' + '));
+      for(const el of selectors)el.parentNode.classList.toggle('pad-lit',active.includes(+el.value));
+    }
+    function update(ok){
+      const {map}=P.inspect();
+      for(const el of selectors)el.value=map[el.dataset.bind];
+      refresh();status();saved(ok);
+    }
+    dialog.onchange=e=>{
+      const el=e.target;
+      if(el===labels){P.prefs.labels=el.value;update(P.save())}
+      else if(el===hide){P.prefs.autoHide=el.checked;update(P.save())}
+      else if(el.dataset.bind)update(P.assign(P.inspect().type,el.dataset.bind,+el.value));
+    };
+    dialog.onclick=e=>{
+      if(e.target.closest('[data-pad-close]'))dialog.close();
+      else if(e.target.closest('[data-pad-reset]'))update(P.resetLayout(P.inspect().type));
+    };
+    function frame(){
+      if(!dialog.open)return;
+      refresh();raf=requestAnimationFrame(frame);
+    }
+    dialog.onclose=()=>cancelAnimationFrame(raf);
+    refresh();dialog.showModal();dialog.scrollTop=0;frame();
+  }
+  document.addEventListener('click',e=>{if(e.target.closest('[data-pad-settings]'))settings()});
+  window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close()});
+
+  // Request fullscreen on the document so dialogs outside the canvas still work.
+  // With no browser API, keep the playing area inside the visual viewport.
+  const native=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  const expanded=()=>!!session?.expanded;
+  function leave(){
+    const exit=document.exitFullscreen||document.webkitExitFullscreen;
+    if(native()===document.documentElement&&exit)Promise.resolve(exit.call(document)).catch(()=>{});
+  }
+  function mount(shell,isKid,signal,focusView){
+    const tools=shell.querySelector('.five-tools,.game-tools');
+    const badge=document.createElement('span');
+    badge.className='pad-badge';badge.setAttribute('role','img');badge.innerHTML=icon('controller',18);
+    tools.prepend(badge);
+    let btn=tools.querySelector('[data-game=expand]');
+    if(!btn){
+      btn=document.createElement('button');btn.type='button';btn.className='game-tool';
+      tools.querySelector('[data-pause]').before(btn);
+    }
+    btn.dataset.fullscreen='';
+    const current=session={shell,badge,expanded:false};
+    function sync(enable){
+      if(signal.aborted)return;
+      if(!enable)shell.querySelector('.pad-tip')?.remove();
+      if(current.expanded!==enable)focusView?.(enable);
+      current.expanded=enable;
+      shell.classList.toggle('pitch-expanded',enable);
+      btn.title=enable?txt('全画面を終了','もどる'):txt('全画面表示','おおきくする');
+      btn.setAttribute('aria-label',btn.title);
+      btn.setAttribute('aria-pressed',String(enable));
+      btn.innerHTML=icon(enable?'shrink':'expand',18);
+    }
+    function change(){sync(native()===document.documentElement)}
+    function explain(){
+      if(signal.aborted||!current.expanded||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
+      const hint=document.createElement('span');
+      hint.className='pad-tip';hint.setAttribute('role','status');
+      hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?
+        txt('Safariの共有 → ホーム画面に追加で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
+        txt('ブラウザ内で最大表示しています。','がめんを ひろげたよ。');
+      shell.append(hint);
+      setTimeout(()=>hint.remove(),3800);
+    }
+    for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,change,{signal});
+    btn.addEventListener('click',async()=>{
+      if(current.expanded){leave();sync(false);return}
+      const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
+      sync(true);
+      try{if(request)await request.call(root);else explain()}catch{explain()}
+      if(signal.aborted)leave();
+    },{signal});
+    window.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&current.expanded&&!document.querySelector('dialog[open]')){
+        e.stopPropagation();leave();sync(false);
+      }
+    },{capture:true,signal});
+    signal.addEventListener('abort',()=>{
+      if(current.expanded)leave();
+      if(session===current)session=null;
+      if(dialog.open)dialog.close();
+    },{once:true});
+    sync(false);status();
+  }
+  return {mount,lobby,expanded};
+})();

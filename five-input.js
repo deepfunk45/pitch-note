@@ -2,7 +2,7 @@
 // A single action map for the match. A button means what it meant on press:
 // holding a tackle when possession changes must never release a pass or shot.
 window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
-  const F=window.Five,icon=window.Match.icon,gamepad=window.PlayPad(s.eleven);
+  const F=window.Five,icon=window.Match.icon,gamepad=window.PlayPad();
   const txt=(adult,kid)=>s.kid?kid:adult;
   const on=(node,type,fn)=>node.addEventListener(type,fn,{signal});
   const buttons=['through','shoot','pass','dash'];
@@ -10,8 +10,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const words={loft:txt('浮き球','うかす'),tackle:'タックル',through:'スルー',shoot:'シュート',pass:'パス',dash:'ダッシュ',
     switch:txt('切替','かえる'),press:txt('プレス','よせる'),contain:txt('対応','ふさぐ')};
   const symbols={switch:'mix',press:'shield',contain:'shield'};
-  const keys={x:'pass',z:'shoot',c:'through',shift:'dash'};
-  if(s.eleven)keys.v='loft';
+  const keys={x:'pass',z:'shoot',c:'through',shift:'dash',v:'loft'};
   const moves=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
   const map={loft:'tackle',through:'switch',shoot:'contain',pass:'press',dash:'dash'};
   pad.innerHTML='<div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
@@ -102,6 +101,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!enabled()||held.has(id))return;
     sync();
     if(penalty&&key!=='shoot'||locked&&key==='shoot'||attack&&boundary==='throwIn'&&key!=='pass')return;
+    if(!attack&&key==='loft'&&!s.eleven)return; // No tackles on the small pitch.
     const kind=attack?key:map[key];
     if(kind==='tackle')F.tackle(s);
     else if(kind==='switch')change();
@@ -276,10 +276,18 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     F.aim(s,null,0,vector);
   }
   function poll(ms=performance.now()){
+    // A button used to assign a command must not resume the match on close.
+    if(document.querySelector('#pad-dialog[open]')){gamepad.reset();return}
     const g=gamepad.poll();
     if(connected!==g.connected){
       connected=g.connected;hintText();
       if(!connected&&enabled()){clear();pause();return}
+      // The touch controls may vanish before their captured pointers lift.
+      if(connected){
+        for(const id of pointers.keys())release(id,true);
+        pointers.clear();
+        if(thumb!==null){thumb=null;axis()}
+      }
     }
     if(s.phase==='play'&&g.down.includes('pause')){pause();return}
     if(!enabled())return;
@@ -291,7 +299,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
         if(g.x||g.y){direct(g.x,g.y);padMoving=true}
         else if(padMoving){direct(0,0);padMoving=false}
       }
-      for(const k of g.down)if(buttons.includes(k))press('pad-'+k,k,ms);
+      // Through also changes defenders. Two simultaneous edges still select once.
+      if(!attack&&g.down.includes('switch')&&!g.down.includes('through'))change();
+      for(const k of g.down)if(buttons.includes(k)||k==='loft')press('pad-'+k,k,ms);
       for(const k of g.up)release('pad-'+k,false,ms);
       if(g.dash)press('pad-dash','dash',ms);else release('pad-dash');
       if(!attack&&g.matchup)press('pad-contain','shoot',ms);else release('pad-contain');
@@ -306,5 +316,5 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       else if(!s.flight)F.aim(s,charging.kind,power(ms),aim(ms));
     }
   }
-  return {poll,clear,finishPass};
+  return {poll,clear,finishPass,get connected(){return connected}};
 };

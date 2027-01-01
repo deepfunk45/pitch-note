@@ -202,7 +202,7 @@ window.Broadcast=(()=>{
       // Frame all passing options and the goal in a drill. In a match, open up
       // the space ahead of the play without jumping at each individual touch.
       let left=Math.min(user.x-43,b.x-35),right=Math.max(user.x+43,b.x+35);
-      let top=Math.min(user.y-96*user.k,b.y-40),bottom=Math.max(user.y+31,b.y+36);
+      let top=Math.min(user.y-96*user.k,b.y-40-(s.ball.z||0)*b.k),bottom=Math.max(user.y+31,b.y+36);
       const include=(p)=>{
         const a=project(p);
         left=Math.min(left,a.x-42);right=Math.max(right,a.x+42);
@@ -444,7 +444,7 @@ window.Broadcast=(()=>{
     badges.set(canvas,tags);
   }
   function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H){
-    const ball=s.eleven?ballPoint(pt,s.ball,s.radius):pt(s.ball),radius=s.radius*ball.k;
+    const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     // Separate the shadow from the rising ball. A soft rim marks the
     // point directly beneath a high ball, even on a small phone.
@@ -496,7 +496,7 @@ window.Broadcast=(()=>{
     c.save();
     if(!s.eleven){
       c.fillStyle='#02171075';c.beginPath();
-      c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
+      c.ellipse(ball.x+radius*.32,ball.base+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
     }
     if(s.eleven&&radius*pixelRatio<2.7){
       // A separate reticle makes the real 22 cm ball possible to follow at a

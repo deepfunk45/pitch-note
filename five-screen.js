@@ -66,6 +66,7 @@ window.FiveScreen=(()=>{
   function start(main,course,notify,note,mode){
     dispose();
     const kid=window.practice.isKid(course),txt=(a,b)=>kid?b:a;
+    const button=window.PlayPad.label;
     const drills={loft:txt('浮き球','うきだま'),corner:txt('CK','コーナー'),fk:'FK',pk:'PK'};
     const trial=kind=>Object.hasOwn(drills,kind);
     const levels=kid?['やさしい','ふつう','つよい']:['やさしい','標準','手ごわい'];
@@ -171,12 +172,16 @@ window.FiveScreen=(()=>{
         txt('GKは自動です。5対5はオフサイドとファウルなしです。','キーパーは おまかせ。5たい5は オフサイドと ファウルは ないよ。');
       const keys=txt('矢印か WASD で移動、Shift でダッシュ。攻撃は X パス、Z シュート、C スルー。守備は X プレス、Z 対応、C 切替。',
         'やじるしで うごく。Shift で ダッシュ。せめるときは X パス、Z シュート、C スルー。まもるときは X よせる、Z ふさぐ、C かえる。');
-      const pad=txt('左スティックで移動、右トリガーでダッシュ。右側の下でパス、左でシュート、上でスルー。守備は下でプレス、左で対応、上で切替。',
-        'ひだりの スティックで うごこう。みぎの ボタンは したで パス、ひだりで シュート、うえで スルー。まもるときは したで よせる、ひだりで ふさぐ、うえで かえる。');
-      const special=txt('攻撃時は浮き球、守備時はタックル。','せめは「うかす」、まもりは「タックル」。');
+      const pad=txt('左スティックか十字キーで移動。','ひだりの スティックか じゅうじキーで うごこう。')+
+        button('dash')+' ダッシュ。'+button('pass')+' パス、'+button('through')+' スルー、'+
+        button('shoot')+' シュート、'+button('loft')+txt(' 浮き球・クロス。',' うかす。')+
+        txt('守備は ','まもるときは ')+button('switch')+txt(' 選手切替、',' かえる、')+
+        button('pass')+txt(' プレス、',' よせる、')+button('shoot')+' または '+button('matchup')+txt(' 対応',' ふさぐ')+
+        (eleven?'、'+button('loft')+' タックル':'')+'。'+button('cancel')+txt(' でキックを取り消し。',' で キックを やめる。')+
+        button('pause')+txt(' で一時停止・再開。',' で とめる・つづける。');
+      const special=eleven?txt('攻撃時は浮き球、守備時はタックル。','せめは「うかす」、まもりは「タックル」。'):txt('浮き球。','うかす。');
       Match.guide(info,kid,{title,goal,lines,note,
-        keys:keys+(eleven?' V で'+special:''),
-        pad:pad+(eleven?txt(' 右肩ボタン（R1）で',' R1 で')+special:'')});
+        keys:keys+' V で'+special,pad});
     }
     function updateLobbyLink(){
       const suffix=!eleven?'/small':cfg.passFirst?'/pass':mode==='easy'&&!cfg.level?'/easy':'';
@@ -211,6 +216,7 @@ window.FiveScreen=(()=>{
           Object.entries(drills).map(([id,title])=>'<button data-try="'+id+'">'+icon(id==='corner'?'field':id==='loft'?'loft':'shoot',16)+title+'</button>').join('')+'</div>':'')+
         '</section></div></div>'+
         '<div class="five-links">'+gamesLink+'<span class="xi-tally">'+format()+'　'+txt(w+'勝 '+d+'分 '+l+'敗',w+'かち '+d+'わけ '+l+'まけ')+'</span><button type="button" data-five="help">'+icon('controller')+txt('試合の遊び方','あそびかた')+'</button></div></div>';
+      window.PadUI?.lobby(main,kid);
     }
     main.addEventListener('click',e=>{
       const b=e.target.closest('button');
@@ -301,6 +307,7 @@ window.FiveScreen=(()=>{
       }
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();Match.stopWhistle();if(modal.open)modal.close()};
+      window.PadUI?.mount(root,kid,signal);
       function audioUI(){
         const b=$('[data-sound]');
         b.innerHTML=icon(rec.sound?'sound':'mute',18);b.setAttribute('aria-pressed',String(rec.sound));
@@ -327,11 +334,11 @@ window.FiveScreen=(()=>{
       function pieceHint(piece){
         if(piece.team)return txt('相手の','あいての ')+restartName(piece);
         if(piece.kind==='goalKick')return txt('ゴールキック（自動）','キーパーが けるよ');
-        if(piece.kind==='throwIn')return txt('味方をタップして投げる','タップで なげよう');
+        if(piece.kind==='throwIn')return input.connected?button('pass')+txt(' で投げる',' で なげよう'):txt('味方をタップして投げる','タップで なげよう');
         if(piece.kind==='kickIn')return txt('キックイン　味方へパス','パスで はじめよう');
-        if(piece.kind==='corner')return eleven?txt('「クロス」でゴール前へ','「うかす」で ゴールまえへ'):txt('CK　味方にパス','パスしよう');
+        if(piece.kind==='corner')return input.connected?button('loft')+' クロス':eleven?txt('「クロス」でゴール前へ','「うかす」で ゴールまえへ'):txt('CK　味方にパス','パスしよう');
         if(piece.kind==='indirect')return txt('間接FK　味方へパス','なかまに パス！');
-        if(piece.kind==='penalty')return txt('PK　隅をタップ','PK　すみを タップ');
+        if(piece.kind==='penalty')return input.connected?button('shoot')+' シュート':txt('PK　隅をタップ','PK　すみを タップ');
         if(s.aim?.kind==='shoot'&&s.aim.wz)
           return 'カーブ'+(s.aim.wz<0?' ◀':' ▶');
         return txt('FK　左右でカーブ','FK　よこで カーブ');
@@ -369,7 +376,7 @@ window.FiveScreen=(()=>{
         const label=foul&&piece.kind==='indirect'?(piece.team?'マリノス':'ベイシティ')+'　'+calls[piece.reason]:
           foul?(piece.team?'マリノス':'ベイシティ')+'のファウル':
           restart&&s.notice==='passFirst'?txt('パス未成立　相手のゴールキック','まず パスだよ！'):
-          opening()?txt('味方をタップでパス','あおい なかまを タップ！'):
+          opening()?input.connected?button('pass')+' でパス':txt('味方をタップでパス','あおい なかまを タップ！'):
           goal?(s.scorer?'ベイシティ':'マリノス')+'　GOAL！':restart?(s.possession?'ベイシティ':'マリノス')+'　'+words[s.notice]:
           s.clock<s.noticeUntil&&s.phase==='play'?words[s.notice]||'':'';
         const stripOnly=eleven&&!goal&&!restart;
@@ -378,10 +385,11 @@ window.FiveScreen=(()=>{
         const tooHigh=eleven&&s.aim?.kind==='shoot'&&s.aim.goalZ+2*s.radius>=window.PitchScale.goalHeight;
         const strip=needPass&&!opening()&&!piece&&!auto?
           (s.hint?.receiver?txt('まず'+s.hint.receiver.num+'番へパス','まず '+s.hint.receiver.num+'ばんに パス'):txt('まず味方にパス','まず パスしよう')):
-          tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):waitingForCross()?txt('浮き球を押そう','「うかす」を おそう'):
+          tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):
+          waitingForCross()?(input.connected?button('loft')+' クロス':txt('浮き球を押そう','「うかす」を おそう')):
           s.aim?.kind==='loft'?txt('離して浮き球','はなして キック'):
           airborne?txt('着地点を見よう','わっかを みよう'):
-          stripOnly&&label?opening()&&s.hint?.receiver?
+          stripOnly&&label?opening()&&!input.connected&&s.hint?.receiver?
           txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ'):label:guidance;
         update(status,strip);
         call.hidden=stripOnly||!label;call.classList.toggle('major',goal||restart);
@@ -443,14 +451,15 @@ window.FiveScreen=(()=>{
           (!drill&&(paused||halfTime)?tempo():'')+
           (paused?window.Broadcast.options(kid,eleven)+(eleven?display()+
             '<button class="xi-coach" data-board>'+icon('field',18)+txt('配置と役割を見る','ならびと しごと')+'</button>':'')+'<div class="five-how">'+
+            '<button type="button" class="xi-coach" data-pad-settings>'+icon('controller',18)+txt('コントローラー設定','コントローラーの せってい')+'</button>'+
             (easy?'<p>'+txt('相手を引きつけたら、点線の先の味方をタップ。守備は手を離すと自動で補助します。','あいてが きたら てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+
             '<p>'+txt('左スティックか矢印キーで移動。押し続けると強く、離すとキック。','ひだりで うごく。みぎで キック！')+'</p>'+
-            '<p>'+txt('攻撃　X パス　Z シュート　C スルー','なかまを タップで パス。ゴールを タップで シュート！')+'</p>'+
+            '<p>'+txt('キーボード　X パス　Z シュート　C スルー','なかまを タップで パス。ゴールを タップで シュート！')+'</p>'+
             '<p>'+txt('守備　Z 対応で待ち、X プレスで奪う。C で選手切替。','「ふさぐ」で まって「よせる」で とろう。「かえる」で ちかい こへ。')+'</p>'+
-            (eleven?'<p>'+txt('V または右肩ボタンで、攻撃時は浮き球、守備時はタックル。味方の長押しでも浮き球。','「うかす」で とおくへ パス。タックルは ボールを ねらおう！')+'</p>':'')+
+            '<p>'+(eleven?txt('V で攻撃時は浮き球、守備時はタックル。味方の長押しでも浮き球。','「うかす」で とおくへ パス。タックルは ボールを ねらおう！'):txt('V で浮き球やクロス。','V で ボールを うかそう！'))+'</p>'+
             (kid?'':'<p>Shift ダッシュ　P 一時停止</p>')+'</div>':
           '<div class="five-stats">'+row('シュート',a.shots,b.shots)+row(txt('パス成功 / 試行','パス せいこう'),kid?a.completed:a.completed+' / '+a.passes,kid?b.completed:b.completed+' / '+b.passes)+
-          row(txt('GKセーブ','セーブ'),a.saves,b.saves)+(eleven?row(txt('浮き球','うかした パス'),a.lofts,b.lofts)+row('ファウル',a.fouls,b.fouls):'')+(kid?'':row('ボール保持',possession+'%',(100-possession)+'%'))+'</div>'+
+          row(txt('GKセーブ','セーブ'),a.saves,b.saves)+row(txt('浮き球','うかした パス'),a.lofts,b.lofts)+(eleven?row('ファウル',a.fouls,b.fouls):'')+(kid?'':row('ボール保持',possession+'%',(100-possession)+'%'))+'</div>'+
           (scorer.length?'<div class="five-scorers">'+icon('football',16)+[...new Set(scorer)].map(name=>name+(scorer.filter(x=>x===name).length>1?' ×'+scorer.filter(x=>x===name).length:'')).join('　')+'</div>':'')+
           '<p class="five-lesson">'+tip+'</p>')+
           '<button class="five-go" data-five="'+(end?'go':'continue')+'" autofocus>'+icon(end?'redo':'resume')+(end?txt('再戦する','もう いっかい'):halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける'))+'</button>'+

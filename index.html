@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f6fa">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PITCH NOTE">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <script src="./pwa.js?v=25" defer></script>
   <meta name="description" content="マリノスを例に、選手を操作できる11対11の試合・練習ゲームと動く戦術ボードでサッカーの見方を学ぶ。大人もこどもも各24レッスン。11人の動きを見て、次の一手を選ぼう。">
   <title>PITCH NOTE｜サッカー戦術レッスン</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
@@ -17,22 +24,22 @@
   <link rel="stylesheet" href="./game.css?v=23">
   <script src="./stadium.js?v=23" defer></script>
   <script src="./players.js?v=23" defer></script>
-  <script src="./broadcast.js?v=23" defer></script>
+  <script src="./broadcast.js?v=25" defer></script>
   <script src="./arena.js?v=23" defer></script>
   <script src="./squad.js?v=23" defer></script>
   <script src="./goalkeeping.js?v=23" defer></script>
   <script src="./soccer.js?v=23" defer></script>
   <script src="./playbook.js?v=23" defer></script>
-  <script src="./pad.js?v=23" defer></script>
+  <script src="./pad.js?v=25" defer></script>
   <script src="./control.js?v=23" defer></script>
   <script src="./play-touch.js?v=23" defer></script>
-  <script src="./match.js?v=24" defer></script>
+  <script src="./match.js?v=25" defer></script>
   <link rel="stylesheet" href="./demo.css?v=23">
   <link rel="stylesheet" href="./club.css?v=23">
   <script src="./demo.js?v=23" defer></script>
   <script src="./journey.js?v=23" defer></script>
   <script src="./homeart.js?v=23" defer></script>
-  <script src="./home.js?v=23" defer></script>
+  <script src="./home.js?v=25" defer></script>
   <link rel="stylesheet" href="./shirts.css?v=23">
   <script src="./shirts.js?v=23" defer></script>
   <link rel="stylesheet" href="./five-input.css?v=23">
@@ -47,15 +54,17 @@
   <script src="./ball-control.js?v=23" defer></script>
   <script src="./body-physics.js?v=23" defer></script>
   <script src="./net-physics.js?v=23" defer></script>
-  <script src="./five.js?v=24" defer></script>
-  <script src="./five-field.js?v=23" defer></script>
-  <script src="./five-input.js?v=23" defer></script>
-  <script src="./five-screen.js?v=24" defer></script>
+  <script src="./five.js?v=25" defer></script>
+  <script src="./five-field.js?v=25" defer></script>
+  <script src="./five-input.js?v=25" defer></script>
+  <script src="./five-screen.js?v=25" defer></script>
   <link rel="stylesheet" href="./strategy.css?v=23">
   <script src="./tactics.js?v=23" defer></script>
   <script src="./strategy.js?v=23" defer></script>
   <link rel="stylesheet" href="./navigation.css?v=23">
   <script src="./commentary.js?v=23" defer></script>
+  <link rel="stylesheet" href="./pad-ui.css?v=25">
+  <script src="./pad-ui.js?v=25" defer></script>
   <script src="./app.js?v=23" defer></script>
 </head>
 <body>
@@ -74,6 +83,7 @@
       <footer>マリノスを例にした非公式の学習アプリです。<br>図は戦術を学ぶための架空の場面で、選手の一部を省略しています。<br>学習記録はこのブラウザに保存されます。</footer>
     </div>
   </div>
+  <dialog id="pad-dialog" aria-labelledby="pad-title"></dialog>
   <dialog id="drawer" aria-label="レッスン一覧"></dialog>
   <dialog id="zoom" aria-label="戦術ボードの拡大表示"></dialog>
   <dialog id="info" aria-labelledby="info-title"></dialog>

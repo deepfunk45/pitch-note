@@ -174,7 +174,7 @@ window.Match=(()=>{
     const ctx=active={rec,solo,keeper:keeperSet,type:0,dispose(){
       document.body.classList.remove('match-focus');abort.abort();cancelAnimationFrame(raf);active=null;
     }};
-    const info=$('#info'),drawer=$('#drawer');
+    const info=$('#info'),drawer=$('#drawer'),settings=$('#pad-dialog');
     main.innerHTML='<div class="game-shell">'+
       '<div class="game-meta"><div class="game-progress"><div class="rounds"></div>'+button('pace','','pace')+button('demo',icon('resume',14)+text('お手本','おてほん'),'show-demo')+'</div><div class="game-tools">'+
         button('sound','','game-tool')+button('restart',icon('redo',19),'game-tool',text('配置をリセット','やりなおす'))+
@@ -194,7 +194,8 @@ window.Match=(()=>{
       '<div class="pause-layer" hidden><div class="pause-panel">'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+
       button('demo',icon('resume',16)+text('お手本','おてほん'))+button('restart',icon('redo',16)+text('やり直す','やりなおす'))+
       button('help',icon('controller',17)+text('操作方法','あそびかた'))+
-      gamesLink+window.Broadcast.options(kid)+'</div></div>'+
+      gamesLink+'<button type="button" data-pad-settings>'+icon('controller',17)+text('コントローラー設定','コントローラーの せってい')+'</button>'+
+      window.Broadcast.options(kid)+'</div></div>'+
       '<div class="outcome" aria-live="polite" hidden></div></div>'+
       '<div class="game-lower">'+gamesLink+button('help','')+'</div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
@@ -235,6 +236,7 @@ window.Match=(()=>{
     function focusView(on){
       opened=on;
       document.body.classList.toggle('match-focus',on);
+      if(window.PadUI)return;
       const btn=tool('expand');
       btn.title=on?text('元の画面へ','もどる'):text('画面を広げる','おおきくする');
       btn.setAttribute('aria-label',btn.title);
@@ -302,8 +304,9 @@ window.Match=(()=>{
       controls?.clear();fingers.clear();padMoving=false;pad.reset();
       for(const b of buttons.children)b.classList.remove('pressed','buffered');
     }
-    paceUI();focusView(orientation.matches);
-    on(orientation,'change',e=>focusView(e.matches));
+    paceUI();focusView(orientation.matches||!!window.PadUI?.expanded());
+    window.PadUI?.mount(shell,kid,abort.signal,focusView);
+    on(orientation,'change',e=>focusView(e.matches||!!window.PadUI?.expanded()));
     function checkpoint(){
       if(!Journey.checkpoint(s,course,solo,history,results,details))notify(text('この端末では続きから再開できません','きろくが のこらないよ'));
     }
@@ -379,25 +382,26 @@ window.Match=(()=>{
       const note=keeper?text('「じっくり」に切り替えると球速が下がります。','「じっくり」に すると ボールが ゆっくりに なるよ。'):
         text('「ライブ」は操作を始めると時間が進みます。押して「じっくり」に替えると、ボールも選手も止まったときに考えられます。','「ライブ」だと あいても うごくよ。「じっくり」に すると とまって かんがえられるよ。');
       let keys=text('矢印か WASD で移動、Shift でダッシュ。','やじるしで うごく。Shift で ダッシュ。');
-      let pad=text('左スティックで移動、右トリガーでダッシュ。','ひだりの スティックで うごく。みぎの トリガーで ダッシュ。');
+      const label=window.PlayPad.label;
+      let pad=text('左スティックで移動。','ひだりの スティックで うごく。')+label('dash')+' でダッシュ。';
       if(keeper){
         keys=text('X で開始。蹴ったら ↑ か ↓。','X で スタート。けったら ↑ か ↓。');
-        pad=text('右側の下ボタンで開始。左スティックを上下に倒してセーブ。','みぎの したボタンで スタート。ひだりの スティックで うえか したへ！');
+        pad=label('pass')+text(' で開始。左スティックを上下に倒してセーブ。',' で スタート。ひだりの スティックで うえか したへ！');
       }else if(defense){
         keys+=text('Z 対応、X プレス。','Z ふさぐ、X よせる。');
-        pad+=text('左トリガーで対応、右側の下ボタンでプレス。','ひだりの トリガーで ふさぐ。みぎの したボタンで よせる。');
+        pad+=label('matchup')+' または '+label('shoot')+text(' で対応、',' で ふさぐ。')+label('pass')+text(' でプレス。',' で よせる。');
       }else{
-        pad+=text('右側のボタンは','みぎの ボタンは ');
         if(call){
           keys+=text('X 呼ぶ、','X よぶ、');
-          pad+=text('下で呼ぶ、','したで よぶ、');
+          pad+=label('pass')+text(' で呼ぶ、',' で よぶ、');
         }else if(s.type!==0){
           keys+='X パス、C スルー、';
-          pad+=text('下でパス、上でスルー、','したで パス、うえで スルー、');
+          pad+=label('pass')+' でパス、'+label('through')+' でスルー、';
         }
         keys+='Z シュート。';
-        pad+=text('左でシュート。','ひだりで シュート。');
+        pad+=label('shoot')+' でシュート。'+label('cancel')+text(' でキックを取り消し。',' で キックを やめる。');
       }
+      pad+=label('pause')+text(' で一時停止・再開。',' で とめる・つづける。')+label('restart')+text(' でやり直し。',' で やりなおす。');
       guide(info,kid,{title:$('.game-head h1').textContent,goal:task,lines,note,keys,pad,diagram:call?offsideGuide():''});
     }
     function review(){
@@ -594,7 +598,7 @@ window.Match=(()=>{
           live?text('ライブ　操作後も試合が進みます','ライブ　あいても うごくよ'):text('じっくり　止まって考えられます','とまって かんがえよう'));
         return;
       }
-      if(cmd==='expand'){focusView(!opened);return}
+      if(cmd==='expand'){if(!window.PadUI)focusView(!opened);return}
       if(cmd==='pause'){if(!s.end)pause(!paused);return}
       if(cmd==='next'||cmd==='retry'){next(cmd==='retry');return}
       if(cmd==='restart'){if(s.end)next(!s.end.win);else begin(true)}
@@ -605,7 +609,8 @@ window.Match=(()=>{
       if(kind==='shoot')return 'match';
       return kind;
     }
-    const blocked=()=>s.end||paused||drawer.open||info.open||document.hidden;
+    const obscuredByUI=()=>drawer.open||info.open||document.hidden||settings?.open;
+    const blocked=()=>s.end||paused||obscuredByUI();
     // A button has its own pointer. Releasing one thumb never releases the other.
     function down(id,kind){
       if(blocked())return;
@@ -734,7 +739,7 @@ window.Match=(()=>{
     const commands={x:'pass',z:'shoot',c:'through',shift:'dash'};
     const arrows=['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'];
     on(window,'keydown',e=>{
-      if(info.open||drawer.open||e.metaKey||e.ctrlKey||e.altKey)return;
+      if(obscuredByUI()||e.metaKey||e.ctrlKey||e.altKey)return;
       const key=e.key.toLowerCase();
       if(s.end&&key==='enter'&&!e.repeat&&e.target===canvas){e.preventDefault();next(false);return}
       if(!(arrows.includes(key)||commands[key]||['p','r','escape'].includes(key)))return;
@@ -749,14 +754,20 @@ window.Match=(()=>{
     });
     on(window,'keyup',e=>{
       const key=e.key.toLowerCase();
-      if(commands[key])up(key);
-      if(keys.delete(key)&&joystick===null)axis();
+      if(commands[key])up(key,blocked());
+      if(keys.delete(key)&&joystick===null&&!blocked())axis();
     });
+    const drillActions=['pass','shoot','through'];
     function checkPad(){
       const p=pad.poll();
       if(padPresent!==p.connected){
         padPresent=p.connected;showHint();
-        if(!padPresent){
+        if(padPresent){
+          // The controls may disappear while a finger is still on a button.
+          for(const id of fingers.keys())up(id,true);
+          fingers.clear();
+          if(joystick!==null){joystick=null;axis()}
+        }else{
           if((s.live||s.keeperMode)&&s.started&&!s.end)pause(true);
           else release();
         }
@@ -776,8 +787,8 @@ window.Match=(()=>{
         if(p.x||p.y){padMoving=true;direct(p.x,p.y)}
         else if(padMoving){padMoving=false;direct(0,0)}
       }
-      for(const kind of p.down)down('pad-'+kind,kind);
-      for(const kind of p.up)up('pad-'+kind);
+      for(const kind of p.down)if(drillActions.includes(kind))down('pad-'+kind,kind);
+      for(const kind of p.up)if(drillActions.includes(kind))up('pad-'+kind);
       if(p.dash){if(!controls.holding('dash'))down('pad-dash','dash')}else up('pad-dash');
       if(p.matchup&&s.type===8){if(!controls.holding('match'))down('pad-mark','match')}else up('pad-mark');
     }
@@ -792,7 +803,7 @@ window.Match=(()=>{
     function frame(ms){
       const t=ms/1000,dt=Math.min(.075,last?t-last:0);last=t;
       raf=requestAnimationFrame(frame);
-      if(drawer.open||info.open||document.hidden){
+      if(obscuredByUI()){
         if(!obscured)release();
         obscured=true;return;
       }
