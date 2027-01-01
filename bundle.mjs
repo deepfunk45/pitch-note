@@ -8,6 +8,8 @@ const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const inline=[];
 const html=read('index.html')
   .replaceAll('./mark.svg','data:image/svg+xml;base64,'+Buffer.from(read('mark.svg')).toString('base64'))
+  .replace(/\.\/whistle\.mp3\?v=\d+/,()=>'data:audio/mpeg;base64,'+
+    readFileSync(new URL('./whistle.mp3',import.meta.url)).toString('base64'))
   .replace(/<link rel="stylesheet" href="\.\/([\w-]+\.css)\?v=\d+">/g,
     (_,name)=>'<style>'+read(name)+'</style>')
   .replace(/<script src="\.\/([\w-]+\.js)\?v=\d+" defer><\/script>/g,(_,name)=>{
@@ -16,6 +18,6 @@ const html=read('index.html')
     return '';
   })
   .replace('</body>',()=>inline.join('\n')+'\n</body>');
-assert(!/(?:href|src)="\.\//i.test(html)&&inline.length>0,'A dependency is missing from the bundle');
+assert(!/(?:href|src|data-whistle)="\.\//i.test(html)&&inline.length>0,'A dependency is missing from the bundle');
 writeFileSync(output,html,{flag:'wx'});
 console.log('✓ Portable app created from '+inline.length+' scripts');

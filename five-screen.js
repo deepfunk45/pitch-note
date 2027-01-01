@@ -256,7 +256,7 @@ window.FiveScreen=(()=>{
       s.passFirst=!drill&&!!cfg.passFirst;
       if(!drill)F.setTempo(s,cfg.tempo);
       const rec=Playbook.read(kid),reduced=matchMedia('(prefers-reduced-motion: reduce)');
-      if(rec.sound&&!Match.enableAudio())rec.sound=false;
+      if(rec.sound&&!Match.enableAudio(true))rec.sound=false;
       const easy=cfg.level===0;
       let raf=0,paused=false,last=0,finished=false;
       const opening=()=>s.phase==='play'&&s.kickoffTaker===s.user;
@@ -300,7 +300,7 @@ window.FiveScreen=(()=>{
         };
       }
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
-      matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();if(modal.open)modal.close()};
+      matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();Match.stopWhistle();if(modal.open)modal.close()};
       function audioUI(){
         const b=$('[data-sound]');
         b.innerHTML=icon(rec.sound?'sound':'mute',18);b.setAttribute('aria-pressed',String(rec.sound));
@@ -308,9 +308,10 @@ window.FiveScreen=(()=>{
       }
       audioUI();
       $('[data-sound]').onclick=()=>{
-        rec.sound=!rec.sound&&Match.enableAudio();
+        rec.sound=!rec.sound&&Match.enableAudio(true);
         Playbook.save(kid,{...Playbook.read(kid),sound:rec.sound});audioUI();
         if(rec.sound)Match.ping(rec,'on');
+        else Match.stopWhistle();
       };
       const call=$('.five-call'),score=$('.five-score b'),time=$('.five-clock b'),half=$('.five-clock span');
       const player=$('.five-strip strong'),status=$('.five-strip span');
@@ -460,7 +461,7 @@ window.FiveScreen=(()=>{
       }
       function resume(){
         if(!drill)F.setTempo(s,cfg.tempo);
-        if(s.phase==='half')F.start(s);
+        if(s.phase==='half'){Match.stopWhistle();F.start(s)}
         cameraUI();paused=false;last=0;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
       }
       function pause(){
@@ -517,8 +518,9 @@ window.FiveScreen=(()=>{
           if(!waitingForCross())F.advance(s,dt,input.finishPass);
           if(phase!==s.phase)input.clear();
           for(const evt of s.events){
-            if(['shot','pass','receive','save','goal','post','bar','parry','block','foul','whistle'].includes(evt)){
-              Match.ping(rec,evt==='parry'||evt==='block'?'save':evt==='bar'?'post':evt==='whistle'?'on':evt==='goal'&&s.scorer?'against':evt);
+            if(evt==='whistle'&&(drill||s.setPiece?.boundary))continue;
+            if(['shot','pass','receive','save','goal','post','bar','parry','block','foul','whistle','halfTime','fullTime','drillEnd'].includes(evt)){
+              Match.ping(rec,evt==='parry'||evt==='block'?'save':evt==='bar'?'post':evt==='goal'&&s.scorer?'against':evt);
             }
           }
           s.events.length=0;

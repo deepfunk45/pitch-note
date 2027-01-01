@@ -27,10 +27,53 @@ window.Match=(()=>{
   const fmt=n=>String(n).padStart(2,'0');
   const starRow=n=>'<span class="medals" aria-label="'+n+' / 3">'+[1,2,3].map(i=>'<i class="'+(i<=n?'lit':'')+'">'+icon('star',14,true)+'</i>').join('')+'</span>';
   const button=(cmd,content,cls='',label='')=>'<button type="button" data-game="'+cmd+'" class="'+cls+'"'+(label?' aria-label="'+label+'" title="'+label+'"':'')+'>'+content+'</button>';
+  // One take with three separate breaths. Cut only in the quiet gaps.
+  // Times are in seconds of source audio, independent of the game tempo.
+  const whistles={
+    whistle:[0,.41],foul:[.416,.56],drillEnd:[0,.41],
+    halfTime:[0,.98],fullTime:[0,2.41]
+  };
+  let whistleBuffer,playing,sequence=0;
+  function stopWhistle(){
+    sequence++; // Also invalidate a pending load on mute, replay or navigation.
+    if(!playing)return;
+    const {source,gain}=playing,now=audio.currentTime;
+    playing=null;
+    gain.gain.setTargetAtTime(0,now,.004);
+    source.stop(now+.025);
+  }
+  async function loadWhistle(){
+    const response=await fetch(document.documentElement.dataset.whistle);
+    if(!response.ok)throw Error('Whistle unavailable');
+    return audio.decodeAudioData(await response.arrayBuffer());
+  }
+  function prepareWhistle(){
+    // Retry on a later event if the request or decoder failed.
+    return whistleBuffer??=loadWhistle().catch(()=>{whistleBuffer=null;return null});
+  }
+  async function whistle(rec,cue){
+    stopWhistle();
+    const id=sequence,requested=audio.currentTime;
+    try{
+      const buffer=await prepareWhistle();
+      if(!buffer||id!==sequence||!rec.sound||audio.state!=='running'||audio.currentTime-requested>.65)return;
+      const source=audio.createBufferSource(),gain=audio.createGain();
+      source.buffer=buffer;
+      gain.gain.value=.15;
+      source.connect(gain);gain.connect(audio.destination);
+      source.onended=()=>{
+        source.disconnect();gain.disconnect();
+        if(playing?.source===source)playing=null;
+      };
+      source.start(audio.currentTime,...cue);
+      playing={source,gain};
+    }catch{ /* Audio interruptions must not interrupt play. */ }
+  }
   // Short synthesized impacts. Create the audio context only after a gesture.
   let noise;
   function ping(rec,what){
     if(!rec.sound||!audio||audio.state!=='running')return;
+    if(Object.hasOwn(whistles,what)){whistle(rec,whistles[what]);return}
     const now=audio.currentTime;
     function sound(source,level,delay,length,attack=.006){
       const env=audio.createGain(),start=now+delay;
@@ -65,11 +108,6 @@ window.Match=(()=>{
       rustle(hard?1450:900,soft ? .12:.26,hard ? .095:.07);
       return;
     }
-    if(what==='foul'){
-      pitch(1960,2340,.052,.18);pitch(2100,2290,.045,.33,.16);
-      rustle(2200,.045,.24);
-      return;
-    }
     if(what==='post'){
       pitch(865,835,.11,.47);pitch(1543,1520,.04,.32);rustle(2500,.18,.05);
       return;
@@ -78,12 +116,13 @@ window.Match=(()=>{
     const motif={goal:[523,659,784,1047],won:[523,784,1047],on:[660,880],practice:[523,659]}[what]||[300,229];
     motif.forEach((freq,i)=>pitch(freq,freq,.085,.24,i*.09));
   }
-  function enableAudio(){
+  function enableAudio(inMatch=false){
     try{
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio)return false;
       audio=audio||new Audio();
       if(audio.state==='suspended')audio.resume().catch(()=>{});
+      if(inMatch)prepareWhistle();
       return true;
     }catch{return false}
   }
@@ -795,5 +834,5 @@ window.Match=(()=>{
     raf=requestAnimationFrame(frame);
     if(action==='demo')showDemo();
   }
-  return {icon,guide,start,menu,enableAudio,ping,dispose(){active?.dispose()}};
+  return {icon,guide,start,menu,enableAudio,ping,stopWhistle,dispose(){active?.dispose()}};
 })();

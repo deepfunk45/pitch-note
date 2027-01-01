@@ -850,7 +850,9 @@ window.Five=(()=>{
   }
   function interval(s){
     s.setPiece=null;
-    phase(s,s.half===1&&!s.drill?'half':'end');message(s,'whistle');
+    phase(s,s.half===1&&!s.drill?'half':'end');
+    // The final kick (including a late penalty) may outlast the clock.
+    message(s,s.drill?'drillEnd':s.phase==='half'?'halfTime':'fullTime');
   }
   function step(s,dt,elapsed){
     s.phaseTime+=elapsed;
