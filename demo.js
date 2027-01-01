@@ -107,7 +107,7 @@ window.DrillDemo=(()=>{
   }
 
   // Yellow for a player's run, dashed white for the ball, like the lesson diagrams.
-  function guide(canvas,step,progress,pulse){
+  function guide(canvas,step,progress,pulse,pt){
     if(progress>=.75)return;
     const c=canvas.getContext('2d');
     c.save();
@@ -127,9 +127,9 @@ window.DrillDemo=(()=>{
       c.beginPath();c.moveTo(d-49,-13);c.lineTo(d-29,0);c.lineTo(d-49,13);
       stroke('#062145dc',14);stroke(color,7);c.restore();
     }
-    if(step.runner)arrow(step.runner,step.target,true);
-    arrow(step.origin,step.target,step.action==='run');
-    const spot=step.action==='shot'?{x:950,y:step.aim}:step.runner||step.target;
+    if(step.runner)arrow(pt(step.runner),pt(step.target),true);
+    arrow(pt(step.origin),pt(step.target),step.action==='run');
+    const spot=pt(step.action==='shot'?{x:950,y:step.aim}:step.runner||step.target);
     const r=(step.runner?37:25)+4*pulse;
     c.beginPath();c.ellipse(spot.x,spot.y,r,step.runner?r*.48:r,0,0,2*Math.PI);
     stroke('#062145c7',11);stroke('#ffe244',6);
@@ -169,7 +169,7 @@ window.DrillDemo=(()=>{
     dialog.showModal();
     if(!demo)return;
 
-    const canvas=root.querySelector('canvas'),render=window.makeArena(canvas,kid);
+    const canvas=root.querySelector('canvas'),render=window.makeArena(canvas,kid,true);
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const {steps}=demo;
     const parts=root.querySelectorAll('.demo-track i');
@@ -202,7 +202,7 @@ window.DrillDemo=(()=>{
       while(frame<count){S.advance(s,dt);frame++}
       const age=done||reduce?4:Math.max(0,(elapsed-hold-duration())/1000);
       render({...s,target:null},reduce?0:s.clock+1,age);
-      guide(canvas,step,progress,reduce?0:Math.sin(elapsed/220));
+      guide(canvas,step,progress,reduce?0:Math.sin(elapsed/220),render.point);
       const pct=done?1:Math.min(1,elapsed/(hold+duration()));
       parts[index].style.setProperty('--fill',pct*100+'%');
     }

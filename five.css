@@ -155,3 +155,12 @@ body.match-focus :is(header.top,footer){display:none}
 @media(max-height:490px) and (min-width:741px){
   .five-strip{position:static;translate:none;width:100%;height:auto;min-height:16px;line-height:1.2}
 }
+
+/* A radar lives outside the touch surface, so it never obscures a pass. */
+.five-radar{display:none;pointer-events:none;background:#081a328a;border:1px solid #98b4d639;border-radius:8px}
+@media(orientation:portrait) and (min-height:650px), (max-width:529px) and (min-height:650px){
+  .five-shell .five-radar{display:block;margin:10px auto 0;width:min(34%,17dvh,168px)}
+}
+@media(orientation:landscape) and (min-width:530px) and (min-height:348px){
+  .five-shell .five-radar{display:block;grid-area:1/1;align-self:end;justify-self:center;width:min(88%,22dvh,158px);margin-bottom:2dvh}
+}

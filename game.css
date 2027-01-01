@@ -333,3 +333,22 @@ body.match-focus .game-shell{max-width:none;position:fixed;inset:0;z-index:8;ove
 .touch-play .game-card,.touch-play .game-card *{touch-action:none}
 .touch-play .actions button *,.touch-play .stick *{pointer-events:none}
 .match-focus .game-shell.touch-play{overscroll-behavior:none}
+
+/* Camera choices share one saved setting between matches and practice. */
+.camera-options{display:flex;align-items:center;background:#edf2f9;color:#223653;gap:4px;border-radius:12px;padding:4px;margin-bottom:16px}
+.camera-options strong{font-size:13px;white-space:nowrap;margin:0 6px}
+.camera-options button{flex:1;min-height:38px;white-space:nowrap;border-radius:9px;color:inherit;font-size:13px;font-weight:700}
+.camera-options [aria-pressed=true]{background:white;color:#104cd4;box-shadow:0 1px 4px #16367026;outline:1px solid #9ab4e7}
+.pause-panel .camera-options{grid-column:1/-1;margin:0}
+.pause-panel .camera-options strong{color:#fff}
+.pause-layer{overflow:auto}
+@media(max-width:420px){
+  .camera-options strong{margin:0 3px}
+  .camera-options button{font-size:12px}
+  .five-config .camera-options{margin-bottom:10px}
+}
+@media(max-width:360px),(max-height:440px){
+  .pause-panel{padding:7px;gap:5px}
+  .pause-panel .camera-options button{min-height:34px}
+}
+.camera-options.fixed-camera{font-size:12px;line-height:1.45;padding:7px 10px}

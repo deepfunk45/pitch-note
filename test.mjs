@@ -16,7 +16,7 @@ for (const [, ref] of read('index.html').matchAll(/\b(?:href|src)\s*=\s*["']([^"
   assets.add(name);
   if (name.endsWith('.js')) new Script(read(name), { filename: name });
 }
-for (const name of ['intro.js', 'advanced.js', 'kids.js', 'tactics.js', 'strategy.js', 'strategy.css', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'commentary.js', 'navigation.css', 'mark.svg']) {
+for (const name of ['intro.js', 'advanced.js', 'kids.js', 'tactics.js', 'strategy.js', 'strategy.css', 'terms.js', 'pitch.js', 'practice.js', 'app.js', 'styles.css', 'broadcast.js', 'commentary.js', 'navigation.css', 'mark.svg']) {
   assert(assets.has(name), `index.html is missing ${name}`);
 }
 

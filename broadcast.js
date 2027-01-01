@@ -1,0 +1,284 @@
+// World -> oblique pitch -> broadcast camera. Simulation and picking share one ground plane.
+window.Broadcast=(()=>{
+  'use strict';
+  const W=1000,H=640,mid=344,cy=307,depth=.00053,sx=.974,sy=.89;
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const lenses=new WeakMap(),fields=new Map(),preferences=new Map();
+  function project(p){
+    const y=p.y-mid,k=1/(1-depth*y);
+    return {x:500+(p.x-500)*sx*k,y:cy+y*sy*k,k:sx*k};
+  }
+  function ground(x,y){
+    const v=(y-cy)/(sy+depth*(y-cy)),k=sx/(1-depth*v);
+    return {x:500+(x-500)/k,y:mid+v,k};
+  }
+  const key=kid=>'pitch-note:camera:'+(kid?'kid':'adult');
+  function view(kid){
+    if(!preferences.has(kid)){
+      let wide=false;
+      try{wide=localStorage.getItem(key(kid))==='wide'}catch{}
+      preferences.set(kid,wide?'wide':'follow');
+    }
+    return preferences.get(kid);
+  }
+  function select(kid,name){
+    if(!['wide','follow'].includes(name))return;
+    preferences.set(kid,name);
+    try{localStorage.setItem(key(kid),name)}catch{}
+  }
+  function options(kid){
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      return '<div class="camera-options fixed-camera">'+(kid?'カメラは ぜんたいを うつすよ。':'端末の「視差効果を減らす」設定に合わせて全体を表示します。')+'</div>';
+    const labels=kid?['ボールを おう','ぜんたい']:['ボールを追う','全体を映す'];
+    return '<div class="camera-options" role="group" aria-label="カメラ"><strong>カメラ</strong>'+
+      ['follow','wide'].map((mode,i)=>'<button type="button" data-lens="'+mode+'" aria-pressed="'+(view(kid)===mode)+'">'+labels[i]+'</button>').join('')+'</div>';
+  }
+  function bind(root,kid,signal){
+    root.addEventListener('click',event=>{
+      const lens=event.target.closest('[data-lens]');
+      if(!lens)return;
+      select(kid,lens.dataset.lens);
+      for(const b of root.querySelectorAll('[data-lens]'))b.setAttribute('aria-pressed',String(b.dataset.lens===view(kid)));
+    },{signal});
+  }
+
+  // Project the painted grass once at load time. A live frame only crops this raster.
+  function background(canvas,full){
+    const res=canvas.clientWidth>520?2:1.5;
+    if(fields.has(full))return fields.get(full);
+    function layer(w,h){
+      const out=(canvas.ownerDocument||document).createElement('canvas');
+      out.width=w*res;out.height=h*res;return out;
+    }
+    const flat=layer(1300,825),f=flat.getContext('2d',{alpha:false});
+    f.scale(res,res);f.translate(150,100);
+    window.drawStadium(f,false,full);
+    const img=layer(W,H),ctx=img.getContext('2d',{alpha:false});
+    // Sample the source buffer once. Thousands of individual drawImage calls
+    // would cause some canvas backends to snapshot a large texture on each row.
+    const w=flat.width,texture=f.getImageData(0,0,w,flat.height).data;
+    flat.width=flat.height=1;
+    const frame=ctx.createImageData(img.width,img.height),dst=frame.data;
+    let offset=0;
+    for(let row=0;row<img.height;row++){
+      const a=ground(0,(row+.5)/res),stride=1/a.k;
+      const y=(100+a.y)*res-.5,j=Math.floor(y),fy=y-j;
+      let x=(150+a.x)*res+(stride-1)/2;
+      for(let i=0;i<img.width;i++,x+=stride){
+        const left=Math.floor(x),fx=x-left,top=(j*w+left)*4,bottom=top+w*4;
+        const ul=(1-fx)*(1-fy),ur=fx*(1-fy),ll=(1-fx)*fy,lr=fx*fy;
+        for(let d=0;d<3;d++)dst[offset++]=texture[top+d]*ul+texture[top+d+4]*ur+texture[bottom+d]*ll+texture[bottom+d+4]*lr;
+        dst[offset++]=255;
+      }
+    }
+    ctx.putImageData(frame,0,0);
+    fields.set(full,img);
+    return img;
+  }
+  // Track the action with a damped camera, retaining the selected player and the ball.
+  // Fixed framing is used for demonstrations, wide view and reduced motion.
+  function makeLens(full,kid,fixed=false,canvas){
+    let zoom=1,tx=0,ty=0,last=0,previous,mode;
+    function point(p){
+      const q=project(p);
+      return {x:q.x*zoom+tx,y:q.y*zoom+ty,k:q.k*zoom};
+    }
+    function inverse(x,y){
+      const p=ground((x-tx)/zoom,(y-ty)/zoom);
+      p.k*=zoom;return p;
+    }
+    function move(s,t,reduce){
+      const next=fixed||reduce?'wide':view(kid);
+      const reset=s!==previous||next!==mode;
+      previous=s;mode=next;
+      const dt=clamp(t-last,0,.08);
+      last=t;
+      if(next==='wide'){zoom=1;tx=ty=0;return}
+      const b=project(s.ball),user=project(s.user);
+      const goal=s.type===8?0:1000;
+      // Frame all passing options and the goal in a drill. In a match, open up
+      // the space ahead of the play without jumping at each individual touch.
+      let left=Math.min(user.x-43,b.x-35),right=Math.max(user.x+43,b.x+35);
+      let top=Math.min(user.y-96*user.k,b.y-40),bottom=Math.max(user.y+31,b.y+36);
+      const include=(p)=>{
+        const a=project(p);
+        left=Math.min(left,a.x-42);right=Math.max(right,a.x+42);
+        top=Math.min(top,a.y-95*a.k);bottom=Math.max(bottom,a.y+32);
+      };
+      let cx,focusY,desired;
+      if(full){
+        const passing=s.aim?.receiver||s.hint?.receiver||s.flight?.receiver;
+        if(passing&&!passing.team)include(passing);
+        const attacking=s.possession===0;
+        const look=attacking?80:-65;
+        cx=b.x*.68+user.x*.32+look;
+        focusY=b.y*.52+user.y*.18+320*.3-22;
+        if(attacking&&(s.ball.x>537||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'))right=998;
+        if(!attacking&&s.ball.x<465)left=2;
+        if(s.phase==='goal'){cx=s.scorer?100:900;focusY=317}
+        desired=kid||s.level===0?1.28:1.38;
+      }else{
+        for(const q of s.players)include(q);
+        if(goal)right=998;else left=2;
+        cx=(right+left)*.5;focusY=(bottom+top)*.32+315*.36;
+        desired=s.type===0||s.keeperMode?1.65:1.37;
+      }
+      // The top ribbon of the practice canvas contains the selected player's name.
+      const space=full?12:44;
+      const maxZoom=clamp(Math.min(W/(right-left),(H-space)/(bottom-top)),1,desired);
+      const ease=reset?1:1-Math.exp(-dt*4.5);
+      zoom=reset?maxZoom:zoom+(maxZoom-zoom)*ease*.6;
+      const fix=(v,dest,size,low,high,pad=0)=>{
+        const near=size-size*zoom;
+        const target=clamp(size/2-dest*zoom,near,0);
+        const a=clamp(size-high*zoom,near,0),b=clamp(pad-low*zoom,near,0);
+        const want=clamp(target,Math.min(a,b),Math.max(a,b));
+        return clamp(v+(want-v)*ease,near,0);
+      };
+      tx=fix(tx,cx,W,left,right);
+      ty=fix(ty,focusY,H,top,bottom,space);
+      // Never lose the ball, even during a hard clearance or a long switch.
+      tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
+      ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(H-H*zoom,H-26-b.y*zoom));
+    }
+    const lens={point,inverse,move,get zoom(){return zoom},get x(){return tx},get y(){return ty}};
+    if(canvas)lenses.set(canvas,lens);
+    return lens;
+  }
+  function touch(canvas,e){
+    const box=canvas.getBoundingClientRect();
+    const scale=Math.min(box.width/W,box.height/H);
+    const x=500+(e.clientX-box.left-box.width/2)/scale,y=320+(e.clientY-box.top-box.height/2)/scale;
+    const lens=lenses.get(canvas);
+    const raw=lens?lens.inverse(x,y):{x,y,k:1};
+    return {x:raw.x,y:raw.y,scale:scale*raw.k,pixelScale:scale,sx:x,sy:y};
+  }
+  function playerDistance(canvas,q,p){
+    const lens=lenses.get(canvas);
+    if(!lens)return Math.hypot(q.x-p.x,q.y-31-p.y);
+    const a=lens.point(q);
+    // The whole body can be tapped, even on a small screen. Distances in
+    // local pitch units keep sensitivity consistent at either end of the field.
+    const dy=(p.sy-a.y)/a.k;
+    return Math.hypot((p.sx-a.x)/a.k,(dy+32)*.87);
+  }
+
+  // The numbers live in a separate overlay. They stay upright, and yield to
+  // players and to the ball in a close challenge.
+  function labels(c,actors,selected,ball,kid){
+    const taken=[];
+    for(const q of [selected,...actors.filter(a=>!a.team&&a!==selected)]){
+      if(!q||q.x<0||q.x>W)continue;
+      const active=q===selected;
+      const size=(active?23:21)+(kid?3:0);
+      const y=q.y-70*q.k;
+      let x=q.x,base=y-8;
+      if(base<size+12){x+=q.x>500?-39:39;base=Math.max(size+12,y+26)}
+      if(!active&&(taken.some(a=>Math.abs(x-a.x)<40&&Math.abs(base-a.y)<31)||
+        actors.some(a=>a!==q&&Math.abs(a.x-x)<32&&a.y>=base-17&&a.y<base+68*a.k)||
+        Math.hypot(ball.x-x,ball.y-base)<38))continue;
+      taken.push({x,y:base});
+      c.save();
+      c.fillStyle=active?'#fff05f':'#fff';
+      c.strokeStyle='#051624d9';c.lineWidth=4;
+      if(active){
+        c.beginPath();c.moveTo(x-10,base-12);c.lineTo(x+10,base-12);c.lineTo(x,base);c.closePath();c.stroke();c.fill();
+        base-=16;
+      }
+      if(base>size-2){
+        c.textAlign='center';c.textBaseline='alphabetic';
+        c.font='bold '+size+'px Arial, sans-serif';
+        c.strokeText(String(q.num),x,base);c.fillText(String(q.num),x,base);
+      }
+      c.restore();
+    }
+  }
+  function drawPlayers(c,pt,s,t,kid,focus,show,pose){
+    const ball=pt(s.ball),radius=s.radius*ball.k;
+    const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
+    // The same projected ground position is used for shadows, catches and the
+    // ball. A GK save always finishes with the gloves or boot at contact.
+    for(const p of order){
+      const src=p.source;
+      p.k*=kid?1.055:1;
+      if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
+      const hit=src.contact||((s.contact?.player===src)?s.contact:null);
+      const b=hit?pt(hit):null;
+      const hasBall=s.owner===src&&!s.flight&&!s.end;
+      const gesture=pose(src);
+      gesture.ballRadius=radius;
+      if(hasBall||src.dive||gesture.dive)gesture.ball=ball;
+      const behind=p.y-ball.y;
+      if(!hit&&!hasBall&&behind>24*p.k&&behind<76*p.k&&Math.abs(p.x-ball.x)<19*p.k)c.globalAlpha=.63;
+      window.drawFootballer(c,p,t,p.k,b,gesture);
+      c.globalAlpha=1;
+    }
+    if(show)labels(c,order,order.find(q=>q.source===focus),ball,kid);
+    c.save();
+    c.fillStyle='#02171075';c.beginPath();
+    c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
+    window.drawMatchBall(c,ball.x,ball.y,s.ball.angle||0,radius);
+    c.restore();
+  }
+  function create(canvas,kid,full=false,fixed=false){
+    const lens=makeLens(full,kid,fixed,canvas);
+    const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
+    let res=initial,slow=0,lastPlay=0;
+    const ctx=canvas.getContext('2d',{alpha:false}),field=background(canvas,full);
+    function resize(scale){
+      res=scale;canvas.width=W*res;canvas.height=H*res;
+      ctx.lineCap='round';ctx.lineJoin='round';
+    }
+    resize(initial);
+    // Downsample once after sustained slow play. Ignore startup, countdowns and
+    // pauses. The camera and input always use the same 1000 x 640 logical units.
+    function adapt(s,t){
+      if(!full||res<initial)return;
+      if(s.phase!=='play'||!s.clock||!t){lastPlay=slow=0;return}
+      const dt=t-lastPlay;
+      if(lastPlay&&dt>0&&dt<.5)slow=Math.max(0,slow+(dt>.044?1:-1));
+      else slow=0;
+      lastPlay=t;
+      if(slow>=18)resize(initial>1?1:.8);
+    }
+    const pt=lens.point;
+    function mesh(c,ball,age,reverse){
+      const v=Math.abs(Math.sin(age*15))*Math.exp(-5*age);
+      if(v<.008)return;
+      const q=project({x:946,y:ball.y});
+      const y0=project({x:915,y:full?270:250}).y,y1=project({x:915,y:full?418:438}).y;
+      c.save();if(reverse){c.translate(W,0);c.scale(-1,1)}
+      const r=field.width/W;
+      for(let y=y0;y<y1;y+=3){
+        const amount=Math.max(0,1-((y-q.y)/52)**2)*v;
+        if(!amount)continue;
+        const fy=ground(500,y).y;
+        const x=project({x:934,y:fy}).x;
+        const width=project({x:982,y:fy}).x-x;
+        c.drawImage(field,x*r,y*r,width*r,3*r,x,y,width+amount*17,3);
+      }
+      c.restore();
+    }
+    function begin(s,t,reduce,age){
+      adapt(s,t);
+      lens.move(s,t,reduce);
+      const c=ctx;c.setTransform(res,0,0,res,0,0);
+      c.save();c.translate(lens.x,lens.y);c.scale(lens.zoom,lens.zoom);
+      const reverse=!full&&s.type===8;
+      c.save();
+      if(reverse){c.translate(W,0);c.scale(-1,1)}
+      c.drawImage(field,0,0,W,H);
+      c.restore();
+      if(reverse){
+        const cut=project({x:0,y:68}).y;
+        c.drawImage(field,0,0,field.width,cut*field.width/W,0,0,W,cut);
+      }
+      if(!reduce&&age>=0&&age<.8)mesh(c,s.ball,age,full?s.scorer===1:reverse);
+      c.restore();
+      return c;
+    }
+    const players=(s,t,focus,show,pose)=>drawPlayers(ctx,pt,s,t,kid,focus,show,pose);
+    return {lens,pt,begin,players};
+  }
+  return {project,ground,makeLens,create,touch,playerDistance,view,select,options,bind};
+})();

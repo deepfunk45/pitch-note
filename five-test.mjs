@@ -36,9 +36,14 @@ function flight(team,x,y,vx,vy=0){
   s.flight={from,receiver:null,vx,vy,kind:'shot',elapsed:0};
   return s;
 }
+// Keep the same overlap with the paint or gap to the post regardless
+// of the ball art's size. A 300-unit/s shot crosses 2.5 units per tick.
+const radius=setup().radius;
+const endLine=915+1.8+radius,sideLine=82-1.8-radius;
+const postEdge=915-3.7-radius;
 for(const side of [0,1]){
   const dir=side?-1:1,x=a=>side?1000-a:a;
-  const goal=flight(side,x(926),299,dir*300);
+  const goal=flight(side,x(endLine-3.3),299,dir*300);
   F.advance(goal,tick);
   assert.equal(goal.phase,'play','ball is still on the line');
   F.advance(goal,tick);
@@ -50,7 +55,7 @@ for(const side of [0,1]){
   F.advance(goal,.7);
   assert.equal(goal.owner.team,1-side,'conceding team kicks off');
   assert.equal(goal.goals.length,1);
-  const post=flight(side,x(895),272,dir*900);
+  const post=flight(side,x(postEdge-3.8),272,dir*900);
   F.advance(post,tick);
   assert.equal(post.notice,'post');
   assert.equal(post.flight.kind,'loose');
@@ -67,16 +72,16 @@ for(const side of [0,1]){
   for(let n=0;n<22&&save.owner?.gk;n++)F.advance(save,tick);
   assert.equal(save.flight?.kind,'pass');
   assert.equal(save.flight.from.gk,true);
-  const wide=flight(side,x(925),237,dir*850);
+  const wide=flight(side,x(endLine-4.3),237,dir*850);
   F.advance(wide,tick);
   assert.equal(wide.notice,'goalKick');
   assert.equal(wide.owner.team,1-side);
   assert.equal(wide.owner.gk,true);
-  const corner=flight(1-side,x(925),237,dir*850);
+  const corner=flight(1-side,x(endLine-4.3),237,dir*850);
   F.advance(corner,tick);
   assert.equal(corner.notice,'corner');
   assert.equal(corner.owner.team,side);
-  const line=flight(side,500,70,0,-820);
+  const line=flight(side,500,sideLine+2.3,0,-820);
   F.advance(line,tick);
   assert.equal(line.notice,'line');
   assert.equal(line.owner.team,1-side);

@@ -109,20 +109,25 @@ for(const hz of [30,60,120]){
   }
   for(const kid of [false,true]){
     // Two real shots that were awarded as goals with part of the ball in a post.
-    for(const [seed,x,y,aim,post] of [[209,730,463,270,250],[477,700,237,422,438]]){
+    for(const [seed,x,y,aim,post] of [[209,730,463,268,250],[209,730,463,270,250],[477,700,237,422,438]]){
       const s=S.make(0,seed,kid,0,true);
       S.run(s,x,y);
       playUntil(s,hz,()=>!s.target);
       assert(S.shoot(s,aim,1));
       playUntil(s,hz,()=>s.end);
-      checkPost(s,post);
+      // At 270 the smaller adult ball now clears the upper post.
+      if(aim===270&&!kid){
+        assert.equal(s.end?.kind,'goal');
+        assert(s.ball.x-s.radius>916.8);
+      }else checkPost(s,post);
     }
     // A 0.02-unit overlap occurs between frame samples. The same clearance
     // on the outside must let the ball through.
     for(const offset of [-.02,.02]){
       const s=S.make(0,209,kid,0,true);
-      assert.equal(s.radius,kid?15.5:14.5);
-      assert.equal(s.gk.reach,23);
+      assert.equal(s.radius,kid?9:8);
+      assert.equal(s.gk.reach,29.5);
+      assert.equal(s.radius+s.gk.reach,kid?38.5:37.5);
       shoot(s,344,344+s.gk.reach+s.radius+offset);
       if(offset<0){
         playUntil(s,hz,()=>s.end);

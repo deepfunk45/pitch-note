@@ -18,8 +18,12 @@ window.FiveAI=(()=>{
     if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
       if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
       const t=clamp((p.x-b.x)/f.vx,0,.48);
-      return move(p,local(p,p.x),clamp(b.y+t*f.vy,276,412),
+      const target=move(p,local(p,p.x),clamp(b.y+t*f.vy,276,412),
         (p.team&&s.kid?92:119)+skill*23);
+      // Start the extension only once a real shot has crossed the reaction
+      // window. This visual cue must not increase the keeper's catch radius.
+      target.dive=clamp((.21-t)/.17,0,1)*clamp(Math.abs(target.y-p.y)/26,0,1);
+      return target;
     }
     const own=s.possession===p.team;
     const step=skill*3-(p.team&&s.kid?6:3);
@@ -141,6 +145,10 @@ window.FiveAI=(()=>{
   }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
+    const wing=s.kickoffWing;
+    if(wing&&s.held<.5&&gap(s,wing.x,wing.y,false)>42){
+      return {kind:'pass',receiver:wing,through:false,power:.49};
+    }
     const speed=(s.kid?[86,94,131]:[106,112,156])[skill];
     const goalDist=Math.hypot(b.x-85,b.y-mid);
     let pressure=400;

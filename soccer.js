@@ -18,7 +18,7 @@ window.Soccer = (() => {
     const y=n=>flip?688-n:n;
     const blues=[],reds=[];
     function player(team,x,yy,num,gk=false){
-      const p={team,x,y:y(yy),num,gk,reach:gk?23:19.5,dx:team?-1:1,dy:0,speed:0,step:random()*6,kick:0};
+      const p={team,x,y:y(yy),num,gk,reach:gk?29.5:26,dx:team?-1:1,dy:0,speed:0,step:random()*6,kick:0};
       p.home={x,y:p.y};
       (team?reds:blues).push(p);
       return p;
@@ -75,7 +75,7 @@ window.Soccer = (() => {
         break;
     }
     const s={type,seed,kid,rank,live,dash:false,vx:0,vy:0,flip,mark,blues,reds,gk,clock:0,
-      radius:kid?15.5:14.5,contact:null,recent:[],review:null,passes:[],flight:null,
+      radius:kid?9:8,contact:null,recent:[],review:null,passes:[],flight:null,
       user:type===7?b:a,owner:keep?e:a,ball:{x:0,y:0,angle:0},target:null,
       input:{x:0,y:0},end:null,trail:[],events:[],first:a,started:false,flash:0,
       timeLimit:kid?8:5,runSpeed:kid?190:226,
@@ -158,7 +158,7 @@ window.Soccer = (() => {
     const d=Math.hypot(dx,dy);
     if(d>0){
       const moved=Math.min(d,dt*(s.dash?720:610));
-      b.x+=dx*moved/d;b.y+=dy*moved/d;b.angle+=moved/14;
+      b.x+=dx*moved/d;b.y+=dy*moved/d;b.angle+=moved/s.radius;
     }
   }
   function moveUser(s,x,y,moving,dt){
@@ -411,7 +411,7 @@ window.Soccer = (() => {
       g.y+=mv;g.step+=Math.abs(mv)*.08;if(mv)g.speed=.72;
     }
     const d=dist(ball,f),k=d>dt*f.speed+1e-8?dt*f.speed/d:1;
-    ball.x+=(f.x-ball.x)*k;ball.y+=(f.y-ball.y)*k;ball.angle+=k*d/14;
+    ball.x+=(f.x-ball.x)*k;ball.y+=(f.y-ball.y)*k;ball.angle+=k*d/s.radius;
     if(contact(s,dt)||k<1)return;
     if(f.kind==='pass')finishPass(s,f);
     else finish(s,'wide');
@@ -424,7 +424,7 @@ window.Soccer = (() => {
     const length=Math.hypot(x,y);
     if(length>0){
       const travel=Math.min(length,dt*575);
-      b.x+=x*travel/length;b.y+=y*travel/length;b.angle+=travel/14;
+      b.x+=x*travel/length;b.y+=y*travel/length;b.angle+=travel/s.radius;
     }
   }
   function defend(s,dt){

@@ -15,6 +15,7 @@ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{
   getGamepads:()=>connected?[gamepad]:[]
 }});
 await import('./pad.js');
+await import('./broadcast.js');
 await import('./five-input.js');
 const canvas=new Surface(),pad=new Surface(),actions=new Surface(),stick=new Surface();
 actions.children=['through','shoot','pass','dash'].map(fiveKey=>({dataset:{fiveKey},classList:{toggle(){}}}));

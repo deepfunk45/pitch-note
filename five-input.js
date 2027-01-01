@@ -144,12 +144,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const axis=()=>direct(
     Number(arrows.has('arrowright')||arrows.has('d'))-Number(arrows.has('arrowleft')||arrows.has('a')),
     Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')));
-  function point(e){
-    const box=canvas.getBoundingClientRect(),scale=Math.min(box.width/1000,box.height/640);
-    return {x:500+(e.clientX-box.left-box.width/2)/scale,y:320+(e.clientY-box.top-box.height/2)/scale,scale};
-  }
+  const point=e=>window.Broadcast.touch(canvas,e);
   function teammate(p){
-    const dist=q=>Math.hypot(q.x-p.x,q.y-29-p.y);
+    const dist=q=>window.Broadcast.playerDistance(canvas,q,p);
     const player=s.teams[0].filter(q=>!q.gk).sort((a,b)=>dist(a)-dist(b))[0];
     const radius=Math.max(s.kid?61:52,s.level===0?22/p.scale:0);
     return player&&dist(player)<radius?player:null;
@@ -182,8 +179,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!enabled()||e.pointerId!==drag?.id)return;
     if(s.level===0&&attack!==attacking()){sync();return}
     const p=point(e);
-    const threshold=s.level===0?Math.max(18,11/drag.p.scale):18;
-    if(Math.hypot(drag.p.x-p.x,drag.p.y-p.y)>threshold)drag.moved=true;
+    const threshold=s.level===0?Math.max(18,11/drag.p.pixelScale):18;
+    if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
     if(drag.moved)F.run(s,p.x,p.y);
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){

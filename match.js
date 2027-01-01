@@ -147,13 +147,14 @@ window.Match=(()=>{
       '<div class="pause-layer" hidden><div class="pause-panel">'+button('pause',icon('resume',22)+text('再開','つづける'),'resume-btn')+
       button('demo',icon('resume',16)+text('お手本','おてほん'))+button('restart',icon('redo',16)+text('やり直す','やりなおす'))+
       button('help',icon('controller',17)+text('操作方法','あそびかた'))+
-      gamesLink+'</div></div>'+
+      gamesLink+window.Broadcast.options(kid)+'</div></div>'+
       '<div class="outcome" aria-live="polite" hidden></div></div>'+
       '<div class="game-lower">'+gamesLink+button('help','')+'</div></div>';
     const canvas=main.querySelector('canvas'),stick=$('.stick'),knob=$('.knob'),out=$('.outcome');
     const shell=$('.game-shell'),buttons=$('.actions'),hint=$('.touch-hint');
     const setLiveTouch=window.bindPlayTouches(shell,abort.signal);
     const render=window.makeArena(canvas,kid);
+    window.Broadcast.bind(shell,kid,abort.signal);
     const soundBtn=main.querySelector('[data-game=sound]');
     function soundUI(){
       soundBtn.innerHTML=icon(rec.sound?'sound':'mute',18);
@@ -410,7 +411,7 @@ window.Match=(()=>{
         circle(gx,gy,15.5,'#ffe34a');
         c.fillStyle='#102746';c.font='bold 14px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';
         c.fillText('GK',gx,gy+1);
-        window.drawMatchBall(c,bx,by,s.ball.angle+(bx-s.ball.x)/14,s.radius);
+        window.drawMatchBall(c,bx,by,s.ball.angle+(bx-s.ball.x)/s.radius,s.radius);
       }
       let rafId=0;
       function stop(){
@@ -605,11 +606,8 @@ window.Match=(()=>{
       if(!fingers.delete(e.pointerId))return;
       up(e.pointerId,name!=='pointerup');lightButtons();
     });
-    function point(e){
-      const r=canvas.getBoundingClientRect();
-      const scale=Math.min(r.width/1000,r.height/640);
-      return {x:500+(e.clientX-r.left-r.width/2)/scale,y:320+(e.clientY-r.top-r.height/2)/scale};
-    }
+    const point=e=>window.Broadcast.touch(canvas,e);
+    const distanceTo=(q,p)=>window.Broadcast.playerDistance(canvas,q,p);
     function tap(p){
       if(blocked())return;
       if(s.keeperMode){
@@ -619,12 +617,12 @@ window.Match=(()=>{
       }
       if(s.flight)return;
       if(s.type===8){
-        if(S.dist({x:s.owner.x,y:s.owner.y-28},p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
+        if(distanceTo(s.owner,p)<64)S.run(s,s.owner.x-90,s.owner.y+(344-s.owner.y)*.38);
         else S.run(s,p.x,p.y);
         return;
       }
       if(s.user!==s.owner){
-        if(S.dist(p,{x:s.owner.x,y:s.owner.y-28})<62)S.pass(s);
+        if(distanceTo(s.owner,p)<62)S.pass(s);
         else S.run(s,p.x,p.y);
         return;
       }
@@ -635,10 +633,10 @@ window.Match=(()=>{
         S.shoot(s,p.x>926&&Math.abs(p.y-aim)<=touchRadius?aim:p.y);
         return;
       }
-      const distance=q=>S.dist(p,{x:q.x,y:q.y-33});
+      const distance=q=>distanceTo(q,p);
       const hit=S.candidates(s).sort((a,b)=>distance(a)-distance(b))[0];
       if(hit&&distance(hit)<57)S.pass(s,hit);
-      else if(S.dist(p,{x:s.user.x,y:s.user.y-30})<41)S.steer(s,0,0);
+      else if(distanceTo(s.user,p)<41)S.steer(s,0,0);
       else S.run(s,p.x,p.y);
     }
     on(canvas,'pointerdown',e=>{
@@ -649,7 +647,7 @@ window.Match=(()=>{
     on(canvas,'pointermove',e=>{
       if(drag?.id!==e.pointerId)return;
       const p=point(e);
-      if(S.dist(p,drag.start)>17)drag.moved=true;
+      if(Math.hypot(p.sx-drag.start.sx,p.sy-drag.start.sy)>17)drag.moved=true;
       if(drag.moved&&!s.keeperMode)S.run(s,p.x,p.y);
     });
     on(canvas,'pointerup',e=>{
