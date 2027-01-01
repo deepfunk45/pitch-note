@@ -6,6 +6,8 @@ window.Match=(()=>{
     field:'M2 5H22V19H2Z M12 5V19 M2 9H5V15H2 M22 9H19V15H22 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
     pause:'M8 5v14M16 5v14',resume:'M6 4l13 8-13 8Z',
     expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',shrink:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
+    loft:'M2 17C6 2 16 2 21 15m-5-2 5 3 1-6M2 21h4m4 0h4m4 0h4',
+    tackle:'M2 17h6l5-5 5 5H8M3 12h4M5 8h6m10 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     through:'M3 17l3-3m3-3 3-3m4-3h5v5m-8 3 8-8M9 20h4m4 0h4',
     dash:'m3 5 7 7-7 7m10-14 7 7-7 7',
     controller:'M7 6h10c3 0 4 4 5 12 0 3-3 3-5 0l-2-2H9l-2 2c-2 3-5 3-5 0C3 10 4 6 7 6Zm-1 5h4M8 9v4m7-1h.1m2.8-2h.1',
@@ -61,6 +63,11 @@ window.Match=(()=>{
       const hard=what==='shot'||what==='against',soft=what==='receive';
       pitch(hard?210:175,68,hard ? .24:soft ? .08:.16,hard ? .19:.13);
       rustle(hard?1450:900,soft ? .12:.26,hard ? .095:.07);
+      return;
+    }
+    if(what==='foul'){
+      pitch(1960,2340,.052,.18);pitch(2100,2290,.045,.33,.16);
+      rustle(2200,.045,.24);
       return;
     }
     if(what==='post'){

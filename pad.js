@@ -1,7 +1,8 @@
 'use strict';
 // Physical positions on a browser-standard pad, independent of button labels.
-window.PlayPad=function(){
+window.PlayPad=function(eleven=false){
   const actions=[[0,'pass'],[2,'shoot'],[3,'through'],[1,'cancel'],[9,'pause'],[8,'restart']];
+  if(eleven)actions.push([5,'loft']);
   const deadZone=.16;
   let source=null,previous=[],blocked=[];
   function reset(){

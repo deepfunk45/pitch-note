@@ -2,7 +2,7 @@
 (()=>{
   'use strict';
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const yellow='#fff26e',mint='#9bffe4',ink='#041b2e9c';
+  const yellow='#fff26e',mint='#9bffe4',sky='#98edff',coral='#ff775e',ink='#041b2e9c';
   function ellipse(c,p,r,h,color,width){
     c.beginPath();c.ellipse(p.x,p.y,r,h,0,0,Math.PI*2);
     c.lineWidth=width;c.strokeStyle=color;c.stroke();
@@ -15,6 +15,70 @@
     c.strokeStyle=color;c.lineWidth=3;c.stroke();
     c.restore();
     if(spot)ellipse(c,b,14,8,color,3);
+  }
+  // Show the first bounce, not the position of a moving receiver.
+  function landing(c,p){
+    const r=clamp(9*p.k,18,26);
+    c.save();
+    c.beginPath();
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      c.moveTo(p.x+r*Math.cos(a+.24),p.y+r*.48*Math.sin(a+.24));
+      c.ellipse(p.x,p.y,r,r*.48,0,a+.24,a+Math.PI/2-.24);
+    }
+    c.strokeStyle=ink;c.lineWidth=6;c.stroke();
+    c.strokeStyle=sky;c.lineWidth=3;c.stroke();
+    c.restore();
+  }
+  function aerialGuide(c,pt,b,cue,t){
+    // Sample in world space before projecting. Vertical speed changes with
+    // gravity while the horizontal component slows a little in the air.
+    const g=window.PitchScale,shot=cue.kind==='shoot',k=cue.drag*cue.duration;
+    const high=shot&&cue.goalZ+2*g.ball>=g.goalHeight;
+    const color=shot?(high?coral:yellow):sky;
+    let end;
+    c.save();
+    c.beginPath();
+    for(let i=0;i<=32;i++){
+      const u=i/32,v=k?Math.expm1(-k*u)/Math.expm1(-k):u;
+      const q=pt({x:b.x+v*(cue.x-b.x),y:b.y+v*(cue.y-b.y)});
+      const time=u*cue.duration;
+      const z=Math.max(0,(b.z||0)+time*(cue.vz-.5*9.81*g.unit*time));
+      const y=q.y-(z+g.ball)*q.k;
+      if(i===0)c.moveTo(q.x,y);else c.lineTo(q.x,y);
+      if(i===32)end={x:q.x,y};
+    }
+    c.setLineDash([9,11]);c.lineDashOffset=-t*28;
+    c.strokeStyle=ink;c.lineWidth=6;c.stroke();
+    c.strokeStyle=color;c.lineWidth=3;c.stroke();
+    c.restore();
+    if(shot){
+      ellipse(c,end,7,7,ink,5);ellipse(c,end,7,7,color,3);
+    }else landing(c,pt(cue));
+  }
+  function deadBall(c,pt,piece){
+    const g=window.PitchScale,spot=pt(piece);
+    const color=piece.team?'#ffb778':sky;
+    c.save();c.setLineDash([7,8]);
+    if(piece.kind==='freeKick'){
+      // A short turf arc shows where the wall may stand, 9.15 m away.
+      const angle=Math.atan2(g.mid-piece.y,(piece.team?g.left:g.right)-piece.x);
+      let draw=false;
+      c.beginPath();
+      for(let i=-20;i<=20;i++){
+        const a=angle+i*.034;
+        const x=piece.x+9.15*g.unit*Math.cos(a),y=piece.y+9.15*g.unit*Math.sin(a);
+        if(x<g.left||x>g.right||y<g.top||y>g.bottom){draw=false;continue}
+        const q=pt({x,y});
+        if(draw)c.lineTo(q.x,q.y);else c.moveTo(q.x,q.y);
+        draw=true;
+      }
+      c.strokeStyle=ink;c.lineWidth=4;c.stroke();
+      c.strokeStyle=color;c.lineWidth=2;c.stroke();
+    }
+    const r=Math.max(17,10*spot.k);
+    ellipse(c,spot,r,r*.58,ink,5);ellipse(c,spot,r,r*.58,color,2.5);
+    c.restore();
   }
   function power(c,p,val){
     const x=clamp(p.x-47,8,898),y=clamp(p.y-119*p.k-12,8,600);
@@ -80,6 +144,7 @@
     function draw(s,t,reduceMotion){
       const b=s.ball,p=s.user,aim=s.aim,hint=s.hint,f=s.flight;
       const receiver=aim?.receiver||f?.receiver||hint?.receiver;
+      const penalty=s.setPiece?.kind==='penalty';
       const live=['play','ready','restart'].includes(s.phase);
       if(reduceMotion)t=0;
       const c=cam.begin(s,t,reduceMotion,s.phase==='goal'?s.phaseTime:-1);
@@ -88,9 +153,12 @@
       }
       if(live){
         const cue=aim||hint;
-        if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
+        if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
+        if(s.eleven&&f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
+        if(s.eleven&&cue?.duration&&(cue.kind==='loft'||cue.kind==='shoot'))aerialGuide(c,pt,b,cue,t);
+        else if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
         else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
-        if(s.owner?.team===0&&(s.level===0||aim?.kind==='shoot')){
+        if(s.owner?.team===0&&(s.level===0||aim?.kind==='shoot'||s.setPiece?.team===0)){
           const g=window.PitchScale;
           for(const y of s.eleven?[g.mid-g.corner,g.mid+g.corner]:[293,395]){
             const spot=pt({x:s.eleven?g.right+g.netDepth/2:950,y});
@@ -103,17 +171,19 @@
           const a=pt(q),k=a.k*cam.lens.bodyScale,r=Math.max(s.eleven?8:0,(q===p?23:21)*k);
           if(q===p||(!q.team&&q===receiver)){
             ellipse(c,a,r,r*.44,ink,s.eleven?4:6);
-            ellipse(c,a,r,r*.44,q===p?yellow:mint,s.eleven?2:3);
+            const tackle=s.eleven&&q===p&&q.tackle>0;
+            ellipse(c,a,r,r*.44,tackle?coral:q===p?yellow:mint,tackle?4:s.eleven?2:3);
           }else if(!s.eleven&&s.level===0&&!q.team&&!q.gk&&s.owner?.team===0){
             ellipse(c,a,r,r*.45,'#ffffffb8',2);
           }
         }
       }
       cam.players(s,t,p,live,q=>{
-        const ready=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
+        const shot=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
+        const ready=shot||q.gk&&penalty&&s.setPiece.team!==q.team;
         return {load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
-          shade:ready?clamp((f.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
+          shade:shot?clamp((f.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       });
       if(live&&aim&&p){
         const pos=pt(p);

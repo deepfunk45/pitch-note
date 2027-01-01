@@ -2,16 +2,18 @@
 // A single action map for the match. A button means what it meant on press:
 // holding a tackle when possession changes must never release a pass or shot.
 window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
-  const F=window.Five,icon=window.Match.icon,gamepad=window.PlayPad();
+  const F=window.Five,icon=window.Match.icon,gamepad=window.PlayPad(s.eleven);
   const txt=(adult,kid)=>s.kid?kid:adult;
   const on=(node,type,fn)=>node.addEventListener(type,fn,{signal});
   const buttons=['through','shoot','pass','dash'];
-  const words={through:'スルー',shoot:'シュート',pass:'パス',dash:'ダッシュ',
+  if(s.eleven)buttons.push('loft');
+  const words={loft:txt('浮き球','うかす'),tackle:'タックル',through:'スルー',shoot:'シュート',pass:'パス',dash:'ダッシュ',
     switch:txt('切替','かえる'),press:txt('プレス','よせる'),contain:txt('対応','ふさぐ')};
   const symbols={switch:'mix',press:'shield',contain:'shield'};
   const keys={x:'pass',z:'shoot',c:'through',shift:'dash'};
+  if(s.eleven)keys.v='loft';
   const moves=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
-  const map={through:'switch',shoot:'contain',pass:'press',dash:'dash'};
+  const map={loft:'tackle',through:'switch',shoot:'contain',pass:'press',dash:'dash'};
   pad.innerHTML='<div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
     '<div class="touch-hint"></div><div class="actions">'+buttons.map(key=>
       '<button type="button" class="'+key+'-btn" data-five-key="'+key+'"></button>').join('')+'</div>';
@@ -19,7 +21,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const hint=pad.querySelector('.touch-hint'),actions=pad.querySelector('.actions');
   const controls=[...actions.children],held=new Map(),pointers=new Map(),arrows=new Set();
   let vector={x:0,y:0},lastAim,drag,thumb=null,charging,queued,connected=false,padMoving=false;
-  let attack;
+  let attack,penalty;
+  const isPenalty=()=>s.setPiece?.kind==='penalty'&&s.setPiece.team===0;
+  const longTap=380;
   const attacking=()=>s.possession===0&&s.flight?.kind!=='loose';
   const passInFlight=()=>s.flight?.kind==='pass'&&s.flight.receiver?.team===0;
   const waitingFor=()=>passInFlight()?s.flight.receiver:s.owner;
@@ -44,7 +48,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       txt('対応で進路をふさぎ、プレスで奪おう。','ふさいで から よせよう！'));
   }
   function sync(){
-    if(attack===attacking())return;
+    if(attack===attacking()&&penalty===isPenalty())return;
+    penalty=isPenalty();
     attack=attacking();
     // A tap on a teammate must not become a change of defender (or vice versa).
     if(lockTap())drag=null;
@@ -54,6 +59,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     actions.dataset.mode=attack?'attack':'defend';
     for(const b of controls){
       const key=b.dataset.fiveKey,kind=attack?key:map[key];
+      b.disabled=!!penalty&&key!=='shoot';
       b.innerHTML=icon(symbols[kind]||kind,19)+'<span>'+words[kind]+'</span>';
     }
     flags();hintText();light();
@@ -77,8 +83,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   function press(id,key,ms){
     if(!enabled()||held.has(id))return;
     sync();
+    if(penalty&&key!=='shoot')return;
     const kind=attack?key:map[key];
-    if(kind==='switch')change();
+    if(kind==='tackle')F.tackle(s);
+    else if(kind==='switch')change();
     else if(attack&&kind!=='dash'){
       const player=waitingFor();
       if(!player||player.team!==0||player.gk)return;
@@ -161,7 +169,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     }
     return nearest;
   }
-  function tap(p,player){
+  function tap(p,player,loft=false){
     sync();
     const shirt=s.eleven&&player&&(p.badge===player||p.x<915&&window.Broadcast.playerDistance(canvas,player,p)<10);
     if(attack&&s.eleven&&!shirt){
@@ -181,10 +189,11 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
         p.x>925&&Math.abs(near-p.y)<36?near:p.y;
       order('shoot',.55,{x:1,y:0},null,y);return;
     }
+    if(penalty)return;
     if(player){
       if(!attack)F.select(s,player);
       else if(player===waitingFor())direct(0,0);
-      else order('pass',.28,{x:0,y:0},player);
+      else order(loft?'loft':'pass',loft?.55:.28,{x:0,y:0},player);
     }else F.run(s,p.x,p.y);
   }
   on(canvas,'pointerdown',e=>{
@@ -193,7 +202,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
     if(lockTap())sync();
     const p=point(e);
-    drag={id:e.pointerId,p,moved:false,player:lockTap()?teammate(p):null,source:waitingFor()};
+    drag={id:e.pointerId,p,start:performance.now(),moved:false,player:lockTap()?teammate(p):null,source:waitingFor()};
   });
   on(canvas,'pointermove',e=>{
     if(!enabled()||e.pointerId!==drag?.id)return;
@@ -201,20 +210,24 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     const p=point(e);
     const threshold=lockTap()?Math.max(18,(s.level===0?11:8)/drag.p.pixelScale):18;
     if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
-    if(drag.moved)F.run(s,p.x,p.y);
+    if(drag.moved){
+      if(drag.preview){drag.preview=false;F.aim(s,null,0,vector)}
+      if(!s.setPiece)F.run(s,p.x,p.y);
+    }
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
     on(actions,name,e=>{if(pointers.delete(e.pointerId))release(e.pointerId,name!=='pointerup')});
     on(stick,name,e=>{if(e.pointerId===thumb){thumb=null;axis()}});
     on(canvas,name,e=>{
       if(drag?.id!==e.pointerId)return;
-      const {moved,p,player,source}=drag;drag=null;
+      const {moved,p,player,source,start,preview}=drag;drag=null;
+      if(preview)F.aim(s,null,0,vector);
       if(name!=='pointerup'||!enabled())return;
       if(lockTap()&&attack!==attacking()){sync();return}
       const end=point(e);
-      if(moved)F.run(s,end.x,end.y);
+      if(moved){if(!s.setPiece)F.run(s,end.x,end.y)}
       else if(!lockTap())tap(end,teammate(end));
-      else if(!attack||source===waitingFor())tap(p,player);
+      else if(!attack||source===waitingFor())tap(p,player,s.eleven&&performance.now()-start>=longTap);
     });
   }
   on(window,'keydown',e=>{
@@ -265,6 +278,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(queued&&!passInFlight()){
       const k=queued;queued=null;
       fire(k);light();
+    }
+    if(s.eleven&&attack&&!penalty&&drag&&!drag.moved&&drag.player&&drag.source===s.owner&&
+        drag.player!==s.owner&&!charging&&ms-drag.start>=longTap){
+      drag.preview=true;F.aim(s,'loft',.55,{},drag.player);
     }
     if(charging){
       if(charging.player!==waitingFor())release(charging.id,true);

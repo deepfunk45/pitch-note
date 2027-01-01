@@ -179,3 +179,15 @@ body.match-focus :is(header.top,footer){display:none}
   .xi-match .five-score b{font-size:15px}
   .five-tools .game-tool.xi-camera{font-size:11px;padding:0 3px}
 }
+
+.xi-try{display:flex;gap:6px;align-items:center;border-top:1px solid #dce6f4;margin-top:12px;padding-top:10px;font-size:13px;color:#37516f}
+.xi-try strong{margin-right:4px;white-space:nowrap}
+.xi-try button{background:#edf4ff;color:#144da1;min-height:40px;border-radius:11px;gap:5px;flex:1;white-space:nowrap;font-size:14px}
+.xi-try button:hover{background:#dceaff}
+.five-call.major.offence{border:1px solid #91b6de66;text-align:center;background:#071a35f2;border-radius:13px;padding:11px 16px;font-size:clamp(13px,2.1vw,21px)}
+.five-call.offence strong,.five-call.offence small{display:block}
+.five-call.offence small{color:#ffe26b;font-size:.94em;margin-top:3px}
+@media(max-width:375px){
+  .xi-try{font-size:12px;gap:4px}
+  .xi-try button{font-size:12px;padding:0 5px}
+}

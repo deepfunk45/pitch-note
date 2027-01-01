@@ -13,6 +13,19 @@ window.Broadcast=(()=>{
     const v=(y-cy)/(sy+depth*(y-cy)),k=sx/(1-depth*v);
     return {x:500+(x-500)/k,y:mid+v,k};
   }
+  // Project height separately. Picking, radar dots and the ball's shadow
+  // always stay on the turf, including at the top of a long pass.
+  function ballPoint(pt,p,radius){
+    const q=pt(p);
+    q.base=q.y;
+    q.y-=((p.z||0)+radius)*q.k;
+    return q;
+  }
+  function loftTarget(s){
+    const cue=s.aim||s.hint;
+    if(cue?.kind==='loft')return cue;
+    return s.flight?.kind==='pass'&&s.flight.loft&&!s.flight.bounces?s.flight:null;
+  }
   const key=kid=>'pitch-note:camera:'+(kid?'kid':'adult');
   function view(kid,eleven=false){
     if(!preferences.has(kid)){
@@ -95,11 +108,11 @@ window.Broadcast=(()=>{
     // Follow in projected pitch coordinates. A zoom around the centre of
     // the frame avoids the sideways jumps caused by scaling around (0,0).
     function trackXI(s,dt,reset){
-      const g=window.PitchScale,b=project(s.ball),u=project(s.user);
+      const g=window.PitchScale,b=ballPoint(project,s.ball,s.radius),u=project(s.user);
       const prevX=(W/2-tx)/zoom,prevY=(H/2-ty)/zoom;
       const attacking=s.possession===0;
       let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
-      let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.y+6,u.y+5);
+      let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.base+6,u.y+5);
       // A long switch can instantly select a defender on the opposite wing.
       // Ease the new player's constraint in over a quarter second, keeping
       // the ball locked throughout the pan.
@@ -110,7 +123,7 @@ window.Broadcast=(()=>{
       const ux=u.x+(clamp(u.x,prevX-440/zoom,prevX+440/zoom)-u.x)*blend;
       const uy=u.y+(clamp(u.y,prevY-240/zoom,prevY+240/zoom)-u.y)*blend;
       const locked=[Math.min(b.x-6,ux-8),Math.max(b.x+6,ux+8),
-        Math.min(b.y-6,uy-19*u.k),Math.max(b.y+6,uy+5)];
+        Math.min(b.y-6,uy-19*u.k),Math.max(b.base+6,uy+5)];
       const add=p=>{
         const a=project(p);
         left=Math.min(left,a.x-10);right=Math.max(right,a.x+10);
@@ -118,13 +131,29 @@ window.Broadcast=(()=>{
       };
       const target=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
       if(target&&!target.team)add(target);
+      const loft=loftTarget(s);
+      if(loft){
+        add(loft);
+        if(loft!==s.flight){
+          // Leave space above the guide even when aiming along the far wing.
+          const apex=project({x:(s.ball.x+loft.x)/2,y:(s.ball.y+loft.y)/2});
+          top=Math.min(top,apex.y-(loft.peak||0)*apex.k-12);
+        }
+      }
       const shot=s.flight?.kind==='shot';
       const end=s.phase==='goal'?s.scorer:shot?s.flight.from.team:s.possession;
       const goal=end?g.left:g.right;
-      const danger=Math.abs(s.ball.x-goal)<235||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
+      const penalty=s.setPiece?.kind==='penalty';
+      const danger=penalty||Math.abs(s.ball.x-goal)<(s.setPiece?320:235)||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
       if(danger){
         const x=goal+(end?-1:1)*g.netDepth;
         add({x,y:g.goalTop});add({x,y:g.goalBottom});
+        // A dead ball can jump from the edge of the box to the penalty
+        // spot in a single tick. Keep both posts tappable from that frame.
+        if(penalty){
+          locked[0]=Math.min(locked[0],left);locked[1]=Math.max(locked[1],right);
+          locked[2]=Math.min(locked[2],top);locked[3]=Math.max(locked[3],bottom);
+        }
       }
       // The default window covers roughly 40 metres at midfield, opening up
       // for cross-field passes. Keep the entire ball and the active player in.
@@ -142,7 +171,7 @@ window.Broadcast=(()=>{
       const dx=(attacking?1:-1)*Math.min(46,Math.abs(s.ball.x-goal)*.2);
       const vx=clamp((s.flight?.vx||0)*.12,-45,45),vy=clamp((s.flight?.vy||0)*.1,-27,27);
       const cx=frame(prevX,b.x*.8+u.x*.2+dx+vx,W,left,right,locked[0],locked[1],54);
-      const cy=frame(prevY,b.y*.78+u.y*.22-11+vy,H,top,bottom,locked[2],locked[3],62);
+      const cy=frame(prevY,b.base*.55+b.y*.23+u.y*.22-11+vy,H,top,bottom,locked[2],locked[3],62);
       tx=W/2-cx*zoom;ty=H/2-cy*zoom;
     }
     function move(s,t,reduce){
@@ -262,8 +291,12 @@ window.Broadcast=(()=>{
     const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
       .sort((a,b)=>priority(a)-priority(b));
     const blocks=actors.map(a=>({x:a.x,y:a.y-29*a.k,w:32*a.k,h:74*a.k}));
-    blocks.push({x:ball.x,y:ball.y,w:Math.max(13,7*ball.k),h:Math.max(13,7*ball.k)});
-    if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot')){
+    const gap=Math.max(13,7*ball.k,size*.65);
+    blocks.push({x:ball.x,y:ball.y,w:gap,h:gap});
+    if(ball.base-ball.y>gap)blocks.push({x:ball.x,y:ball.base,w:gap,h:gap*.6});
+    const loft=loftTarget(s);
+    if(loft)blocks.push({...pt(loft),w:46,h:22});
+    if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot'||s.setPiece?.team===0)){
       const g=window.PitchScale;
       for(const y of [g.mid-g.corner,g.mid+g.corner])blocks.push({...pt({x:g.right+g.netDepth/2,y}),w:22,h:22});
     }
@@ -353,7 +386,22 @@ window.Broadcast=(()=>{
     badges.set(canvas,tags);
   }
   function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio){
-    const ball=pt(s.ball),radius=s.radius*ball.k;
+    const ball=s.eleven?ballPoint(pt,s.ball,s.radius):pt(s.ball),radius=s.radius*ball.k;
+    const px=1/Math.max(.26,pixelRatio);
+    // Separate the shadow from the rising ball. A soft rim marks the
+    // point directly beneath a high ball, even on a small phone.
+    if(s.eleven){
+      const above=clamp((s.ball.z||0)/(2*window.PitchScale.unit),0,1);
+      const r=Math.max(radius*1.14,1.45*px)*(1+above*.65);
+      c.save();
+      c.beginPath();c.ellipse(ball.x,ball.base,r,r*.57,0,0,Math.PI*2);
+      c.fillStyle='#021710ad';c.fill();
+      if(above){
+        c.globalAlpha=above*.76;
+        c.lineWidth=px;c.strokeStyle='#fff';c.stroke();
+      }
+      c.restore();
+    }
     const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
     // The same projected ground position is used for shadows, catches and the
     // ball. A GK save always finishes with the gloves or boot at contact.
@@ -362,7 +410,7 @@ window.Broadcast=(()=>{
       p.k*=s.eleven?window.PitchScale.bodyScale:kid?1.055:1;
       if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
       const hit=src.contact||((s.contact?.player===src)?s.contact:null);
-      const b=hit?pt(hit):null;
+      const b=hit?(s.eleven?ballPoint(pt,hit,s.radius):pt(hit)):null;
       const hasBall=s.owner===src&&!s.flight&&!s.end;
       const gesture=pose(src);
       gesture.ballRadius=radius;
@@ -382,12 +430,13 @@ window.Broadcast=(()=>{
       if(show)labels(c,order,selected,ball,kid);
     }
     c.save();
-    c.fillStyle='#02171075';c.beginPath();
-    c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
+    if(!s.eleven){
+      c.fillStyle='#02171075';c.beginPath();
+      c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
+    }
     if(s.eleven&&radius*pixelRatio<2.7){
       // A separate reticle makes the real 22 cm ball possible to follow at a
       // small scale. Neither the ball nor its collision radius grows.
-      const px=1/Math.max(.26,pixelRatio);
       const r=radius+2.6*px;
       c.beginPath();c.ellipse(ball.x,ball.y,r,r,0,0,Math.PI*2);
       c.lineWidth=2.1*px;c.strokeStyle='#102139b8';c.stroke();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 const stored=new Map();
 globalThis.localStorage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};
-for(const name of ['soccer','squad','five-ai','five','broadcast'])await import('./'+name+'.js');
+for(const name of ['soccer','squad','five-ai','referee','five','broadcast'])await import('./'+name+'.js');
 const {PitchScale:g,Broadcast:B,Five:F}=window;
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' expected '+b);
 near((g.right-g.left)/g.unit,105);

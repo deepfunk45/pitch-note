@@ -451,7 +451,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='match'?'#match/'+c+(location.hash.endsWith('/easy')?'/easy':location.hash.endsWith('/small')?'/small':''):['home','games','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
+    const target=page==='match'?'#match/'+c+(location.hash.match(/\/(easy|small|fk|pk|loft)$/)?.[0]||''):['home','games','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function openShirts(){

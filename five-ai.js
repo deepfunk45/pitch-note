@@ -18,7 +18,14 @@ window.FiveAI=(()=>{
       // during the dive, without enlarging a standing keeper's reach.
       if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
         const delay=p.team?[s.kid?.30:.27,.215,.16][skill]:[.15,.21,.25][s.level];
-        if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
+        if(f.restart==='penalty'){
+          return {x:p.x,y:mid+(f.guess||0)*pitch.halfGoal,speed:177,
+            dive:f.guess?clamp((f.elapsed-.04)/.24,0,1):0};
+        }
+        // The wall briefly obscures a direct shot on its side.
+        const screened=f.wall&&Math.sign(f.y-mid)===-Math.sign(p.y-mid);
+        const extra=screened?(p.team?[.23,.18,.11][skill]:.15):0;
+        if(f.elapsed<delay+extra)return {x:p.x,y:p.y,speed:0};
         const t=clamp((p.x-b.x)/f.vx,0,.95);
         const y=clamp(b.y+t*f.vy,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
