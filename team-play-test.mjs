@@ -1,5 +1,5 @@
 // Deterministic routes, not probabilities of scoring in a live game.
-// SOLO_GRID=1 also replays 1,044 variations of the original exploit.
+// SOLO_GRID=1 also replays 1,044 variations of the original exploit in open play.
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five'])
@@ -9,7 +9,9 @@ const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
 function match(kid,level=0,small=false){
   const lineup=Squad.lineup(kid);
   const s=F.make(kid,level,30,small?[]:Squad.slots.map(slot=>lineup[slot.id]),556);
-  F.start(s);return s;
+  // Recreate the original midfield routes as open play. A real kick-off
+  // requires a kick and is covered by the separate restart tests.
+  F.start(s);s.kickoffTaker=null;return s;
 }
 function steer(s,t){
   const p=s.owner,d=dist(p,t)||1;
@@ -87,7 +89,7 @@ for(const kid of [false,true]){
 }
 const result=summary(attempts);
 assert(result.goals<=6&&result.shots<=14&&result.fouls<=12);
-console.log('✓ XI pressure and cover, handoffs, passing moves, 1v1 finishes. Kickoff routes',result);
+console.log('✓ XI pressure and cover, handoffs, passing moves, 1v1 finishes. Midfield routes',result);
 
 const shot=match(false);
 shot.ball.x=P.right-17*m;shot.user.x=shot.ball.x-.6*m;

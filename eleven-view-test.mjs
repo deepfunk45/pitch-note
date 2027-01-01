@@ -132,12 +132,14 @@ for(const kid of [false,true]){
         const pick=Broadcast.touch(canvas,canvas.at(q.x,q.y));
         assert(Math.hypot(pick.x-p.x,pick.y-p.y)<.01);
       }
+      s.kickoffTaker=null; // Measure the camera while actually sprinting.
       Five.direction(s,1,0);s.dash=true;
       for(let i=1;i<=60;i++){
         Five.advance(s,1/60);s.hint=Five.suggestion(s);
         render(draw,s,1+i/60);
         assert(Math.abs(lens.point(s.user).y-user.y)*w/1000<3);
       }
+      assert(s.user.x>525);
       const far=s.teams[0][10];
       s.hint={kind:'pass',receiver:far};render(draw,s,2.1);
       assert(lens.point(far).y>lens.height);

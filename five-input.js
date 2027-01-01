@@ -21,7 +21,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const hint=pad.querySelector('.touch-hint'),actions=pad.querySelector('.actions');
   const controls=[...actions.children],held=new Map(),pointers=new Map(),arrows=new Set();
   let vector={x:0,y:0},lastAim,drag,thumb=null,charging,queued,connected=false,padMoving=false;
-  let attack,penalty;
+  let attack,penalty,locked;
+  const shootButton=controls.find(b=>b.dataset.fiveKey==='shoot');
   const isPenalty=()=>s.setPiece?.kind==='penalty'&&s.setPiece.team===0;
   const longTap=380;
   const attacking=()=>s.possession===0&&s.flight?.kind!=='loose';
@@ -48,6 +49,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       txt('対応で進路をふさぎ、プレスで奪おう。','ふさいで から よせよう！'));
   }
   function sync(){
+    // Allow a queued one-touch finish as the first manual pass arrives.
+    const lock=!!s.passFirst&&attacking()&&F.needsPass(s)&&!(passInFlight()&&s.flight.manual);
+    if(locked!==lock){locked=lock;shootButton.disabled=lock}
     if(attack===attacking()&&penalty===isPenalty())return;
     penalty=isPenalty();
     attack=attacking();
@@ -59,7 +63,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     actions.dataset.mode=attack?'attack':'defend';
     for(const b of controls){
       const key=b.dataset.fiveKey,kind=attack?key:map[key];
-      b.disabled=!!penalty&&key!=='shoot';
+      b.disabled=key==='shoot'?locked:!!penalty;
       b.innerHTML=icon(symbols[kind]||kind,19)+'<span>'+words[kind]+'</span>';
     }
     flags();hintText();light();
@@ -83,7 +87,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   function press(id,key,ms){
     if(!enabled()||held.has(id))return;
     sync();
-    if(penalty&&key!=='shoot')return;
+    if(penalty&&key!=='shoot'||locked&&key==='shoot')return;
     const kind=attack?key:map[key];
     if(kind==='tackle')F.tackle(s);
     else if(kind==='switch')change();

@@ -26,10 +26,19 @@ window.FiveAI=(()=>{
         const screened=f.wall&&Math.sign(f.y-mid)===-Math.sign(p.y-mid);
         const extra=screened?(p.team?[.23,.18,.11][skill]:.15):0;
         if(f.elapsed<delay+extra)return {x:p.x,y:p.y,speed:0};
-        const t=clamp((p.x-b.x)/f.vx,0,.95);
+        // Read a dipping shot after the usual reaction delay. A keeper
+        // several metres off the line has to drop under a high ball, not
+        // simply shuffle across while it flies overhead. Use only the
+        // observed trajectory, never the requested destination.
+        const m=pitch.unit,drag=f.drag||0;
+        const t0=clamp((p.x-b.x)/f.vx,0,3);
+        const air=drag?-Math.log1p(-Math.min(.95,t0*drag))/drag:t0;
+        const high=!f.bounces&&t0>0&&(b.z+air*((f.vz||0)-4.905*m*air)>1.82*m);
+        const target=high?local(p,pitch.left+.08*m):p.x;
+        const t=clamp((target-b.x)/f.vx,0,high?2.6:.95);
         const y=clamp(b.y+t*f.vy,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
-        return {x:p.x,y,speed:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+        return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
       }
       const gap=Math.max(pitch.unit,x-pitch.left),dy=b.y-mid;
       if(s.possession===p.team){
@@ -54,10 +63,12 @@ window.FiveAI=(()=>{
     const delay=(p.team&&s.kid ? .31 : .26)-skill*.021+
       (p.team?[.15,.121,0][s.level]:0);
     if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
-      if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
+      // A long, unobstructed strike is easier to read than a close finish.
+      const distant=clamp(((f.range||0)-185)/115,0,1);
+      if(f.elapsed<delay*(1-.65*distant))return {x:p.x,y:p.y,speed:0};
       const t=clamp((p.x-b.x)/f.vx,0,.48);
       const target=move(p,local(p,p.x),clamp(b.y+t*f.vy,276,412),
-        (p.team&&s.kid?92:119)+skill*23);
+        (p.team&&s.kid?92:119)+skill*23+60*distant);
       // Start the extension only once a real shot has crossed the reaction
       // window. This visual cue must not increase the keeper's catch radius.
       target.dive=clamp((.21-t)/.17,0,1)*clamp(Math.abs(target.y-p.y)/26,0,1);
@@ -416,10 +427,6 @@ window.FiveAI=(()=>{
   }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
-    const wing=s.kickoffWing;
-    if(wing&&s.held<.5&&gap(s,wing.x,wing.y,false)>42){
-      return {kind:'pass',receiver:wing,through:false,power:.49};
-    }
     const speed=s.eleven?(s.kid?[116,132,148]:[123,144,164])[skill]:(s.kid?[86,94,131]:[106,112,156])[skill];
     const goalDist=Math.hypot(b.x-85,b.y-mid);
     let pressure=400;

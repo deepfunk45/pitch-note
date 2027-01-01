@@ -75,6 +75,7 @@ window.Five=(()=>{
     s.input={x,y};s.target=null;
   }
   function run(s,x,y){
+    if(s.kickoffTaker===s.user)return;
     s.input={x:0,y:0};
     s.target=s.eleven?
       {x:clamp(x,left+2,right-2),y:clamp(y,pitch.top+2,pitch.bottom-2)}:
@@ -83,6 +84,7 @@ window.Five=(()=>{
   function acquire(s,p,restart=false){
     const old=s.possession,f=s.flight;
     if(restart)s.ball.z=s.ball.oz=0;
+    if(restart||old!==p.team)s.passComplete=false;
     // A dispossessed player needs a step to regain balance before tackling.
     if(!restart&&p.team!==old){
       const prev=s.owner||(f?.elapsed<.1?f.from:null);
@@ -91,7 +93,7 @@ window.Five=(()=>{
         prev.recoverX=prev.x-sign(prev)*45;prev.recoverY=prev.y+(prev.y>mid?-76:76);
       }
     }
-    s.kickoffWing=null;s.defence=null;
+    s.kickoffWing=s.kickoffTaker=null;s.defence=null;
     if(s.eleven)s.previousPass=!restart&&f?.kind==='pass'&&f.from.team===p.team?f.from:null;
     p.tackle=p.recover=p.kick=0;
     p.trap=restart?0:1;
@@ -105,6 +107,7 @@ window.Five=(()=>{
     }
     if(!restart){
       if(f?.kind==='pass'&&p.team===old&&p!==f.from){
+        if(f.manual)s.passComplete=true;
         s.stats[old].completed++;s.events.push('receive');
       }else if(old!==p.team){
         if(p.gk&&f?.kind==='shot'){s.stats[p.team].saves++;message(s,'save')}
@@ -144,13 +147,13 @@ window.Five=(()=>{
     }
     s.ball.x=500;s.ball.y=mid;s.trail.length=0;s.net=null;
     acquire(s,s.teams[team][s.eleven?9:4],true);
+    s.kickoffTaker=s.owner;
     // Vary the first play after conceding, even if the human player uses
     // auto-cover and the kick-off positions are exactly the same.
     // With two extra midfielders on a full side the CPU can lay the ball
     // back or play wide without dribbling alone into the centre circle.
-    const outlets=s.eleven?[6,7,8,10]:[0,1];
-    s.kickoffWing=team&&(s.eleven||s.random()<[.42,.55,.65][s.level])?
-      s.teams[team][outlets[Math.floor(s.random()*outlets.length)]]:null;
+    const outlets=s.eleven?[6,7,8,10]:[1,2,3];
+    if(team)s.kickoffWing=s.teams[team][outlets[Math.floor(s.random()*outlets.length)]];
   }
   function start(s){
     if(s.phase==='half'){s.half=2;kickoff(s,1)}
@@ -270,9 +273,16 @@ window.Five=(()=>{
     }
     return clear;
   }
+  // Optional passing challenge for the human side. Only a completed
+  // player-issued pass counts. A penalty is a mandatory shot.
+  function needsPass(s){
+    return !!s.passFirst&&!s.drill&&s.possession===0&&!s.passComplete&&
+      s.setPiece?.kind!=='penalty'&&s.flight?.restart!=='penalty';
+  }
   function suggestion(s){
     if(s.phase!=='play'||s.owner!==s.user||s.aim)return null;
     if(s.drill==='loft'&&!s.clock)return plan(s,'loft',0,{});
+    if(needsPass(s))return plan(s,'pass',0,{});
     if(s.level!==0&&!s.drill)return null;
     if(s.setPiece&&(s.setPiece.kind==='penalty'||s.setPiece.wall?.length))
       return plan(s,'shoot',.6,{});
@@ -306,6 +316,7 @@ window.Five=(()=>{
     if(!p||s.setPiece?.kind==='penalty'&&kind!=='shoot')return null;
     const dir=sign(p);
     if(kind==='shoot'){
+      if(needsPass(s))return null;
       const g=s.teams[1-p.team][0];
       const directed=Math.abs(v?.y||0)>.2;
       let side=directed?Math.sign(v.y):(g.y>=mid?-1:1);
@@ -349,6 +360,7 @@ window.Five=(()=>{
   }
   function release(s,a){
     const p=s.owner,shot=a.kind==='shoot',b=s.ball;
+    s.kickoffWing=s.kickoffTaker=null;
     const dx=shot?sign(p)*Math.max(6,sign(p)*(a.x-b.x)):a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1;
     const power=kickPower(s,p,shot,a.power),loft=a.kind==='loft';
     // Grass slows a ground pass perceptibly. Compensate at release so the
@@ -411,7 +423,7 @@ window.Five=(()=>{
     if(s.phase!=='play'||!s.owner||s.owner!==s.user)return false;
     const a=plan(s,kind,clamp(power,0,1),v,receiver,goalY);
     if(!a)return false;
-    release(s,a);return true;
+    release(s,a);s.flight.manual=true;return true;
   }
   function face(p,x,y,dt){
     if((!x&&!y)||p.kick>.28)return;
@@ -489,8 +501,7 @@ window.Five=(()=>{
     s.think=.1;
     const a=s.choice=window.FiveAI.attack(s);
     if(a.kind==='carry'||s.held<.18)return;
-    if(s.kickoffWing&&a.receiver===s.kickoffWing&&s.held<.31)return;
-    const cross=s.eleven&&a.receiver&&!a.through&&!s.kickoffWing&&
+    const cross=s.eleven&&a.receiver&&!a.through&&
       (dist(p,a.receiver)>236||p.x<355&&Math.abs(p.y-mid)>120&&Math.abs(a.receiver.y-mid)<89);
     const target=a.kind==='shot'?plan(s,'shoot',a.power,{},null,a.y):plan(s,cross?'loft':a.through?'through':'pass',a.power,{},a.receiver);
     if(target)release(s,target);
@@ -621,9 +632,9 @@ window.Five=(()=>{
     place(blue[9],12,-8);
     deadBall(s,{...spot,team:0,kind:kind==='pk'?'penalty':'freeKick',victim:blue[6]},true);
   }
-  function restart(s,side){
+  function restart(s,side,forceGoalKick=false){
     const b=s.ball,team=side?1-s.lastTouch.team:(b.x<500?0:1);
-    const corner=!side&&team===s.lastTouch.team;
+    const corner=!forceGoalKick&&!side&&team===s.lastTouch.team;
     const next=corner?1-team:team;
     const group=s.teams[next];
     const rail=b.y<mid?115:573;
@@ -655,6 +666,10 @@ window.Five=(()=>{
     message(s,side?'line':corner?'corner':'goalKick');
   }
   function score(s,team){
+    // A carry or an untouched delivery can still cross the line.
+    if(!team&&needsPass(s)){
+      restart(s,false,true);message(s,'passFirst');return;
+    }
     s.scorer=team;s.score[team]++;
     const shooter=s.flight?.shotBy,save=s.flight?.parriedBy;
     const scorer=shooter?.team===team?shooter:s.lastTouch;
@@ -785,12 +800,20 @@ window.Five=(()=>{
       if(s.phase==='goal')kickoff(s,1-s.scorer);
       phase(s,'play');message(s,'whistle');return;
     }
+    // A kick-off is one kick. Keep the ball on the centre spot while
+    // choosing a receiver or aiming a direct shot. The clock starts on
+    // release, and the same rule applies after either side concedes.
+    if(s.kickoffTaker&&s.owner===s.kickoffTaker){
+      s.held+=dt;
+      if(s.owner.team&&s.held>=.31)release(s,plan(s,'pass',.49,{},s.kickoffWing));
+      return;
+    }
     // No clock, AI runs or player drift before the restart. A penalty
     // awarded at the whistle is allowed to finish. In practice take your time.
     if(s.setPiece){
       s.held+=dt;
       if(s.phaseTime>=s.setPiece.wait&&!s.aim){
-        const a=window.Referee.choose(s);
+        const a=needsPass(s)?{kind:'pass',power:.55}:window.Referee.choose(s);
         release(s,plan(s,a.kind,a.power,{},a.receiver,a.goalY));
       }
       return;
@@ -820,5 +843,5 @@ window.Five=(()=>{
       s.acc-=tick;step(s,tick);
     }
   }
-  return {make,start,advance,select,change,direction,run,kick,aim,suggestion,tackle,practice};
+  return {make,start,advance,select,change,direction,run,kick,aim,needsPass,suggestion,tackle,practice};
 })();

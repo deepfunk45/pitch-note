@@ -95,4 +95,22 @@ for(const side of [-1,1]){
   assert.equal(s.flight.wz,spin);
   assert.equal(s.flight.restart,'freeKick');
 }
+// The optional rule covers keyboard, pointer and gamepad. A shot queued
+// during the opening pass still requires the receiver to control the ball.
+reset();s.passFirst=true;ctrl.poll(clock);
+assert(buttons[1].disabled);
+key('z',70);
+actions.send('pointerdown',{button:0,pointerId:1});
+actions.send('pointerup',{pointerId:1});
+device.buttons[2]={pressed:true};ctrl.poll(clock);
+device.buttons[2].pressed=false;ctrl.poll(clock);
+assert(!s.flight&&!s.aim);
+key('x',70);ctrl.poll(clock);
+assert(s.flight?.manual&&!buttons[1].disabled);
+key('z',65);
+assert.equal(s.stats[0].shots,0);
+for(let i=0;i<150&&!s.stats[0].shots;i++){
+  clock+=10;F.advance(s,.01);ctrl.poll(clock);
+}
+assert(s.stats[0].completed===1&&s.stats[0].shots===1);
 console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');

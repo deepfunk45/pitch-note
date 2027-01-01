@@ -6,7 +6,7 @@ const g=PitchScale,m=g.unit,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)/m;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' differs from '+b);
 function fixture(team,kid=false){
   const s=Five.make(kid,1,30,Object.values(Squad.lineup(kid)),432);
-  Five.start(s);
+  Five.start(s);s.kickoffTaker=null; // Stage live contact after the restart.
   const a=s.teams[team][9],q=s.teams[1-team][2],dir=team?-1:1;
   const goal=team?g.left:g.right;
   function move(x=500,y=g.mid){

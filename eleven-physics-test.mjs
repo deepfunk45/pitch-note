@@ -17,6 +17,8 @@ for(const kid of [true,false]){
   F.direction(s,1,0);s.dash=true;
   // The first second is clear of the opponents' defensive line.
   const initial=p.x,jog=make(kid);
+  // Measure acceleration in open play at midfield.
+  s.kickoffTaker=jog.kickoffTaker=null;
   F.direction(jog,1,0);
   for(let i=0;i<120;i++){
     F.advance(s,dt);F.advance(jog,dt);

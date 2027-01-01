@@ -60,6 +60,7 @@ for(const kid of [false,true]){
   assert.equal(back.stats[0].completed,2);
   assert.equal(back.owner,back.user);
   assert.equal(F.suggestion(s).kind,'pass');
+  s.kickoffTaker=null; // Check the shape after play has started.
   F.advance(s,1.5);
   assert.equal(s.owner,s.user);
   const [,lb,lcb,rcb,rb,dm,lm,rm,lw,,rw]=s.teams[0];
@@ -83,6 +84,7 @@ for(const kid of [false,true]){
     F.select(s,p);assert.equal(s.user,p);
   }
   F.change(s);assert.notEqual(s.user,rw);
+  F.advance(s,.32);assert.equal(s.flight.kind,"pass");
   F.direction(s,-1,0);F.advance(s,.14);assert(s.user.vx<0);
   F.advance(s,.5);assert(s.stats[1].passes>0);
 }

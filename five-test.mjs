@@ -164,6 +164,7 @@ for(const kid of [false,true]){
   const opening=F.suggestion(easy);
   assert.equal(opening.kind,'pass');
   assert.equal(F.suggestion(hard),null);
+  easy.kickoffTaker=hard.kickoffTaker=null; // Open-play pressure.
   F.advance(easy,1.5);F.advance(hard,1.5);
   assert.equal(easy.owner,easy.user);
   assert(hard.stats[1].steals>0);
@@ -177,6 +178,7 @@ for(const kid of [false,true]){
   // On defence the selected player moves to cover without input; manual control wins.
   const defend=setup(kid,0);
   defend.phase='half';defend.clock=defend.seconds;F.start(defend);
+  F.advance(defend,.32);assert.equal(defend.flight.kind,"pass");
   const d=defend.user,x=d.x;
   F.advance(defend,.15);
   assert(d.x>x);

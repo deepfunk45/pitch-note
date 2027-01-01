@@ -24,7 +24,7 @@
 .xi-match .actions[data-mode=defend] .loft-btn{
   --top-color:#d55742;--bottom-color:#982e34;--shadow-color:#6d1e29;
 }
-.xi-match .actions button:disabled{filter:saturate(.35);opacity:.38;cursor:default}
+.five-shell .actions button:disabled{filter:saturate(.35);opacity:.38;cursor:default}
 @media(orientation:landscape) and (min-width:530px) and (max-height:340px){
   .match-focus .xi-match .game-card .actions{--face:min(16dvh,49px);--btn-gap:5px;grid-template-rows:var(--face) var(--face) 36px}
 }

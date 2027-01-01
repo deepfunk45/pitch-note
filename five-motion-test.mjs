@@ -10,6 +10,7 @@ function match(seed=12,kid=false){
 }
 function drive(sprint){
   const s=match(),p=s.user;
+  s.kickoffTaker=null; // Open-play dribble.
   F.direction(s,1,0);
   s.dash=sprint;
   F.advance(s,dt);
@@ -105,6 +106,6 @@ for(const kid of [false,true]){
     F.start(s);F.advance(s,.36);
     openings.add(s.flight?.receiver?.slot??'carry');
   }
-  assert(openings.has('carry')&&openings.size>1);
+  assert(!openings.has('carry')&&openings.size>1);
 }
 console.log('✓ Sprint touches, acceleration, turns, pass drag, traps, keeper contact, net rebound and varied kickoffs');
