@@ -119,7 +119,13 @@ for(const side of [0,1]){
   assert.equal(line.notice,'line');assert.equal(line.owner.team,1-side);
   for(const s of [line,corner,out]){
     for(const q of s.players){
-      if(q!==s.owner)assert(distance(q,s.owner)>60);
+      if(q===s.owner)continue;
+      assert(distance(q,s.owner)>1.3*P.unit);
+      if(q.team===s.possession)continue;
+      if(s===line)assert(distance(q,s.ball)>=2*P.unit);
+      if(s===corner)assert(distance(q,{x:side?P.left:P.right,y:P.top})>=10.15*P.unit);
+      if(s===out)assert(Math.abs(q.x-(side?P.left:P.right))>16.5*P.unit||
+        Math.abs(q.y-P.mid)>P.halfGoal+16.5*P.unit);
     }
     F.advance(s,.78);
     assert.equal(s.phase,'play');

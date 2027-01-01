@@ -126,4 +126,22 @@ for(const rate of F.tempos){
     x=s.ball.x;
   }
 }
+// Boundary actions switch on the next poll, even without a change of team.
+reset();s.passFirst=false;F.practice(s,'corner');ctrl.poll(clock);
+assert.match(buttons[4].innerHTML,/うかす/);
+key('v',420);
+assert(s.flight?.loft&&s.flight.restart==='corner');
+ctrl.poll(clock);
+reset();s.passFirst=false;
+const last=s.teams[1][3],P=window.PitchScale;
+Object.assign(s,{owner:null,kickoffTaker:null,lastTouch:last,possession:1,
+  flight:{kind:'shot',from:last,vx:0,vy:-160,vz:0,elapsed:1,drag:0}});
+Object.assign(s.ball,{x:500,y:P.top-P.halfLine-s.radius+.1,z:0});
+F.advance(s,.82);ctrl.poll(clock);
+assert.equal(s.setPiece?.kind,'throwIn');
+assert.match(buttons[2].innerHTML,/なげる/);
+assert(buttons[1].disabled);
+key('z',70);assert(!s.flight);
+key('x',70);assert.equal(s.flight?.restart,'throwIn');
+ctrl.poll(clock);assert(!buttons[1].disabled);
 console.log('✓ XI curved FK with two fingers, taps, holds, cancel, queued finish, shoulder button, tackle cooldown and dead ball controls');

@@ -18,6 +18,19 @@ window.FiveAI=(()=>{
     const b=s.ball,f=s.flight,x=local(p,b.x);
     const skill=p.team?level(s):1;
     if(s.eleven){
+      // Read an inswinger from the visible flight while it is still
+      // travelling across the face of goal, before it bends goalward.
+      if(f?.restart==='corner'&&f.kind==='shot'&&p.team!==f.from.team&&f.elapsed>.23){
+        const m=pitch.unit;
+        // Intercept where the falling ball will first be within a raised
+        // glove. The keeper has to move across the line under acceleration.
+        const dz=b.z/m-1.65,vz=f.vz/m;
+        const fall=(vz+Math.sqrt(Math.max(0,vz*vz+19.62*dz)))/9.81;
+        const ahead=window.BallPhysics.sample(b,f,clamp(fall,0,1.1+.15*skill));
+        const y=clamp(ahead.y,pitch.goalTop+.35*m,pitch.goalBottom-.35*m);
+        const x=local(p,clamp(local(p,ahead.x),pitch.left+.25*m,pitch.left+2.2*m));
+        return {x,y,speed:137+skill*10,dive:clamp(1-dist(p,b)/(4*m),0,.85)};
+      }
       // Start on the angle, then react to the kick. The glove reach grows
       // during the dive, without enlarging a standing keeper's reach.
       if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
@@ -370,6 +383,44 @@ window.FiveAI=(()=>{
     if(!s.owner&&(!f||f.kind==='loose')&&(press??closest(s,p,b))===p){
       return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
     }
+    if(s.eleven&&f?.restart==='corner'&&f.loft&&f.kind==='pass'&&p.team!==f.from.team&&
+        p.slot<=5&&!f.bounces){
+      // Stay goal-side on a cross. Read the dropping ball, without
+      // inspecting which teammate the opposing player selected.
+      const m=pitch.unit,dir=p.team?-1:1;
+      if(!f.marker&&f.elapsed>.22){
+        const t=((f.vz||0)+Math.sqrt(f.vz*f.vz+2*9.81*m*b.z))/(9.81*m);
+        const point=window.BallPhysics.sample(b,f,Math.max(0,t-.12));
+        f.marker=s.teams[p.team].slice(1,6).reduce((a,q)=>dist(a,point)<dist(q,point)?a:q);
+        f.contest=point;
+        // The second defender covers the shooting lane from the most
+        // dangerous nearby runner, leaving the first to contest the ball.
+        const runner=s.teams[f.from.team].slice(1).reduce((a,q)=>dist(a,point)<dist(q,point)?a:q);
+        if(dist(runner,point)<6*m&&local(p,runner.x)<pitch.left+16*m){
+          f.runner=runner;
+          f.cover=s.teams[p.team].slice(1,6).filter(q=>q!==f.marker)
+            .reduce((a,q)=>dist(a,runner)<dist(q,runner)?a:q);
+        }
+      }
+      if(p===f.marker){
+        const offset=[1.04,.75,.57][skill];
+        return move(p,local(p,f.contest.x-dir*m*offset),f.contest.y,rateFor(4.4+skill*.8));
+      }
+      if(p===f.cover&&f.elapsed>[.72,.58,.44][skill]){
+        const rx=local(p,f.runner.x),ry=f.runner.y;
+        const dx=pitch.left-rx,dy=mid-ry;
+        const k=Math.min(.65,1.4*m/(Math.hypot(dx,dy)||1));
+        return move(p,rx+dx*k,ry+dy*k,rateFor(1.65+.31*skill));
+      }
+      const pos=local(p,p.x);
+      const nearPost=pos<pitch.left+6*m&&Math.abs(p.y-mid)<8*m;
+      const focus=f.contest||b;
+      // Cover the posts and track the runners adjacent to the contest.
+      const depth=nearPost?4.5:9;
+      const target=clamp(.75*pos+.25*(pitch.left+depth*m),pitch.left+3*m,pitch.left+13*m);
+      const lateral=p.y+clamp((focus.y-p.y)*.12,-1.5*m,1.5*m);
+      return move(p,target,lateral,rateFor(1.15));
+    }
     if(s.possession===p.team)return s.eleven?offer(s,p,rate):support(s,p,rate);
     const a=s.owner;
     if(!s.eleven&&p.team&&a&&!a.gk&&a.vx>45&&s.held>(.29-.06*skill))return contain(s,p,rate);
@@ -474,7 +525,7 @@ window.FiveAI=(()=>{
     if(ready){
       let pick=null,value=-Infinity;
       for(const q of s.teams[1]){
-        if(q===a||q.gk)continue;
+        if(q===a||q.gk||s.eleven&&window.Referee.isOffside(s,a,q))continue;
         const d=dist(q,b);
         if(d<73||d>(s.eleven?314:413))continue;
         const ahead=b.x-q.x,free=gap(s,q.x,q.y,false);

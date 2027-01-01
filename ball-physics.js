@@ -90,7 +90,7 @@ window.BallPhysics=(()=>{
     const onTarget=v.kind==='shot'&&Math.abs((v.y??s.ball.y)-g.mid)<g.halfGoal&&
       (v.goalZ??s.ball.z)+2*r<=g.goalHeight;
     const shotBy=onTarget?v.from:v.shotBy;
-    const f=s.flight={shotBy,parriedBy:v.parriedBy,kind:'loose',from:s.lastTouch,receiver:null,ignore:who,
+    const f=s.flight={shotBy,noHandsFor:who?null:v.noHandsFor,parriedBy:v.parriedBy,kind:'loose',from:s.lastTouch,receiver:null,ignore:who,
       vx:v.vx,vy:v.vy,vz:v.vz||0,wx:v.wx||0,wy:v.wy||0,wz:v.wz||0,
       drag:.072,elapsed:0,bounces:0};
     s.owner=s.aim=s.target=null;
@@ -108,6 +108,7 @@ window.BallPhysics=(()=>{
     }
     if(h.kind==='take'){
       const q=h.who,glove=h.part==='glove';
+      if(hooks.involvement?.(s,q))return;
       const x=b.x-q.x+(1-fraction)*(q.x-(q.ox??q.x));
       const y=b.y-q.y+(1-fraction)*(q.y-(q.oy??q.y));
       const dx=v.vx-q.vx,dy=v.vy-q.vy,speed=Math.hypot(dx,dy);
@@ -117,7 +118,8 @@ window.BallPhysics=(()=>{
       const block=shot&&!glove&&speed>10*m;
       const glance=f?.kind==='pass'&&q.team!==f.from.team&&!glove&&speed>17*m&&
         miss>(h.part==='foot'?.72:.38)*m;
-      if(!parry&&!block&&!glance){hooks.acquire(s,q);return}
+      if(!parry&&!block&&!glance){hooks.acquire(s,q,false,h.part);return}
+      window.Referee.snapshot(s,q,'deflection');
       impulse(v,h,parry?.46:.36,parry?.34:.27,q);
       s.lastTouch=q;
       if(parry){

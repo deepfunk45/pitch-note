@@ -332,7 +332,7 @@ window.Broadcast=(()=>{
       const h=Math.ceil(size*1.3);
       const prev=previous.find(b=>b.player===a.source);
       function place(w,extend){
-        const top=a.y-a.k*68-h/2-(active?13:5),bottom=a.y+12+h/2;
+        const top=a.y-a.k*(a.throwIn?85:68)-h/2-(active?13:5)-(a.throwIn?6:0),bottom=a.y+12+h/2;
         const side=w/2+18*a.k+5;
         const fits=(x,y,pad)=>x>=w/2+3&&x<=W-w/2-3&&y>=h/2+3&&y<=H-h/2-3&&
           !blocks.some(b=>Math.abs(b.x-x)<(b.w+w)/2+pad&&Math.abs(b.y-y)<(b.h+h)/2+pad);
@@ -474,6 +474,12 @@ window.Broadcast=(()=>{
       gesture.ballRadius=radius;
       if(s.eleven){
         gesture.eleven=true;gesture.pixelHeight=p.k*67*pixelRatio;
+        // Local derivatives of project() at the boots, relative to the
+        // player's scale. Follow the pitch slope when planting a stride.
+        const perspective=1/(1-depth*(src.y-mid));
+        gesture.skew=(src.x-500)*depth*perspective;
+        gesture.depth=sy/sx*perspective;
+        gesture.watch=Math.atan2(s.ball.y-src.y,s.ball.x-src.x);
       }
       if(hasBall||src.dive||gesture.dive)gesture.ball=ball;
       const behind=p.y-ball.y;

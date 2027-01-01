@@ -20,6 +20,12 @@
     ['#783b22','#c87547','#f4ac75'],['#97523b','#e89a69','#ffcd91'],
     ['#47221e','#8c472d','#c78450'],['#85462d','#d58b60','#ffc98e']
   ];
+  // Original, generic silhouettes. Faces are intentionally small at match scale.
+  const hairColors=[
+    ['#10101a','#262129','#4a3e40'],['#120e10','#221918','#54362d'],
+    ['#231710','#4f3421','#865333'],['#201b1b','#393034','#655956']
+  ];
+  const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
   function oval(c,x,y,rx,ry,color){
     c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);c.fill();
   }
@@ -57,49 +63,58 @@
   function leg(c,l,k,skin){
     const {hip,knee,ankle,toe}=l;
     // Molded sole, instep, sock, shin and thigh overlap in that order.
-    line(c,offset(ankle,0,1.6),offset(toe,0,.9),3.4,'#111c2b');
-    limb(c,offset(ankle,0,.5),toe,2.1,1.35,l.boot);
-    line(c,mid(ankle,toe,.4),mid(ankle,toe,.6),1.2,'#eef3f9');
+    line(c,offset(ankle,0,1.3),offset(toe,0,.85),3.1,'#111c2b');
+    limb(c,offset(ankle,0,.5),toe,2.2,1.38,l.boot);
+    line(c,offset(mid(ankle,toe,.38),0,.25),offset(mid(ankle,toe,.7),0,-.6),.85,'#eef3f9');
     const calf=mid(knee,ankle,.35),cuff=mid(knee,ankle,.14);
-    limb(c,calf,ankle,2.45,1.65,k.sock);
-    limb(c,cuff,calf,2.3,2.55,k.sock);
-    limb(c,cuff,mid(knee,ankle,.22),2.5,2.5,white);
-    limb(c,mid(hip,knee,.52),cuff,3.05,2.2,skin);
-    limb(c,hip,mid(hip,knee,.55),3.95,3.55,k.shorts);
-    line(c,offset(mid(hip,knee,.15),2.5,0),offset(mid(hip,knee,.47),2.5,0),.87,k.trim);
+    limb(c,calf,ankle,2.35,1.52,k.sock);
+    limb(c,cuff,calf,2.22,2.56,k.sock);
+    limb(c,cuff,mid(knee,ankle,.20),2.36,2.41,white);
+    limb(c,mid(hip,knee,.44),cuff,3.1,2.15,skin);
+    oval(c,knee.x-.45,knee.y,1.4,1.04,'#ffdfb733');
+    limb(c,hip,mid(hip,knee,.56),3.82,3.48,k.shorts);
+    const stripe=(knee.y-hip.y)/(Math.hypot(knee.x-hip.x,knee.y-hip.y)||1)*2.6;
+    line(c,offset(mid(hip,knee,.12),stripe,0),offset(mid(hip,knee,.52),stripe,0),.83,k.trim);
   }
   function arm(c,a,k,skin,gk){
     const {shoulder,elbow,wrist,fist}=a;
     const fabric=gk?k.shirt:skin;
-    limb(c,shoulder,elbow,2.62,1.84,fabric);
-    limb(c,elbow,wrist,1.95,1.22,fabric);
-    limb(c,shoulder,mid(shoulder,elbow,.55),3.16,2.84,k.shirt);
-    limb(c,mid(shoulder,elbow,.48),mid(shoulder,elbow,.56),2.87,2.84,white);
+    limb(c,shoulder,elbow,2.57,1.76,fabric);
+    limb(c,elbow,wrist,1.83,1.12,fabric);
+    limb(c,shoulder,mid(shoulder,elbow,.55),3.03,2.63,k.shirt);
+    limb(c,mid(shoulder,elbow,.48),mid(shoulder,elbow,.57),2.69,2.69,white);
     if(gk){
       limb(c,mid(elbow,wrist,.73),wrist,1.84,1.99,navy);
       limb(c,wrist,fist,2.26,2.6,white);
       line(c,mid(wrist,fist,.12),mid(wrist,fist,.43),1.7,k.trim);
-    }else limb(c,wrist,fist,1.5,1.32,skin);
+    }else{
+      const hand=mid(wrist,fist,.62);
+      oval(c,hand.x,hand.y,1.37,1.42,skin[1]);
+      limb(c,wrist,fist,1.07,1.35,skin);
+      line(c,offset(wrist,-.58,-.28),offset(hand,-.97,-.7),.86,skin[2]);
+    }
   }
   function shirt(c,hip,neck,k,front,num){
     const x=neck.x-hip.x,y=hip.y-neck.y;
     c.save();c.translate(hip.x,hip.y);c.rotate(Math.atan2(x,y));
     c.scale(.8+.2*Math.abs(front),Math.hypot(x,y)/22);
     oval(c,0,.4,6.55,4.35,k.shorts[1]);
-    path(c,'M-7 -1 L-8 -19 Q-5 -22 -2 -22 L3 -22 Q6 -22 8 -19 L6 -8 L7 -1 Q0 1 -7 -1',
+    path(c,'M-7 -1 Q-6 -4 -6.6 -7 L-8.1 -18.5 Q-7 -21 -2 -22 L3 -22 Q7 -21 8.1 -18.5 L6.2 -8 L6.9 -4 L6.5 -1 Q0 .35 -7 -1',
       light(c,-8,-16,8,-10,k.shirt));
-    path(c,'M-8 -18 L-4 -10 -5 -6 5 -8 -5 -5 4 -3 -7 -1Z','#04164229');
+    path(c,'M-8 -18 L-4 -10 -5 -6 5 -8 -5 -5 4 -3 -7 -1Z M6 -11 L0 -8 6 -9Z','#04164240');
+    path(c,'M-4 -19 Q-1 -17 3 -18 L-3 -16 Z M-4 -5 L4 -6 -4 -4Z M2 -3 L6 -4 4 -3Z','#fff9e223');
     path(c,'M5 -19 L8 -18 6 -8 7 -1 5 -1 4 -9Z','#03193346');
-    path(c,'M-7 -2.5 Q0 -1 7 -2.5 L7 -1 Q0 1 -7 -1Z',k.trim);
-    path(c,'M-3.6 -22 Q0 -17 3.6 -22 L3 -22.7 Q0 -20 -3 -22.7Z','#f9fbff');
-    path(c,'M-7 -19 L-6 -20 -3.6 -20 -7 -18Z M4 -20 L6 -20 7 -19Z','#eaf6ff');
+    path(c,'M-7 -2.1 Q-1 -.6 6.8 -2.1 L6.6 -1 Q0 1 -7 -1Z',k.trim);
+    path(c,'M-3.6 -22 Q0 -17 3.6 -22 L3.1 -22.7 Q0 -19.4 -3.1 -22.7Z','#f9fbff');
+    path(c,'M-7.8 -19.4 L-4 -21.3 -3.6 -20.6 -7.3 -18.6Z M3.6 -20.6 L4 -21.3 7.6 -19.4 7 -18.6Z','#eaf6ff');
     c.fillStyle=k.digits;
     c.textAlign='center';c.textBaseline='middle';
+    c.scale(.3+.7*Math.abs(front),1);
     if(front<-.12){
       c.font='bold 10px Arial,sans-serif';
       c.fillText(String(num),0,-12,11);
     }else{
-      c.font='bold 6px Arial,sans-serif';
+      c.font='bold 5px Arial,sans-serif';
       c.fillText(String(num),0,-11,7.5);
       oval(c,3.6,-17,1.15,1.3,'#fbfcff');
       oval(c,3.6,-17,.66,.8,k.trim);
@@ -108,27 +123,45 @@
   }
   // Anonymous heads turned toward play. The back of the skull occludes
   // more of the jaw as the player faces the far touchline.
-  function head(c,neck,head,dx,dy,skin){
-    limb(c,offset(neck,0,1),head,2.2,2.8,skin);
-    c.save();c.translate(head.x,head.y);
-    const side=dx<0?-1:1;
+  function head(c,neck,skull,dx,dy,skin,cut){
+    limb(c,offset(neck,0,.4),offset(skull,0,2),2.03,2.31,skin);
+    c.save();c.translate(skull.x,skull.y);
+    const side=dx<0?-1:1,prof=Math.abs(dx);
     c.scale(side,1);
-    const prof=Math.abs(dx);
     const shade=light(c,-4*side,-3,3*side,3,skin);
-    path(c,'M-3.9 0 Q-5 -5 0 -5 Q4 -5 4 -.2 L3 4 Q1 5.3 -.6 4.6 Q-3.5 3.5 -3.9 0',shade);
-    if(prof>.57&&dy>-.62){
-      path(c,'M3.5 -1 L4.98 1.45 3.48 2.05Z',skin[1]);
-      path(c,'M2 -.58 L4 -.63 4 .16Z','#68332088');
+    path(c,'M-3.85 0 Q-4.6 -5.2 0 -5.2 Q4 -5 3.8 -.3 L3.28 3.18 Q2.4 4.93 .5 4.76 Q-2.8 3.6 -3.85 0Z',shade);
+    if(dy>-.63){
+      const profile=prof>.69;
+      if(profile)path(c,'M3.4 -.5 L4.66 1.51 3.4 1.98Z',skin[1]);
+      // Narrow brow, bridge and jaw planes keep the face readable on a turn.
+      const x=profile?3.02:prof*2.3;
+      for(const eye of profile?[x]:[x-1.48,x+1.48]){
+        line(c,{x:eye-.71,y:-.38},{x:eye+.6,y:-.47},.45,'#382225bc');
+        oval(c,eye,.2,.41,.26,'#291b24');
+      }
+      line(c,{x:x+.3,y:1.5},{x:x+.79,y:1.68},.46,'#4118277d');
+      line(c,{x:x-.66,y:2.81},{x:x+.56,y:2.7},.44,'#532129a8');
+      path(c,'M-3.7 .5 Q-2 4 3.3 3 L2 4.4 Q-.6 5.4 -2.7 2.7Z','#351b233b');
     }
-    const hair=light(c,-4*side,-4,3*side,1,['#0d0f16','#252328','#504644']);
-    const fall=clamp(.32-.89*dy,.1,1);
+    const hair=light(c,-4*side,-4,3*side,1,hairColors[cut]);
+    const fall=clamp(.16-.86*dy+(cut===1?-.1:0),.05,1);
     c.beginPath();c.moveTo(-4.1,.1);
-    c.bezierCurveTo(-5,-4.3,-2.1,-5.8,1.6,-5.25);
-    c.quadraticCurveTo(4.5,-5.1,4.35,-2);
-    c.lineTo(3.45,-2.7+fall*4.8);
-    c.quadraticCurveTo(.9,-2.35+fall*7,-.1,-1.75+fall*6);
-    c.lineTo(-3.3,2+fall*.65);c.closePath();c.fillStyle=hair;c.fill();
-    if(prof>.34)oval(c,-1.4+Math.min(0,dy)*3,.2,.85,1.24,skin[1]);
+    if(cut===0){
+      c.quadraticCurveTo(-4.8,-3.5,-2.2,-4.45);
+      c.lineTo(-2.8,-5.31);c.quadraticCurveTo(.17,-5.1,2,-6.23);
+      c.lineTo(1.64,-5.3);c.quadraticCurveTo(5,-6,4.1,-2.4);
+    }else if(cut===2){
+      c.bezierCurveTo(-5,-3.5,-2.9,-6.7,.8,-5.98);
+      c.bezierCurveTo(1.6,-5.38,5.7,-6.5,4.25,-3);
+    }else{
+      c.bezierCurveTo(-4.48,-4.64,-1.55,-5.62,1.2,-5.1);
+      c.quadraticCurveTo(4.1,-4.51,3.91,-2.36);
+    }
+    c.lineTo(3.56,-2.94+fall*4.8);
+    c.quadraticCurveTo(.78,-2.6+fall*7,-.44,-2.2+fall*6);
+    c.lineTo(-1.7+dy,1.22);c.lineTo(-3.3,1.74+fall*.89);
+    c.closePath();c.fillStyle=hair;c.fill();
+    if(prof>.18)oval(c,-3.6+prof*2.64+Math.min(0,dy)*2.84,.39,.79,1.13,skin[1]);
     c.restore();
   }
   function shadow(c,hip,neck,skull,legs,arms,dive){
@@ -160,43 +193,64 @@
   // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
   // animated joints and silhouette there, but skip subpixel gradients, fabric
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
-  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels){
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut){
     const tiny=pixels<13;
     const shirtColor=gk?kit.shirt[2]:kit.shirt===blue?'#0053fa':'#ff6c0f';
     const boots='#0c1830';
-    oval(c,0,1,11,3.6,'#03142190');
-    line(c,{x:0,y:1},{x:skull.x*dive-skull.y*.39*(1-dive),
-      y:skull.y*(1.2*dive-.2)+4*dive},10,'#00172868');
+    if(pixels>=18)shadow(c,hip,neck,skull,legs,arms,dive);
+    else{
+      oval(c,0,1,11,3.6,'#03142190');
+      line(c,{x:0,y:1},{x:skull.x*dive-skull.y*.39*(1-dive),
+        y:skull.y*(1.2*dive-.2)+4*dive},tiny?8:9,'#00172868');
+    }
     function sleeve(a){
       const {shoulder,elbow,fist}=a;
       c.beginPath();c.moveTo(shoulder.x,shoulder.y);
       c.lineTo(elbow.x,elbow.y);c.lineTo(fist.x,fist.y);
-      c.lineWidth=tiny?5.1:4.2;c.strokeStyle=gk?shirtColor:skin[1];c.stroke();
-      line(c,shoulder,mid(shoulder,elbow,.52),6.8,shirtColor);
+      c.lineWidth=tiny?5.1:3.58;c.strokeStyle=gk?shirtColor:skin[1];c.stroke();
+      line(c,shoulder,mid(shoulder,elbow,.52),tiny?6.8:5.84,shirtColor);
+      if(!tiny)line(c,mid(shoulder,elbow,.49),mid(shoulder,elbow,.56),4.5,kit.shirt[2]);
       if(gk)oval(c,fist.x,fist.y,2.7,3,'#fafaff');
     }
     if(!dive)sleeve(arms[0]);
     for(const l of legs){
-      line(c,l.ankle,l.toe,4.5,boots);
-      line(c,l.ankle,l.knee,tiny?6:4.9,kit.sock[1]);
+      line(c,l.ankle,l.toe,tiny?4.5:3.96,boots);
+      line(c,l.ankle,l.knee,tiny?6:4.24,kit.sock[1]);
+      if(!tiny){
+        line(c,mid(l.knee,l.ankle,.18),mid(l.knee,l.ankle,.46),4.87,kit.sock[2]);
+        line(c,mid(l.ankle,l.toe,.36),l.toe,1.92,l.boot[2]);
+      }
       line(c,l.hip,l.knee,5.8,skin[1]);
       line(c,l.hip,mid(l.hip,l.knee,.54),8,kit.shorts[1]);
     }
     // Keep contrast against both cuts of the grass, including a green GK.
-    const shoulder=mid(neck,hip,.28),waist=mid(neck,hip,.76);
-    line(c,waist,shoulder,16,kit.shirt[0]);
-    line(c,offset(waist,-.6,-.8),offset(shoulder,-.6,-.8),13,shirtColor);
-    if(!tiny)line(c,offset(waist,-4,-.8),offset(shoulder,-4,-.8),2.6,kit.shirt[2]);
+    if(tiny){
+      const shoulder=mid(neck,hip,.28),waist=mid(neck,hip,.76);
+      line(c,waist,shoulder,16,kit.shirt[0]);
+      line(c,offset(waist,-.6,-.8),offset(shoulder,-.6,-.8),13,shirtColor);
+    }else{
+      const x=neck.x-hip.x,y=hip.y-neck.y;
+      c.save();c.translate(hip.x,hip.y);c.rotate(Math.atan2(x,y));
+      c.scale(.88+.12*Math.abs(dy),Math.hypot(x,y)/22);
+      oval(c,0,.4,6.55,4.35,kit.shorts[1]);
+      path(c,'M-7 -1 L-8 -19 Q0 -24 8 -19 L6.3 -8 7 -1 Q0 1 -7 -1Z',kit.shirt[0]);
+      path(c,'M-7.2 -1 L-8 -19 Q-.1 -24 6 -19 L3 -5 -3 -2Z',shirtColor);
+      path(c,'M-8 -19 L-1 -21 -4 -17 -4 -6 -6 -5Z',kit.shirt[2]);
+      path(c,'M-7 -2.7 Q1 -1.2 6 -2.7 L6.4 -1 Q-1 .5 -7 -1Z',kit.trim);
+      c.restore();
+      line(c,neck,skull,4.38,skin[1]);
+    }
     if(dive)sleeve(arms[0]);
     sleeve(arms[1]);
-    oval(c,skull.x,skull.y,4.35,5,skin[1]);
-    oval(c,skull.x,skull.y-2.1,4.25,3.3,'#191622');
+    oval(c,skull.x,skull.y,4.16,4.92,skin[1]);
+    const back=clamp(-dy);
+    oval(c,skull.x-.44*dx,skull.y-2.1+back,4.33,3.3+back+(cut===2?.53:0),hairColors[cut][1]);
   }
 
   // A low dive reaches from the planted feet, through the hips and shoulders
   // to the gloves. Translate the torso on a stretch instead of elongating an
   // arm. The ball may be travelling directly towards or away from the camera.
-  function savePose(x,y){
+  function savePose(x,y,height){
     const d=Math.hypot(x,y)||1,ux=x/d,uy=y/d;
     const reach=Math.min(64,d);
     const fall=clamp((reach-16)/32);
@@ -207,7 +261,40 @@
     const travel=1-20/Math.max(20,Math.hypot(dx,dy));
     hip=offset(hip,dx*travel,dy*travel);
     neck=offset(neck,dx*travel,dy*travel);
-    return {hip,neck,ux,uy};
+    // A high catch starts at the shoulder and straightens the knees.
+    // Lift the feet only for the part a standing reach cannot cover.
+    const high=smooth((height-46)/25),jump=clamp(height-73,0,18);
+    if(high){
+      const across=clamp(x*.59,-16,16);
+      hip=mid(hip,{x:across*.51,y:-34-jump},high);
+      neck=mid(neck,{x:across,y:-56-jump},high);
+    }
+    return {hip,neck,ux,uy,jump,high};
+  }
+
+  // The ball controller touches on alternate half-turns of p.step. During
+  // support, travel backwards exactly as fast as the body moves forwards.
+  // The return arc joins both ends of that line with matching velocities.
+  function footfall(phase,side,speed,eleven){
+    const cycle=(phase/Math.PI+(side>0?3.5:2.5))%2;
+    const length=eleven?(.72+1.28*speed)*67/1.78:Math.PI/(.107-.0237*speed);
+    const stance=1.05-.57*speed,lead=length*stance*(.46-.08*speed);
+    const swing=clamp((cycle-stance)/(2-stance));
+    const arc=Math.sin(Math.PI*swing);
+    // Reverse each boot under the hip. Bound the overshoot so that the
+    // knee remains flexed instead of snapping straight during recovery.
+    const span=length*(2-stance),back=lead-length*stance;
+    const heel=back-span*.042,reach=lead+span*.064;
+    let travel=lead-length*cycle;
+    if(swing>0){
+      if(swing<.084)travel=heel+span*.042*(1-swing/.084)**2;
+      else if(swing>.872)travel=reach-span*.064*((swing-.872)/.128)**2;
+      else travel=heel+(reach-heel)*smooth((swing-.084)/.788);
+    }
+    // Roll over the toe before the heel recovers under the pelvis.
+    const rock=smooth((cycle/stance-.57)/.43)*(1-smooth(swing/.52));
+    const lift=arc*(6+13*speed)*(1.21-.69*swing);
+    return {travel,rock,lift,curl:arc*(1-swing)};
   }
 
   // Project a local skeleton: forward, across the shoulders, height.
@@ -216,36 +303,52 @@
     const team=p.team===1?1:0,gk=!!p.gk,num=p.num||0;
     const eleven=pose.eleven,pixels=pose.pixelHeight??67*scale;
     const kit=kits[team+(gk?2:0)],skin=skins[(num+2*team)%skins.length];
+    const cut=(num+team+(p.slot||0)*2)&3;
     const cheer=!!p.celebrate&&!contact;
     const ball=contact||pose.ball;
     const r=(pose.ballRadius||12.5)/scale;
     const bx=ball?(ball.x-p.x)/scale:0,by=ball?(ball.y-p.y)/scale:0;
+    const height=ball?.base==null?0:(ball.base-ball.y)/scale;
     const home=team?-1:1;
     const headX=gk?home:contact?bx:p.dx||0,headY=gk?(pose.shade||0)*.46:contact?by:p.dy||0;
     const heading=Math.atan2(headY,headX||(!headY?home:0));
     const dx=Math.cos(heading),dy=Math.sin(heading);
     const project=(f,s,h)=>({x:f*dx-s*dy,y:.56*(s*dx+f*dy)-h});
+    const ground=(f,s,h)=>{
+      const y=f*dy+s*dx;
+      return {x:f*dx-s*dy+y*(pose.skew||0),y:y*(pose.depth||.56)-h};
+    };
     const ready=clamp(pose.ready||0),trap=clamp(pose.trap||0);
-    const kick=contact||cheer?0:clamp(p.kick||0),load=contact||cheer?0:clamp(pose.load||0);
-    const dive=gk&&ball?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
-    const stance=(gk ? .42+ready*.58 : load*.36+trap*.3);
-    const run=cheer||contact?0:clamp(p.speed||0)*(1-stance*.49)*(1-kick*.85);
-    const phase=p.step||0,wave=Math.sin(phase),cos=Math.cos(phase);
-    const stride=wave*run;
+    const tossing=!!p.throwIn||p.throwTime>0;
+    const release=tossing&&!p.throwIn?clamp(1-p.throwTime/.4):0;
+    const overhead=tossing?1-smooth(release):0;
+    const kick=contact||cheer||tossing?0:clamp(p.kick||0);
+    const load=contact||cheer||tossing?0:clamp(pose.load||0);
+    const tackle=clamp((p.tackle||0)/.34);
+    const lunge=Math.sin(tackle*Math.PI)**2;
+    const dive=gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
+    const stance=gk ? .32+ready*.68 : load*.36+trap*.3;
+    const speed=clamp(p.speed||0);
+    const run=cheer||contact?0:smooth(speed/.44)*(1-stance*.49)*(1-kick*.85)*(1-overhead)*(1-lunge);
+    const phase=p.step||0,wave=Math.sin(phase);
+    const stride=Math.sin(phase+.24)*run*(.36+.64*speed);
+    const turn=clamp((dx*(p.vy||0)-dy*(p.vx||0))/(Math.hypot(p.vx||0,p.vy||0)||1),-1,1)*run;
     const windup=load*(1-kick);
-    const swing=Math.sin(Math.PI*kick*.69);
+    const swing=Math.sin(Math.PI*kick*.67);
     const follow=Math.sin(Math.PI*kick)**2;
     const hop=cheer&&t?Math.max(0,Math.sin(t*8+num)):0;
-    const breath=t ? .36*Math.sin(t*3+num) : 0;
-    const bounce=run*(1.4-3*wave*wave);
+    const breath=t ? .35*Math.sin(t*3+num) : 0;
+    const bounce=run*(.8+.65*speed)*Math.cos(2*phase-1.47);
     // A small shift of weight keeps stationary teammates from all holding
     // precisely the same pose. Suppress it while controlling or striking.
-    const still=cheer||contact?0:1-clamp(run*2+swing+windup+trap+dive);
+    const still=cheer||contact?0:1-clamp(run+swing+windup+trap+dive+overhead+lunge);
     const rest=still*Math.sin(.84*t+num*1.76+team);
-    const hipHeight=34+breath+bounce+.46*rest-5*stance-1.4*run+hop*7-1.9*windup;
-    const lean=1.6+rest*1.35+run*4.8+stance*3+windup*4.5-6*swing;
-    let hip=project(0,0,hipHeight);
-    let neck=project(lean,-1.8*swing+windup,hipHeight+22-.038*lean*lean);
+    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+hop*7-1.9*windup-11*lunge-2.1*turn*turn;
+    const lean=1.8+rest*1.1+run*(1.8+3.3*speed)+stance*3+windup*4.5-5*swing+
+      overhead*(15*smooth(release/.5)-5)+lunge*4;
+    const shift=1.4*rest-.8*stride+turn*1.6;
+    let hip=project(0,shift,hipHeight);
+    let neck=project(lean,shift-1.8*swing+windup+turn*4.8,hipHeight+22+breath-.026*lean*lean);
     if(eleven&&ball&&!gk){
       // As the leading foot lands towards the camera, carry the pelvis with
       // it. Without this shift the ankle can reach the ball only by stretching.
@@ -256,7 +359,7 @@
     // Preserve its real offset including balls that pass at knee height.
     const diveSide=bx<0?-1:bx>0?1:home;
     const settle=contact&&t?Math.sin(Math.PI*clamp((pose.age||0)/.26)):0;
-    const save=eleven&&dive&&ball?savePose(bx,by):null;
+    const save=eleven&&dive&&ball?savePose(bx,by,height):null;
     if(save){
       hip=mid(hip,save.hip,dive);
       neck=mid(neck,save.neck,dive);
@@ -268,24 +371,38 @@
       const angle=diveSide*(.14+across*(.27+low*.81)+.04*settle);
       neck=mid(neck,offset(hip,Math.sin(angle)*20,-20*Math.cos(angle)+low*3),dive);
     }
-    const skull=offset(neck,(neck.x-hip.x)*.17+dx*1.3,-6.1+dy*.5);
+    // Scan the ball with the head first, keeping the torso and boots free
+    // to face a different direction when checking a run or changing lanes.
+    const view=(pose.watch??heading)-heading;
+    const gaze=heading+clamp(Math.atan2(Math.sin(view),Math.cos(view)),-.86,.86)*
+      (ball||tossing||cheer?0:gk?.46:.82-.38*speed);
+    const gx=Math.cos(gaze),gy=Math.sin(gaze);
+    const skull=offset(neck,(neck.x-hip.x)*.17+gx*1.27,-6.1+gy*.5+trap*1.3+overhead*.5);
     const legs=[],arms=[];
     // Counter-rotation of the shoulders. The shoulders open towards the
     // camera when waiting for a pass, then square up into a sprint.
-    const yaw=heading+dx*(.59+.24*rest-.28*run)+.33*stride-.26*windup+.34*swing;
+    const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)+.38*stride-.36*windup+.44*swing+.18*turn;
+    const pelvis=heading+dx*.34*(1-run)-.24*stride+.3*windup-.35*swing;
     const front=Math.sin(yaw),across=Math.cos(yaw);
     for(const side of [-1,1]){
-      const step=side*wave,flight=Math.max(0,side*cos);
-      const lift=run*flight*(10-7.2*step)+(side>0?follow*13+windup*12+4*swing+trap*2:0);
-      const spread=5.7+stance*5.1-2.9*run+rest*.55;
-      let travel=(step*14-3*flight)*run+(side>0?21*swing-14*windup:1.7*windup-2*swing);
-      if(gk&&pose.shuffle)travel=run*step*4;
-      const lateral=side*spread+(pose.shuffle?stride*9:0);
+      const step=side*wave,foot=footfall(phase,side,speed,eleven);
+      const shuffle=gk&&pose.shuffle;
+      const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1);
+      const lift=run*foot.lift*(shuffle?.24:1)+
+        (side>0?follow*9+windup*12+3*swing+trap*2+lunge*1.3:0);
+      const stagger=(num%5-2)*.5;
+      const spread=5.5+stance*4.8-(shuffle?.4:2.6)*run+stagger*.51*(1-run)+overhead*1.1;
+      let travel=run*foot.travel+(side>0?20*swing-16*windup+24*lunge:1.7*windup-2*swing-15*lunge);
+      if(shuffle)travel=run*step*4;
+      let lateral=side*spread+turn*4.9;
+      if(shuffle)lateral+=clamp(foot.travel*.27,-5,5)*Math.sign(p.vy||1)*dx;
       // Feet stagger in the ready pose, square to the run at speed.
-      travel-=dx*side*(1-run)*(gk?8:4.5+1.4*rest)*(1-swing)*(1-windup);
-      const ha=offset(hip,-front*side*3.1,across*side*1.4);
-      let ankle=project(travel,lateral,3+lift+hop*7);
-      let toe=offset(ankle,dx*5.5-side*dy,dy*3.2+1.35+run*flight*2.4);
+      travel-=dx*side*(1-run)*(gk?6:4.5+1.4*stagger)*(1-swing)*(1-windup)*(1-lunge)*(1-overhead);
+      // Both heels stay on or behind the touchline through release.
+      travel-=overhead*(5.5+side*2.6);
+      const ha=offset(hip,-Math.sin(pelvis)*side*3.1,Math.cos(pelvis)*side*1.4);
+      let ankle=ground(travel+roll*1.7,lateral,3+lift+hop*7+roll*3.8);
+      let toe=ground(travel+5.6,lateral+side*(1-.75*run),1.7+lift+hop*7);
       let knee;
       if(dive&&ball){
         const back=side*dx<0;
@@ -295,7 +412,10 @@
           -save.uy*(back?23:15)+side*save.ux*5+8):
           offset(hip,legDir*(back?23:12),back?12:15);
         if(!save&&by<0)ankleTarget.y=Math.min(ankleTarget.y,-3);
-        ankle=mid(ankle,ankleTarget,dive);
+        if(save?.high){
+          const upright=ground(-save.jump*(back?.54:.2),side*5,3+save.jump*(back?1.32:1));
+          ankle=mid(ankle,mid(ankleTarget,upright,save.high),dive);
+        }else ankle=mid(ankle,ankleTarget,dive);
         toe=mid(toe,offset(ankle,legDir*5,2),dive);
         knee=offset(mid(ha,ankle),diveSide*5,back?2:-4);
       }else if(contact&&side>0){
@@ -307,14 +427,15 @@
       }else{
         // The knee is the forward solution for two equal-length bones.
         // Solve before projecting so a lifted heel folds naturally.
-        const h=hipHeight-(3+lift+hop*7),w=lateral-side*3.1;
-        const distance=Math.hypot(travel,h,w)||1;
+        const h=hipHeight-(3+lift+hop*7+roll*3.8),w=lateral-side*3.1-shift;
+        const forwardFoot=travel+roll*1.7;
+        const distance=Math.hypot(forwardFoot,h,w)||1;
         const bend=Math.sqrt(Math.max(0,16.7*16.7-.25*distance*distance));
         const slope=Math.hypot(h,w)||1;
-        const forward=bend*slope/distance,up=bend*travel*h/(distance*slope);
+        const forward=bend*slope/distance,up=bend*forwardFoot*h/(distance*slope);
         knee=offset(mid(ha,ankle),dx*forward,.56*dy*forward-up);
         const touch=Math.max(clamp((step-.68)*3)*run,side>0?trap:0);
-        if(ball&&!gk&&touch&&Math.hypot(bx,by)<36){
+        if(ball&&(!gk||p.feetOnly)&&!tossing&&touch&&height<21&&Math.hypot(bx,by)<36){
           const norm=Math.hypot(bx,by)||1;
           const near={x:bx-(r+1.8)*bx/norm,y:by-(r+1.8)*by/norm};
           let delta=mid(toe,near,eleven?touch*clamp((36-norm)/10):touch);
@@ -336,16 +457,33 @@
 
       const shoulder=offset(neck,-side*front*6.7,3.2+side*across*3.3);
       const armStep=-stride*side;
-      const guard=gk ? .52+.48*ready : 0;
-      const shoulderAngle=-.15+armStep*.95+side*.24*rest,elbowAngle=.57+.93*run+armStep*.73+.31*rest;
-      const upper=project(Math.sin(shoulderAngle)*11+guard*3,side*(2+guard*7+4*windup),-10*Math.cos(shoulderAngle)+guard*4);
-      const lower=project(Math.sin(elbowAngle)*10+guard*7,side*(2+guard*2+3*swing),-10*Math.cos(elbowAngle)+guard*7);
+      const guard=gk ? .46+.54*ready : 0;
+      const balance=side<0?windup+swing:lunge;
+      const backswing=side>0?swing+windup:lunge;
+      const shoulderAngle=-.18+armStep*.94-run*.29+side*.17*rest+.48*balance-.7*backswing;
+      const elbowAngle=.53+run*(.72+.38*speed)+armStep*.91+.19*rest+.53*balance-.57*backswing;
+      const upper=project(Math.sin(shoulderAngle)*11+guard*3,
+        side*(1.6+guard*5.1+balance*6+Math.abs(turn)*3),-10.8*Math.cos(shoulderAngle)+guard*3+balance*5);
+      const lower=project(Math.sin(elbowAngle)*10+guard*3.9,
+        side*(1+guard*1.8+balance*4-armStep*3.9),-9.5*Math.cos(elbowAngle)+guard*6);
       let elbow=offset(shoulder,upper.x,upper.y);
       let wrist=offset(elbow,lower.x,lower.y);
-      let fist=offset(wrist,dx*2.1,2*Math.cos(elbowAngle)+dy);
+      let fist=offset(wrist,.26*lower.x,.26*lower.y-.74*run);
       if(cheer){
         elbow=offset(shoulder,side*8,-6);
         wrist=offset(elbow,side*3,-9);fist=offset(wrist,side,-2.5);
+      }else if(tossing){
+        // Clasp opposite sides of the real ball. On release, elbows lead
+        // the hands forward and the torso follows through over planted feet.
+        const angle=2.44*smooth(release/.84),drop=smooth((release-.58)/.42);
+        const target=project(21*Math.sin(angle),side*(r+.43),55+19*Math.cos(angle));
+        if(p.throwIn&&ball){
+          target.x=bx-side*dy*(r+.52);
+          target.y=by+side*dx*(r+.52)*.64+1;
+        }
+        const forearm=project(16*Math.sin(angle),side*6,55+16*Math.cos(angle));
+        const joint=project(8*Math.sin(angle)+4,side*11,53+9*Math.cos(angle));
+        elbow=mid(joint,elbow,drop);wrist=mid(forearm,wrist,drop);fist=mid(target,fist,drop);
       }else if(dive&&ball){
         const from={x:shoulder.x,y:shoulder.y};
         const dist=Math.hypot(bx-from.x,by-from.y)||1;
@@ -369,7 +507,7 @@
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
     if(eleven&&pixels<34){
-      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels);
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut);
       c.restore();return;
     }
     shadow(c,hip,neck,skull,legs,arms,dive);
@@ -378,7 +516,7 @@
     shirt(c,hip,neck,kit,front,num);
     if(dive)arm(c,arms[0],kit,skin,gk);
     arm(c,arms[1],kit,skin,gk);
-    head(c,neck,skull,dx,dy,skin);
+    head(c,neck,skull,gx,gy,skin,cut);
     c.restore();
   };
 

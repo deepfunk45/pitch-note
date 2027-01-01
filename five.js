@@ -26,6 +26,7 @@ window.Five=(()=>{
   ];
   function resetPose(p){
     p.tackle=p.cooldown=p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
+    p.throwIn=p.feetOnly=false;p.throwTime=0;
     p.dx=sign(p);p.step=0;p.contact=null;p.celebrate=false;
   }
   function make(kid,level,seconds,members,seed){
@@ -79,14 +80,16 @@ window.Five=(()=>{
     s.input={x,y};s.target=null;
   }
   function run(s,x,y){
-    if(s.kickoffTaker===s.user)return;
+    if(s.setPiece||s.kickoffTaker===s.user)return;
     s.input={x:0,y:0};
     s.target=s.eleven?
       {x:clamp(x,left+2,right-2),y:clamp(y,pitch.top+2,pitch.bottom-2)}:
       {x:clamp(x,94,906),y:clamp(y,105,586)};
   }
-  function acquire(s,p,restart=false){
+  function acquire(s,p,restart=false,part=null){
     const old=s.possession,f=s.flight;
+    s.restartTouch=s.offside=null;s.penaltyFlight=false;
+    p.feetOnly=!!(s.eleven&&p.gk&&!restart&&part!=='glove');
     if(restart)s.ball.z=s.ball.oz=0;
     if(restart||old!==p.team)s.passComplete=false;
     // A dispossessed player needs a step to regain balance before tackling.
@@ -103,7 +106,7 @@ window.Five=(()=>{
     p.trap=restart?0:1;
     p.touchX=s.ball.x-p.x;p.touchY=s.ball.y-p.y;
     p.touchZ=s.ball.z;
-    if(p.gk&&!restart&&p.team!==old){
+    if(p.gk&&!p.feetOnly&&!restart&&p.team!==old){
       p.saveAge=0;
       p.contact={x:s.ball.x,y:s.ball.y};
       if(s.eleven)p.contact.z=s.ball.z;
@@ -114,12 +117,12 @@ window.Five=(()=>{
         if(f.manual)s.passComplete=true;
         s.stats[old].completed++;s.events.push('receive');
       }else if(old!==p.team){
-        if(p.gk&&f?.kind==='shot'){s.stats[p.team].saves++;message(s,'save')}
+        if(p.gk&&!p.feetOnly&&f?.kind==='shot'){s.stats[p.team].saves++;message(s,'save')}
         else {s.stats[p.team].steals++;message(s,p.team?'lost':'won')}
       }
     }
     s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=s.target=null;
-    s.think=0;s.choice=null;s.shield=restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
+    s.think=0;s.choice=null;s.shield=p.feetOnly?.12:restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
     // Give a receiver time to look up. Running at the defence uses the space sooner.
     s.space=!p.team&&!p.gk?[s.kid?3:2.45,s.kid?1.75:1.51,0][s.level]:0;
     if(s.space)s.shield=Math.max(s.shield,s.level===0?.56:.4);
@@ -169,7 +172,7 @@ window.Five=(()=>{
     const ux=v?.x||0,uy=v?.y||0,mag=Math.hypot(ux,uy);
     let best=-Infinity,pick;
     for(const q of s.teams[carrier.team]){
-      if(q===carrier)continue;
+      if(q===carrier||s.eleven&&mag<=.2&&window.Referee.isOffside(s,carrier,q))continue;
       const dx=q.x-carrier.x,dy=q.y-carrier.y,d=Math.hypot(dx,dy)||1;
       let risk=0;
       for(const e of s.teams[1-carrier.team]){
@@ -198,7 +201,7 @@ window.Five=(()=>{
     const flank=dir*(p.x-500)>154&&Math.abs(p.y-mid)>108;
     let pick,best=-Infinity;
     for(const q of s.teams[p.team]){
-      if(q===p||q.gk)continue;
+      if(q===p||q.gk||mag<=.2&&window.Referee.isOffside(s,p,q))continue;
       const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;
       let space=66;
       for(const e of s.teams[1-p.team])space=Math.min(space,dist(q,e));
@@ -224,6 +227,16 @@ window.Five=(()=>{
     return {...a,drag:airDrag,x:b.x+(a.x-b.x)*fraction,y:b.y+(a.y-b.y)*fraction,
       duration,speed:speed*unit,vz:vz*unit,peak:peak*unit};
   }
+  // Overhead releases have much less range and spin than lofted kicks.
+  function throwPlan(s,a){
+    const m=pitch.unit,b=s.ball,z=b.z/m,d=dist(a,b)/m;
+    const reach=Math.min(d,17+11*a.power),ratio=reach/(d||1);
+    const vz=clamp(1.4+.21*reach,2,7);
+    const duration=(vz+Math.sqrt(vz*vz+2*gravity*z))/gravity;
+    return window.BallPhysics.launch(b,{...a,kind:'loft',throwIn:true,
+      x:b.x+(a.x-b.x)*ratio,y:b.y+(a.y-b.y)*ratio,drag:airDrag,
+      peak:(z+vz*vz/(2*gravity))*m,vz:vz*m,duration});
+  }
   function kickPower(s,p,shot,power){
     const floor=p.team?0:(shot?[.73,.61,0]:[.51,.39,0])[s.level];
     return Math.max(power,floor);
@@ -232,6 +245,7 @@ window.Five=(()=>{
     const b=s.ball,p=s.owner,unit=pitch.unit,z=b.z/unit;
     let d=Math.hypot(Math.max(6,(a.x-b.x)*sign(p)),a.y-b.y)/unit;
     const power=kickPower(s,p,true,a.power);
+    const corner=s.setPiece?.kind==='corner';
     const free=s.setPiece?.kind==='freeKick'&&d>14;
     // On the move a clean strike needs a planted foot and time to open up.
     // A defender within a stride makes the plant harder. No hidden dice:
@@ -254,11 +268,11 @@ window.Five=(()=>{
     }
     // Give a direct free kick a little extra hang time. At ~22 metres a
     // half charge clears a standing wall 9.15 m away and dips under the bar.
-    const speed=free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):(18+13*power)*(1-strain);
+    const speed=corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):(18+13*power)*(1-strain);
     const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
     // Extra power raises the shot. From outside the box a fully charged
     // drive can skim the bar or go over, even if aimed between the posts.
-    const target=free?1.05+.85*a.power+.7*a.power**9:
+    const target=corner?.55+3.2*a.power**2.5:free?1.05+.85*a.power+.7*a.power**9:
       (.12+1.85*power**2+.19*strain*d*power**4+.046*Math.max(0,d-16)*power**5)*Math.min(1,d/10);
     const vz=clamp((target-z)/duration+.5*gravity*duration,-12,Math.sqrt(2*gravity*Math.max(0,10-z)));
     const t=clamp(vz/gravity,0,duration);
@@ -281,19 +295,21 @@ window.Five=(()=>{
   // player-issued pass counts. A penalty is a mandatory shot.
   function needsPass(s){
     return !!s.passFirst&&!s.drill&&s.possession===0&&!s.passComplete&&
-      s.setPiece?.kind!=='penalty'&&s.flight?.restart!=='penalty';
+      s.setPiece?.kind!=='penalty'&&!s.penaltyFlight;
   }
   function suggestion(s){
     if(s.phase!=='play'||s.owner!==s.user||s.aim)return null;
     if(s.drill==='loft'&&!s.clock)return plan(s,'loft',0,{});
-    if(needsPass(s))return plan(s,'pass',0,{});
+    if(s.setPiece?.kind==='corner'&&s.eleven)return plan(s,'loft',.55,{});
+    if(needsPass(s)||s.setPiece?.kind==='throwIn'||s.setPiece?.kind==='kickIn'||s.setPiece?.kind==='indirect')
+      return plan(s,'pass',0,{});
     if(s.level!==0&&!s.drill)return null;
     if(s.setPiece&&(s.setPiece.kind==='penalty'||s.setPiece.wall?.length))
       return plan(s,'shoot',.6,{});
     const shot=plan(s,'shoot',0,{});
     const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
     const shootable=!s.eleven||Math.abs(s.ball.y-mid)<Math.max(38,(right-s.ball.x)*.85);
-    if(shootable&&range<=(s.eleven?(s.kid?221:201):(s.kid?332:300))&&lane(s,right,shot.y)>(s.eleven?15:32))return shot;
+    if(shot&&shootable&&range<=(s.eleven?(s.kid?221:201):(s.kid?332:300))&&lane(s,right,shot.y)>(s.eleven?15:32))return shot;
     if(s.target||s.user.speed>.36){
       if(!s.eleven||s.drill)return null;
       // Reveal the outlet while there is still time to play it. A defender
@@ -320,7 +336,7 @@ window.Five=(()=>{
     if(!p||s.setPiece?.kind==='penalty'&&kind!=='shoot')return null;
     const dir=sign(p);
     if(kind==='shoot'){
-      if(needsPass(s))return null;
+      if(needsPass(s)||s.setPiece?.kind==='throwIn'||s.setPiece?.kind==='kickIn')return null;
       const g=s.teams[1-p.team][0];
       const directed=Math.abs(v?.y||0)>.2;
       let side=directed?Math.sign(v.y):(g.y>=mid?-1:1);
@@ -336,14 +352,28 @@ window.Five=(()=>{
       const y=goalY==null?mid+side*shift:s.eleven?clamp(goalY,pitch.goalTop-10,pitch.goalBottom+10):clamp(goalY,246,442);
       const a={kind,x:p.team?left:right,y,receiver:null,power};
       if(!s.eleven)return a;
+      // Start an inswinging direct corner *into* the field. A straight
+      // shot along the goal line would leave the pitch before the near post.
+      if(s.setPiece?.kind==='corner'){
+        a.x+=dir*.19*pitch.unit;
+        const curve=dir*Math.sign(s.ball.y-mid)*(.41+.22*power);
+        return window.BallPhysics.launch(s.ball,shotPlan(s,a),curve);
+      }
       const curve=s.setPiece?.kind==='freeKick'?clamp(v?.x||0,-1,1)*.68:0;
       // Even almost on the line the shot must go forwards.
       a.x=s.ball.x+dir*Math.max(6,dir*(a.x-s.ball.x));
       return window.BallPhysics.launch(s.ball,shotPlan(s,a),curve);
     }
-    const loft=kind==='loft';
+    const throwing=s.setPiece?.kind==='throwIn';
+    const loft=kind==='loft'&&!throwing;
     if(loft&&!s.eleven)return null;
-    const q=receiver||(loft?highOutlet(s,p,v,power):outlet(s,p,v));
+    let q=receiver;
+    if(!q&&s.eleven&&loft&&s.setPiece?.kind==='corner'&&Math.hypot(v?.x||0,v?.y||0)<.2)q=s.teams[p.team][9];
+    // A neutral tap plays a short corner. Holding loft sends a cross.
+    // On a throw prefer a player within the thrower's actual range.
+    if(!q&&s.eleven&&!loft&&(throwing||s.setPiece?.kind==='corner')&&Math.hypot(v?.x||0,v?.y||0)<.2)
+      q=s.teams[p.team].filter(t=>t!==p&&!t.gk).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+    if(!q)q=loft?highOutlet(s,p,v,power):outlet(s,p,v);
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
     let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);
@@ -354,6 +384,7 @@ window.Five=(()=>{
     }
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
+    if(throwing)return throwPlan(s,a);
     if(!loft)return a;
     const cross=(p.x-500)*dir>170&&Math.abs(p.y-mid)>108;
     const curve=cross?.25*Math.sign(p.y-mid)*dir:0;
@@ -364,6 +395,12 @@ window.Five=(()=>{
   }
   function release(s,a){
     const p=s.owner,shot=a.kind==='shoot',b=s.ball;
+    const restart=s.setPiece?.kind||(s.kickoffTaker===p?'kickoff':null);
+    if(s.eleven){
+      s.restartTouch=restart?{taker:p,kind:restart}:null;
+      s.penaltyFlight=restart==='penalty';
+      window.Referee.snapshot(s,p,restart);
+    }
     s.kickoffWing=s.kickoffTaker=null;
     const dx=shot?sign(p)*Math.max(6,sign(p)*(a.x-b.x)):a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1;
     const power=kickPower(s,p,shot,a.power),loft=a.kind==='loft';
@@ -399,13 +436,14 @@ window.Five=(()=>{
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
     if(s.eleven){
       const f=s.flight;
+      if(restart==='throwIn'||a.receiver?.gk)f.noHandsFor=s.teams[p.team][0];
       Object.assign(f,{loft,vx:a.vx??f.vx,vy:a.vy??f.vy,vz:a.vz??(b.z?-pace(4):0),
         wx:a.wx??-f.vy/s.radius,wy:a.wy??f.vx/s.radius,wz:a.wz||0,
         peak:a.peak||0,duration:a.duration||0,goalZ:a.goalZ,bounces:0});
       b.vx=f.vx;b.vy=f.vy;b.vz=f.vz;
       if(shot)s.lastShotKmh=Math.round(3.6*Math.hypot(f.vx,f.vy,f.vz)/pitch.unit);
     }
-    if(loft)s.stats[p.team].lofts++;
+    if(loft&&!a.throwIn)s.stats[p.team].lofts++;
     if(s.setPiece){
       s.flight.restart=s.setPiece.kind;
       if(shot&&s.setPiece.wall?.length)s.flight.wall=s.setPiece.wall;
@@ -421,7 +459,9 @@ window.Five=(()=>{
     s.stats[p.team][shot?'shots':'passes']++;
     s.lastTouch=p;s.owner=null;s.aim=s.target=null;p.kick=1;s.trail.length=0;
     p.trap=p.dive=0;p.contact=null;
-    if(dx||dy){p.dx=dx/d;p.dy=dy/d}
+    if(a.throwIn){
+      p.kick=0;p.throwIn=false;p.throwTime=.4;
+    }else if(dx||dy){p.dx=dx/d;p.dy=dy/d}
     s.events.push(shot?'shot':'pass');
     if(!shot&&!p.team&&!a.receiver.gk)select(s,a.receiver);
     if(p.team&&a.receiver&&s.user&&dist(s.user,a.receiver)>225)select(s,nearest(s,a.receiver));
@@ -521,6 +561,7 @@ window.Five=(()=>{
     for(const p of s.players){
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);
       p.trap=Math.max(0,p.trap-dt/.22);
+      p.throwTime=Math.max(0,p.throwTime-dt);
       if(p.cooldown>0)p.cooldown-=dt;
       if(p===s.owner&&p.gk){
         p.vx=p.vy=p.speed=0;
@@ -531,6 +572,7 @@ window.Five=(()=>{
         face(p,sign(p),0,dt);
         continue;
       }
+      if(p.throwTime>.22)continue;
       if(s.flight?.wall&&s.flight.elapsed<.55&&s.flight.wall.includes(p)){
         // Hold the wall together until the kick reaches it.
         continue;
@@ -581,24 +623,6 @@ window.Five=(()=>{
       a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
     }
   }
-  // Spread nearby players around a restart. Pushing everyone to the same
-  // X piles several shirts on top of each other along a crowded touchline.
-  function stepAway(players,taker,q){
-    const gap=q.team===taker.team?63:9.15*pitch.unit+5;
-    if(dist(q,taker)>=gap)return;
-    let best,score=Infinity;
-    for(const r of [gap+2,gap+40]){
-      for(let i=0;i<24;i++){
-        const angle=i*Math.PI/12;
-        const spot={x:taker.x+r*Math.cos(angle),y:taker.y+r*Math.sin(angle)};
-        if(spot.x<101||spot.x>899||spot.y<110||spot.y>578)continue;
-        const cost=dist(q,spot);
-        if(cost>=score||players.some(a=>a!==q&&dist(a,spot)<36))continue;
-        best=spot;score=cost;
-      }
-    }
-    if(best)Object.assign(q,best);
-  }
   function deadBall(s,call,practice=false){
     for(const p of s.players)resetPose(p);
     const taker=window.Referee.setup(s,call);
@@ -614,9 +638,15 @@ window.Five=(()=>{
   // Short practice starts use the same geometry and kick logic as a live match.
   // No goals or results from these sessions are written to the match record.
   function practice(s,kind){
-    if(!s.eleven||!['loft','fk','pk'].includes(kind))return;
+    if(!s.eleven||!['loft','fk','pk','corner'].includes(kind))return;
     s.drill=kind;setTempo(s,1);
     const [blue,red]=s.teams,flank=s.random()<.5?-1:1;
+    if(kind==='corner'){
+      s.ball.x=right;s.ball.y=mid+flank*22*pitch.unit;s.lastTouch=red[0];
+      restart(s,false);
+      phase(s,'play');s.setPiece.wait=Infinity;
+      return;
+    }
     const place=(p,x,y)=>{
       resetPose(p);
       p.x=right-x*pitch.unit;p.y=mid+flank*y*pitch.unit;
@@ -646,36 +676,58 @@ window.Five=(()=>{
     const b=s.ball,team=side?1-s.lastTouch.team:(b.x<500?0:1);
     const corner=!forceGoalKick&&!side&&team===s.lastTouch.team;
     const next=corner?1-team:team;
-    const group=s.teams[next];
-    const rail=b.y<mid?115:573;
-    let x=clamp(b.x,150,850),y=rail;
-    if(!side){x=b.x<500?125:875;if(!corner)y=mid}
+    const kind=side?(s.eleven?'throwIn':'kickIn'):corner?'corner':'goalKick';
+    for(const q of s.players)resetPose(q);
+    let p;
     if(s.eleven){
-      if(side||corner)y=b.y<mid?pitch.top+2:pitch.bottom-2;
-      if(side)x=clamp(b.x,left+6,right-6);
-      if(corner)x=b.x<500?left+2:right-2;
+      p=window.Referee.boundary(s,kind,next);
+    }else{
+      const group=s.teams[next],end=b.x<500?125:875;
+      const x=side?clamp(b.x,150,850):end,y=side||corner?(b.y<mid?115:573):mid;
+      p=side||corner?group.slice(1).sort((a,c)=>dist(a,{x,y})-dist(c,{x,y}))[0]:group[0];
+      Object.assign(p,{x,y,dx:corner?0:sign(p),dy:corner?(y<mid?1:-1):0});
+      for(const q of s.players)if(q!==p&&!q.gk&&dist(q,p)<100)
+        q.x=clamp(x+(x>500?-102:102),102,898);
+      b.x=x+22*p.dx;b.y=y+22*p.dy;s.trail.length=0;
+      s.setPiece={kind,team:next,x:b.x,y:b.y,taker:p,boundary:true,wall:[]};
     }
-    const spot={x,y};
-    const p=side||corner?group.slice(1).sort((a,c)=>dist(a,spot)-dist(c,spot))[0]:group[0];
-    for(const q of s.players){
-      q.tackle=q.cooldown=q.vx=q.vy=q.speed=q.kick=q.trap=q.dive=0;q.contact=null;
-    }
-    Object.assign(p,{x,y,dx:sign(p),dy:0});
-    if(corner||(s.eleven&&side)){
-      p.dx=0;p.dy=y<mid?1:-1;
-    }
-    for(const q of s.players){
-      if(q===p||dist(q,p)>100||q.gk)continue;
-      if(s.eleven){stepAway(s.players,p,q);continue}
-      q.x=clamp(x+(x>500?-102:102),102,898);
-      q.vx=q.vy=0;
-    }
-    const reach=s.eleven ? .6*pitch.unit : 22;
-    b.x=x+reach*p.dx;b.y=y+reach*p.dy;s.trail.length=0;
     phase(s,'restart');acquire(s,p,true);
-    message(s,side?'line':corner?'corner':'goalKick');
+    if(kind==='throwIn'){
+      p.throwIn=true;b.z=b.oz=1.86*pitch.unit;
+    }
+    s.setPiece.wait=p.gk?.7:next?1.05:9;
+    message(s,side?'line':kind);
+  }
+
+  // A rebound from the goal frame is not a second player's touch.
+  // Keep the restriction until an actual player contact or the next restart.
+  function involvement(s,q){
+    const first=s.restartTouch;
+    if(s.penaltyFlight&&s.clock>=s.seconds*s.half&&!(q.gk&&q.team!==s.possession)){
+      interval(s);return true;
+    }
+    let call=window.Referee.offence(s,q);
+    if(first?.taker===q){
+      const victim=s.teams[1-q.team].slice(1).sort((a,b)=>dist(a,q)-dist(b,q))[0];
+      call={kind:'indirect',team:victim.team,victim,offender:q,reason:'doubleTouch',
+        x:clamp(s.ball.x,left,right),y:clamp(s.ball.y,pitch.top,pitch.bottom)};
+    }
+    s.restartTouch=null;
+    if(!call)return false;
+    deadBall(s,call);
+    return true;
   }
   function score(s,team){
+    const first=s.restartTouch;
+    if(first){
+      if(team!==first.taker.team){
+        // No restart can score directly into the taker's own net.
+        restart(s,false);return;
+      }
+      if(first.kind==='throwIn'||first.kind==='indirect'){
+        restart(s,false,true);return;
+      }
+    }
     // A carry or an untouched delivery can still cross the line.
     if(!team&&needsPass(s)){
       restart(s,false,true);message(s,'passFirst');return;
@@ -768,7 +820,7 @@ window.Five=(()=>{
     b.angle+=Math.hypot(x-b.x,y-b.y)/s.radius;
     b.x=x;b.y=y;
   }
-  const physicsHooks={acquire,score,restart,select,nearest,message,run};
+  const physicsHooks={acquire,involvement,score,restart,select,nearest,message,run};
   function roll(s,dt){
     if(s.eleven)return window.BallPhysics.step(s,dt,physicsHooks);
     const b=s.ball,p=s.owner,f=s.flight;
@@ -805,8 +857,8 @@ window.Five=(()=>{
     const until=s.seconds*s.half;
     if(s.phase==='goal'||s.phase==='restart'){
       if(s.phase==='goal')net(s,dt);
-      if(s.phaseTime<(s.phase==='goal'?1.65:s.setPiece?1.55:.72))return;
-      if((s.drill&&!s.setPiece)||(s.clock>=until&&s.setPiece?.kind!=='penalty'))return interval(s);
+      if(s.phaseTime<(s.phase==='goal'?1.65:s.setPiece&&!s.setPiece.boundary?1.55:.72))return;
+      if((s.drill&&(!s.setPiece||s.setPiece.boundary))||(s.clock>=until&&s.setPiece?.kind!=='penalty'))return interval(s);
       if(s.phase==='goal')kickoff(s,1-s.scorer);
       phase(s,'play');message(s,'whistle');return;
     }
@@ -823,8 +875,17 @@ window.Five=(()=>{
     if(s.setPiece){
       s.held+=dt;
       if(s.phaseTime>=s.setPiece.wait&&!s.aim){
-        const a=needsPass(s)?{kind:'pass',power:.55}:window.Referee.choose(s);
-        release(s,plan(s,a.kind,a.power,{},a.receiver,a.goalY));
+        const piece=s.setPiece;
+        if(piece.boundary){
+          const cross=s.eleven&&piece.kind==='corner';
+          const short=cross&&piece.team&&s.random()<.2;
+          // Goal kicks and CPU restarts always release the ball. The kicker
+          // never dribbles it off the spot or runs the match clock down.
+          release(s,plan(s,cross&&!short?'loft':'pass',.55,{}));
+        }else{
+          const a=needsPass(s)?{kind:'pass',power:.55}:window.Referee.choose(s);
+          release(s,plan(s,a.kind,a.power,{},a.receiver,a.goalY));
+        }
       }
       return;
     }
@@ -845,7 +906,8 @@ window.Five=(()=>{
     if(s.setPiece)return;
     roll(s,dt);
     // A deflected last kick can still cross the line before play ends.
-    const liveRebound=s.flight?.shotBy&&s.flight.elapsed<1.5;
+    const liveRebound=s.flight?.shotBy&&s.flight.elapsed<1.5||
+      s.penaltyFlight&&s.flight&&(s.ball.z>0||Math.hypot(s.flight.vx,s.flight.vy)>.15*pitch.unit);
     if(s.clock>=until&&s.phase!=='goal'&&s.flight?.kind!=='shot'&&!liveRebound)interval(s);
   }
   function advance(s,dt,onPassEnd){

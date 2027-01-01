@@ -80,7 +80,7 @@ window.Impact=(()=>{
       frame(g.left);frame(g.right);
     }
     const f=s.flight,p=s.owner;
-    if(p?.gk||Math.min(z,z+dz)>2.35*m+r)return best;
+    if(p?.gk&&!p.feetOnly||Math.min(z,z+dz)>2.35*m+r)return best;
 
     // Reach envelopes are rounded at top and bottom. Stretching Z allows a
     // low, wide boot reach without extending that radius up to chest height.
@@ -112,7 +112,7 @@ window.Impact=(()=>{
       const reach=q.reach+stretch+r;
       if(Math.min(u,u+du)>reach||Math.max(u,u+du)<-reach||
          Math.min(v,v+dv)>reach||Math.max(v,v+dv)<-reach)continue;
-      if(q.gk&&!teammate){
+      if(q.gk&&!teammate&&q!==f?.noHandsFor){
         // A keeper may use the gloves only where the ball itself overlaps
         // the penalty area. Clip the sweep even when it enters mid-step.
         const d=q.team?g.right-x:x-g.left,dd=q.team?-dx:dx;

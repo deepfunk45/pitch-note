@@ -57,7 +57,7 @@
     const g=window.PitchScale,spot=pt(piece);
     const color=piece.team?'#ffb778':sky;
     c.save();c.setLineDash([7,8]);
-    if(piece.kind==='freeKick'){
+    if(piece.kind==='freeKick'||piece.kind==='indirect'){
       // A short turf arc shows where the wall may stand, 9.15 m away.
       const angle=Math.atan2(g.mid-piece.y,(piece.team?g.left:g.right)-piece.x);
       let draw=false;
@@ -154,7 +154,7 @@
         if(s.eleven&&cue?.duration&&(cue.kind==='loft'||cue.kind==='shoot'))aerialGuide(c,pt,b,cue,t);
         else if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
         else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
-        if(s.owner?.team===0&&(s.level===0||aim?.kind==='shoot'||s.setPiece?.team===0)){
+        if(s.owner?.team===0&&s.setPiece?.kind!=='throwIn'&&s.setPiece?.kind!=='kickIn'&&(s.level===0||aim?.kind==='shoot'||s.setPiece?.team===0)){
           const g=window.PitchScale;
           for(const y of s.eleven?[g.mid-g.corner,g.mid+g.corner]:[293,395]){
             const spot=pt({x:s.eleven?g.right+g.netDepth/2:950,y});

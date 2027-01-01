@@ -45,7 +45,7 @@ function carry(kid,slot,dash,outward,turn,kind='pass'){
   assert(received);
   assert.equal(s.stats[0].passes,1);
   assert.equal(s.stats[0].completed,1);
-  return {box,shot,goal:s.score[0],foul:!!s.setPiece};
+  return {box,shot,goal:s.score[0],foul:s.stats[1].fouls>0};
 }
 function oneTwo(kid,slot){
   const {s,p,side}=start(kid,slot);
