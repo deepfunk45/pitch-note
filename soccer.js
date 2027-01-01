@@ -1,3 +1,17 @@
+// The XI uses a single metre scale for drawing, collisions and targeting.
+// FIFA's recommended pitch size and IFAB Laws 1 & 2. The default adult
+// height, net depth and aiming points are choices for this simulation.
+window.PitchScale=(()=>{
+  const length=105,width=68,left=85,right=915,mid=344;
+  const unit=(right-left)/length,halfGoal=3.66*unit;
+  return Object.freeze({
+    length,width,unit,left,right,mid,top:mid-width/2*unit,bottom:mid+width/2*unit,
+    halfGoal,goalTop:mid-halfGoal,goalBottom:mid+halfGoal,goalHeight:2.44*unit,
+    postR:.06*unit,halfLine:.06*unit,netDepth:2.2*unit,corner:2.95*unit,
+    ball:.69*unit/(2*Math.PI),height:1.78*unit,bodyScale:1.78*unit/67
+  });
+})();
+
 // Coordinates are the players' feet, in a 1000 x 640 field.
 // Live play starts at the first movement or kick. Practice pauses between actions.
 window.Soccer = (() => {

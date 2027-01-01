@@ -1,4 +1,4 @@
-// Shared small-sided and training figures. Coordinates are relative to the
+// Shared match and training figures. Coordinates are relative to the
 // centre of support. The renderer never changes actor or collision state.
 (()=>{
   'use strict';
@@ -157,10 +157,64 @@
     c.fillStyle='#08182b5b';c.fill();c.restore();
   }
 
+  // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
+  // animated joints and silhouette there, but skip subpixel gradients, fabric
+  // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels){
+    const tiny=pixels<13;
+    const shirtColor=gk?kit.shirt[2]:kit.shirt===blue?'#0053fa':'#ff6c0f';
+    const boots='#0c1830';
+    oval(c,0,1,11,3.6,'#03142190');
+    line(c,{x:0,y:1},{x:skull.x*dive-skull.y*.39*(1-dive),
+      y:skull.y*(1.2*dive-.2)+4*dive},10,'#00172868');
+    function sleeve(a){
+      const {shoulder,elbow,fist}=a;
+      c.beginPath();c.moveTo(shoulder.x,shoulder.y);
+      c.lineTo(elbow.x,elbow.y);c.lineTo(fist.x,fist.y);
+      c.lineWidth=tiny?5.1:4.2;c.strokeStyle=gk?shirtColor:skin[1];c.stroke();
+      line(c,shoulder,mid(shoulder,elbow,.52),6.8,shirtColor);
+      if(gk)oval(c,fist.x,fist.y,2.7,3,'#fafaff');
+    }
+    if(!dive)sleeve(arms[0]);
+    for(const l of legs){
+      line(c,l.ankle,l.toe,4.5,boots);
+      line(c,l.ankle,l.knee,tiny?6:4.9,kit.sock[1]);
+      line(c,l.hip,l.knee,5.8,skin[1]);
+      line(c,l.hip,mid(l.hip,l.knee,.54),8,kit.shorts[1]);
+    }
+    // Keep contrast against both cuts of the grass, including a green GK.
+    const shoulder=mid(neck,hip,.28),waist=mid(neck,hip,.76);
+    line(c,waist,shoulder,16,kit.shirt[0]);
+    line(c,offset(waist,-.6,-.8),offset(shoulder,-.6,-.8),13,shirtColor);
+    if(!tiny)line(c,offset(waist,-4,-.8),offset(shoulder,-4,-.8),2.6,kit.shirt[2]);
+    if(dive)sleeve(arms[0]);
+    sleeve(arms[1]);
+    oval(c,skull.x,skull.y,4.35,5,skin[1]);
+    oval(c,skull.x,skull.y-2.1,4.25,3.3,'#191622');
+  }
+
+  // A low dive reaches from the planted feet, through the hips and shoulders
+  // to the gloves. Translate the torso on a stretch instead of elongating an
+  // arm. The ball may be travelling directly towards or away from the camera.
+  function savePose(x,y){
+    const d=Math.hypot(x,y)||1,ux=x/d,uy=y/d;
+    const reach=Math.min(64,d);
+    const fall=clamp((reach-16)/32);
+    const slide=Math.max(0,reach-36);
+    let hip={x:ux*slide,y:uy*slide-17+fall*13};
+    let neck=offset(hip,ux*(8+fall*12),uy*(8+fall*12)-10*(1-fall));
+    const dx=ux*reach-neck.x,dy=uy*reach-neck.y;
+    const travel=1-20/Math.max(20,Math.hypot(dx,dy));
+    hip=offset(hip,dx*travel,dy*travel);
+    neck=offset(neck,dx*travel,dy*travel);
+    return {hip,neck,ux,uy};
+  }
+
   // Project a local skeleton: forward, across the shoulders, height.
   // The stride phase comes from distance travelled, not a wall-clock loop.
   window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null,pose={}){
     const team=p.team===1?1:0,gk=!!p.gk,num=p.num||0;
+    const eleven=pose.eleven,pixels=pose.pixelHeight??67*scale;
     const kit=kits[team+(gk?2:0)],skin=skins[(num+2*team)%skins.length];
     const cheer=!!p.celebrate&&!contact;
     const ball=contact||pose.ball;
@@ -192,11 +246,21 @@
     const lean=1.6+rest*1.35+run*4.8+stance*3+windup*4.5-6*swing;
     let hip=project(0,0,hipHeight);
     let neck=project(lean,-1.8*swing+windup,hipHeight+22-.038*lean*lean);
+    if(eleven&&ball&&!gk){
+      // As the leading foot lands towards the camera, carry the pelvis with
+      // it. Without this shift the ankle can reach the ball only by stretching.
+      const shift=Math.max(clamp((by-5)*.58,0,9)*trap,8*run*clamp(dy));
+      hip.y+=shift;neck.y+=shift;
+    }
     // For a stop, drop to the flight path and extend *towards* the ball.
     // Preserve its real offset including balls that pass at knee height.
     const diveSide=bx<0?-1:bx>0?1:home;
     const settle=contact&&t?Math.sin(Math.PI*clamp((pose.age||0)/.26)):0;
-    if(dive&&ball){
+    const save=eleven&&dive&&ball?savePose(bx,by):null;
+    if(save){
+      hip=mid(hip,save.hip,dive);
+      neck=mid(neck,save.neck,dive);
+    }else if(dive&&ball){
       const across=clamp(Math.abs(bx)/25);
       const low=clamp((by+28)/32);
       const drop=low*(17+8*across);
@@ -226,8 +290,11 @@
       if(dive&&ball){
         const back=side*dx<0;
         const legDir=back?-diveSide:diveSide;
-        const ankleTarget=offset(hip,legDir*(back?23:12),back?12:15);
-        if(by<0)ankleTarget.y=Math.min(ankleTarget.y,-3);
+        const ankleTarget=save?offset(save.hip,
+          -save.ux*(back?23:15)-side*save.uy*5,
+          -save.uy*(back?23:15)+side*save.ux*5+8):
+          offset(hip,legDir*(back?23:12),back?12:15);
+        if(!save&&by<0)ankleTarget.y=Math.min(ankleTarget.y,-3);
         ankle=mid(ankle,ankleTarget,dive);
         toe=mid(toe,offset(ankle,legDir*5,2),dive);
         knee=offset(mid(ha,ankle),diveSide*5,back?2:-4);
@@ -250,7 +317,16 @@
         if(ball&&!gk&&touch&&Math.hypot(bx,by)<36){
           const norm=Math.hypot(bx,by)||1;
           const near={x:bx-(r+1.8)*bx/norm,y:by-(r+1.8)*by/norm};
-          const delta=mid(toe,near,touch);
+          let delta=mid(toe,near,eleven?touch*clamp((36-norm)/10):touch);
+          if(eleven){
+            const target=offset(ankle,delta.x-toe.x,delta.y-toe.y);
+            const length=Math.hypot(target.x-ha.x,target.y-ha.y);
+            if(length>36){
+              // Let a long touch run on until the next planted foot catches it.
+              const bound=mid(ha,target,36/length);
+              delta=offset(delta,bound.x-target.x,bound.y-target.y);
+            }
+          }
           knee=offset(knee,.34*(delta.x-toe.x),.4*(delta.y-toe.y));
           ankle=offset(ankle,delta.x-toe.x,delta.y-toe.y);
           toe=delta;
@@ -281,7 +357,7 @@
         const reach=Math.hypot(touch.x-from.x,touch.y-from.y);
         // Before a catch, reach toward the incoming ball without stretching
         // the arms to where a fast shot was several frames ago.
-        const end=brace?offset(from,-2,17):contact?touch:mid(from,touch,Math.min(1,24/(reach||1)));
+        const end=brace?offset(from,-2,17):contact&&!eleven?touch:mid(from,touch,Math.min(1,24/(reach||1)));
         fist=mid(fist,end,dive);
         wrist=mid(fist,from,clamp(3.7/(Math.hypot(fist.x-from.x,fist.y-from.y)||1)));
         elbow=offset(mid(from,wrist),-side*2,3+settle*2);
@@ -292,6 +368,10 @@
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
+    if(eleven&&pixels<24){
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels);
+      c.restore();return;
+    }
     shadow(c,hip,neck,skull,legs,arms,dive);
     if(!dive)arm(c,arms[0],kit,skin,gk);
     for(const l of legs)leg(c,l,kit,skin);
@@ -329,6 +409,10 @@
   }
   const mesh=panels();
   window.drawMatchBall=function drawMatchBall(c,x,y,angle=0,radius=12.5){
+    if(radius<1.6){
+      oval(c,x,y,radius,radius,'#fff');
+      return;
+    }
     c.save();c.translate(x,y);c.scale(radius,radius);
     oval(c,0,0,1,1,'#fefefe');c.clip();
     c.save();c.rotate(.52);

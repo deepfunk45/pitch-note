@@ -4,7 +4,11 @@ window.Five=(()=>{
   const clamp=(v,l,h)=>Math.min(h,Math.max(l,v));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const tick=1/120, left=85,right=915,top=82,bottom=606,mid=344;
-  const goalTop=270,goalBottom=418,postR=3.7,halfLine=1.8;
+  const small={top,bottom,goalTop:270,goalBottom:418,postR:3.7,halfLine:1.8};
+  // One second of XI play uses a second of running and ball travel.
+  // Match length only sets the whistle time.
+  const pitch=window.PitchScale;
+  const pace=mps=>mps*pitch.unit;
   const sign=p=>p.team?-1:1;
   const homes=[[116,344],[272,344],[412,196],[412,492],[555,344]];
   // Starting points in the team's own half, in Squad.slots order. Both ends
@@ -21,7 +25,7 @@ window.Five=(()=>{
   }
   function make(kid,level,seconds,members,seed){
     const eleven=members.length===formation.length;
-    const radius=eleven?(kid?7:6.25):(kid?9:8);
+    const radius=eleven?pitch.ball:(kid?9:8);
     let n=seed>>>0;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
     const teams=[0,1].map(team=>(eleven?formation:homes).map(([x,y,roleId,number],slot)=>{
@@ -30,7 +34,7 @@ window.Five=(()=>{
       // Keep a player's full challenging distance independent of the
       // ball's size. Posts, lines and rolling still use the exact radius.
       return {...home,team,slot,roleId,home,gk:!slot,member,num:member?.num??number??[1,4,7,8,10][slot],
-        reach:(eleven?(slot?21.5:33):(slot?28.5:36.5))-radius};
+        eleven,reach:eleven?(slot ? .90 : 1.05)*pitch.unit:(slot?28.5:36.5)-radius};
     }));
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,half:1,phase:'ready',phaseTime:0,
@@ -60,7 +64,10 @@ window.Five=(()=>{
     s.input={x,y};s.target=null;
   }
   function run(s,x,y){
-    s.input={x:0,y:0};s.target={x:clamp(x,94,906),y:clamp(y,105,586)};
+    s.input={x:0,y:0};
+    s.target=s.eleven?
+      {x:clamp(x,left+2,right-2),y:clamp(y,pitch.top+2,pitch.bottom-2)}:
+      {x:clamp(x,94,906),y:clamp(y,105,586)};
   }
   function acquire(s,p,restart=false){
     const old=s.possession,f=s.flight;
@@ -80,7 +87,7 @@ window.Five=(()=>{
     if(p.gk&&!restart&&p.team!==old){
       p.saveAge=0;
       p.contact={x:s.ball.x,y:s.ball.y};
-      p.dive=Math.max(p.dive,Math.min(1,Math.abs(p.touchY)/32));
+      p.dive=Math.max(p.dive,Math.min(1,Math.abs(p.touchY)/(s.eleven?11:32)));
     }
     if(!restart){
       if(f?.kind==='pass'&&p.team===old&&p!==f.from){
@@ -104,7 +111,7 @@ window.Five=(()=>{
   function kickoff(s,team){
     for(const p of s.players){
       if(s.eleven){
-        p.x=p.roleId==='cf'&&p.team===team?500-sign(p)*17:p.home.x;
+        p.x=p.roleId==='cf'&&p.team===team?500-sign(p)*.6*pitch.unit:p.home.x;
       }else{
         const kickoffX=[116,252,380,380,p.team===team?478:393][p.slot];
         p.x=p.team?1000-kickoffX:kickoffX;
@@ -118,9 +125,9 @@ window.Five=(()=>{
     // auto-cover and the kick-off positions are exactly the same.
     // With two extra midfielders on a full side the CPU can lay the ball
     // back or play wide without dribbling alone into the centre circle.
-    const outlets=s.eleven?[6,7,8,10]:[2,3];
+    const outlets=s.eleven?[6,7,8,10]:[0,1];
     s.kickoffWing=team&&(s.eleven||s.random()<[.42,.55,.65][s.level])?
-      s.teams[team][Math.floor(s.random()*outlets.length)]:null;
+      s.teams[team][outlets[Math.floor(s.random()*outlets.length)]]:null;
   }
   function start(s){
     if(s.phase==='half'){s.half=2;kickoff(s,1)}
@@ -137,15 +144,17 @@ window.Five=(()=>{
       let risk=0;
       for(const e of s.teams[1-carrier.team]){
         const t=clamp(((e.x-carrier.x)*dx+(e.y-carrier.y)*dy)/(d*d),0,1);
-        risk+=Math.max(0,(s.eleven?50:72)-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
+        risk+=Math.max(0,(s.eleven?36:72)-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
       }
       const directed=mag>.2;
-      const blocked=easy&&!directed&&lane(s,q.x,q.y)<(s.eleven?28:34);
+      const blocked=easy&&!directed&&lane(s,q.x,q.y)<(s.eleven?15:34);
       // Do not keep recommending the same two players exchanging backward
       // passes on a crowded flank when there is another open lane.
-      const repeat=easy&&!directed&&s.previousPass===q&&dx<0?40:0;
+      const repeat=easy&&!directed&&s.previousPass===q&&dx<0?54:0;
+      const switchSide=s.eleven&&!directed&&easy?
+        (Math.abs(carrier.y-mid)-Math.abs(q.y-mid))*.16:0;
       const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
-        -(blocked?95:0)-repeat-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
+        -(blocked?95:0)-repeat+switchSide-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
       if(value>best){pick=q;best=value}
     }
     return pick;
@@ -166,10 +175,11 @@ window.Five=(()=>{
     if(s.level!==0||s.phase!=='play'||s.owner!==s.user||s.aim)return null;
     const shot=plan(s,'shoot',0,{});
     const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
-    if(range<=(s.kid?332:300)&&lane(s,right,shot.y)>(s.eleven?27:32))return shot;
+    const shootable=!s.eleven||Math.abs(s.ball.y-mid)<Math.max(38,(right-s.ball.x)*.85);
+    if(shootable&&range<=(s.eleven?(s.kid?221:201):(s.kid?332:300))&&lane(s,right,shot.y)>(s.eleven?15:32))return shot;
     if(s.target||s.user.speed>.36)return null;
     const pass=plan(s,'pass',0,{});
-    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?26:31))return pass;
+    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?14:31))return pass;
     return null;
   }
   function plan(s,kind,power,v,receiver,goalY){
@@ -182,23 +192,25 @@ window.Five=(()=>{
       let side=directed?Math.sign(v.y):(g.y>=mid?-1:1);
       if(!p.team&&s.level===0&&!directed&&goalY==null){
         // A neutral kick uses the unmarked corner when the far one is blocked.
-        if(lane(s,right,mid+side*53)<32&&lane(s,right,mid-side*53)>38)side*=-1;
+        const offset=s.eleven?pitch.corner:53;
+        if(lane(s,right,mid+side*offset)<(s.eleven?14:32)&&
+          lane(s,right,mid-side*offset)>(s.eleven?16:38))side*=-1;
       }
-      const shift=s.kid||!s.level||Math.abs(v?.y||0)>.2?53:51;
-      const y=goalY==null?mid+side*shift:clamp(goalY,246,442);
+      const shift=s.eleven?pitch.corner:s.kid||!s.level||Math.abs(v?.y||0)>.2?53:51;
+      const y=goalY==null?mid+side*shift:s.eleven?clamp(goalY,pitch.goalTop-10,pitch.goalBottom+10):clamp(goalY,246,442);
       return {kind,x:p.team?left:right,y,receiver:null,power};
     }
     const q=receiver||outlet(s,p,v);
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
-    const lead=kind==='through'&&!q.gk?Math.min(68+power*66,dist(p,q)*.57):0;
-    let anticipation=Math.min(.24,dist(q,s.ball)/1100);
+    const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
+    let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);
     if(!p.team&&s.level===0&&kind==='pass'){
       // Don't lead a teammate into an opponent if the ball can reach their feet.
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
       if(ahead<50&&lane(s,q.x,q.y)>ahead)anticipation=0;
     }
-    return {kind,x:clamp(q.x+lead*dir+q.vx*anticipation,105,895),
-      y:clamp(q.y+q.vy*anticipation,108,579),receiver:q,power};
+    return {kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
+      y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
   }
   function aim(s,kind,power=0,v={}){
     s.aim=kind&&s.owner===s.user?plan(s,kind,power,v):null;
@@ -210,8 +222,28 @@ window.Five=(()=>{
     const power=Math.max(a.power,floor);
     // Grass slows a ground pass perceptibly. Compensate at release so the
     // intended arrival time and the existing keeper reaction window hold.
-    const drag=shot?.065:.29,rate=shot?540+290*power:400+190*power;
-    const speed=drag*d/-Math.expm1(-drag*d/rate);
+    const drag=shot?.065:.29;
+    // Short combinations start softer than a diagonal over the midfield.
+    // Lead a through ball only as fast as the intended runner can arrive.
+    let speed;
+    if(s.eleven){
+      const distance=d/pitch.unit;
+      speed=pace(shot?18+13*power:Math.min(26,8+6*power+distance*.26));
+      if(a.kind==='through'){
+        // Account for the time to accelerate. A standing runner should be
+        // able to meet a well weighted pass into an unmarked channel.
+        const q=a.receiver,run=dist(a,q),accel=pace(6.8);
+        const v=clamp(((a.x-q.x)*q.vx+(a.y-q.y)*q.vy)/(run||1),-pace(4),pace(7.4));
+        const max=pace(7.4),ramp=(max*max-v*v)/(2*accel);
+        const time=run>ramp?(max-v)/accel+(run-ramp)/max:
+          (Math.sqrt(v*v+2*accel*run)-v)/accel;
+        speed=Math.min(speed,drag*d/-Math.expm1(-drag*Math.max(time,.01)));
+      }
+      speed=Math.max(speed,d*drag+pace(3));
+    }else{
+      const rate=shot?540+290*power:400+190*power;
+      speed=drag*d/-Math.expm1(-drag*d/rate);
+    }
     s.flight={kind:shot?'shot':'pass',from:p,x:a.x,y:a.y,vx:dx/d*speed,vy:dy/d*speed,
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
     s.stats[p.team][shot?'shots':'passes']++;
@@ -231,7 +263,7 @@ window.Five=(()=>{
   function face(p,x,y,dt){
     if((!x&&!y)||p.kick>.28)return;
     const angle=Math.atan2(p.dx*y-p.dy*x,p.dx*x+p.dy*y);
-    const turn=(p.gk?9:19-6*p.speed)*dt;
+    const turn=(p.eleven?13-6*p.speed:p.gk?9:19-6*p.speed)*dt;
     const step=clamp(angle,-turn,turn),cos=Math.cos(step),sin=Math.sin(step);
     const dx=p.dx*cos-p.dy*sin;
     p.dy=p.dx*sin+p.dy*cos;p.dx=dx;
@@ -239,15 +271,22 @@ window.Five=(()=>{
   function move(p,x,y,speed,dt){
     const d=Math.hypot(x-p.x,y-p.y)||1;
     // Leave room to brake at a target, especially for short supporting steps.
-    const brake=p.gk?2600:1760;
+    if(p.eleven)speed=Math.min(pace(p.gk?5.2:8.4),speed*pace(5.9)/188);
+    const brake=p.eleven?pace(p.gk?16:9.5):p.gk?2600:1760;
     const v=Math.min(speed,d/dt,Math.sqrt(2*brake*d));
     const ax=(x-p.x)*v/d-p.vx,ay=(y-p.y)*v/d-p.vy;
-    const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:1320;
+    const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:p.eleven?pace(6.8):1320;
     const k=Math.min(1,dt*accel/(Math.hypot(ax,ay)||1));
     p.vx+=ax*k;p.vy+=ay*k;
     const m=Math.hypot(p.vx,p.vy);
     // Lengthen the stride at full speed instead of spinning the legs faster.
-    p.speed=Math.min(m/182,1);p.step+=m*dt*clamp(.107-m*.00013,.071,.1);
+    if(p.eleven){
+      p.speed=Math.min(m/pace(7.5),1);
+      const stepLength=pitch.unit*(.72+1.28*p.speed);
+      p.step+=Math.PI*m*dt/stepLength;
+    }else{
+      p.speed=Math.min(m/182,1);p.step+=m*dt*clamp(.107-m*.00013,.071,.1);
+    }
     p.x+=p.vx*dt;p.y+=p.vy*dt;
   }
   function steer(s,p,dt){
@@ -261,12 +300,18 @@ window.Five=(()=>{
     }
     if(s.target){
       x=s.target.x;y=s.target.y;speed=base*(s.dash?1.4:1);
-      if(dist(p,s.target)<5)s.target=null;
+      if(dist(p,s.target)<(s.eleven?1.8:5))s.target=null;
     }
     if((s.press||s.contain)&&s.owner?.team===1){
       const t=s.press?.1:.27;
-      x=s.ball.x-(s.press?7:77)+v.x*47;
-      y=s.ball.y*(1-t)+mid*t+v.y*60;
+      if(s.eleven){
+        const offset=s.press?2:27,angle=Math.atan2(mid-s.ball.y,left-s.ball.x);
+        x=s.ball.x+Math.cos(angle)*offset+v.x*(s.press?7:26);
+        y=s.ball.y+Math.sin(angle)*offset+v.y*(s.press?7:26);
+      }else{
+        x=s.ball.x-(s.press?7:77)+v.x*47;
+        y=s.ball.y*(1-t)+mid*t+v.y*60;
+      }
       speed=base*(s.dash?1.27:1)*(s.press?1:.89);
     }
     move(p,x,y,speed,dt);
@@ -327,7 +372,7 @@ window.Five=(()=>{
       for(let j=i+1;j<s.players.length;j++){
         const b=s.players[j];
         const keepClear=s.owner?.gk&&(s.owner===a||s.owner===b);
-        const r=a.team===b.team?(s.eleven?32:35):keepClear?88:(s.eleven?25:32);
+        const r=s.eleven?(a.team===b.team?10:keepClear?28:5.5):a.team===b.team?35:keepClear?88:32;
         if(Math.abs(a.x-b.x)>r||Math.abs(a.y-b.y)>r)continue;
         const d=dist(a,b);
         if(d>=r)continue;
@@ -335,13 +380,17 @@ window.Five=(()=>{
         const z=(r-d)*(a.gk?0:b.gk?1:.5);
         a.x+=dx*z;a.y+=dy*z;b.x-=dx*(r-d-z);b.y-=dy*(r-d-z);
       }
-      a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
+      if(s.eleven){
+        a.x=clamp(a.x,left+2,right-2);a.y=clamp(a.y,pitch.top+2,pitch.bottom-2);
+      }else{
+        a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
+      }
     }
   }
   // Spread nearby players around a restart. Pushing everyone to the same
   // X piles several shirts on top of each other along a crowded touchline.
   function stepAway(players,taker,q){
-    const gap=q.team===taker.team?63:89;
+    const gap=q.team===taker.team?63:9.15*pitch.unit+5;
     if(dist(q,taker)>=gap)return;
     let best,score=Infinity;
     for(const r of [gap+2,gap+40]){
@@ -364,20 +413,27 @@ window.Five=(()=>{
     const rail=b.y<mid?115:573;
     let x=clamp(b.x,150,850),y=rail;
     if(!side){x=b.x<500?125:875;if(!corner)y=mid}
+    if(s.eleven){
+      if(side||corner)y=b.y<mid?pitch.top+2:pitch.bottom-2;
+      if(side)x=clamp(b.x,left+6,right-6);
+      if(corner)x=b.x<500?left+2:right-2;
+    }
     const spot={x,y};
     const p=side||corner?group.slice(1).sort((a,c)=>dist(a,spot)-dist(c,spot))[0]:group[0];
     for(const q of s.players){
       q.vx=q.vy=q.speed=q.kick=q.trap=q.dive=0;q.contact=null;
     }
     Object.assign(p,{x,y,dx:sign(p),dy:0});
-    if(corner){p.dx=0;p.dy=y<mid?1:-1}
+    if(corner||(s.eleven&&side)){
+      p.dx=0;p.dy=y<mid?1:-1;
+    }
     for(const q of s.players){
       if(q===p||dist(q,p)>100||q.gk)continue;
       if(s.eleven){stepAway(s.players,p,q);continue}
       q.x=clamp(x+(x>500?-102:102),102,898);
       q.vx=q.vy=0;
     }
-    const reach=s.eleven?17:22;
+    const reach=s.eleven ? .6*pitch.unit : 22;
     b.x=x+reach*p.dx;b.y=y+reach*p.dy;s.trail.length=0;
     phase(s,'restart');acquire(s,p,true);
     message(s,side?'line':corner?'corner':'goalKick');
@@ -396,6 +452,7 @@ window.Five=(()=>{
     const b=s.ball,r=s.radius,f=s.flight,p=s.owner,hit=window.Soccer.touchTime;
     let time=Infinity,kind='',who;
     const check=(t,k,q)=>{if(t>=0&&t<=1&&t<time){time=t;kind=k;who=q}};
+    const {top,bottom,goalTop,goalBottom,postR,halfLine}=s.eleven?pitch:small;
     const line=r+halfLine;
     if(b.x<left-line||b.x>right+line){
       check(((b.x<500?left-line:right+line)-b.ox)/(b.x-b.ox),'end');
@@ -403,7 +460,9 @@ window.Five=(()=>{
     if(b.y<top-line||b.y>bottom+line){
       check(((b.y<mid?top-line:bottom+line)-b.oy)/(b.y-b.oy),'side');
     }
-    for(const x of [left,right])for(const y of [goalTop,goalBottom]){
+    // The regulation width is between inside edges, not post centres.
+    const offset=s.eleven?postR:0;
+    for(const x of [left,right])for(const y of [goalTop-offset,goalBottom+offset]){
       check(hit(b,x,y,x,y,r+postR),'post',{x,y});
     }
     if(!p||!p.gk){
@@ -412,7 +471,8 @@ window.Five=(()=>{
         if(p&&s.shield>0&&(!q.gk||s.level===2))continue;
         if(f?.from===q&&f.elapsed<.17)continue;
         if(f?.kind==='shot'&&f.from.team===q.team)continue;
-        check(hit(b,q.ox,q.oy,q.x,q.y,r+q.reach),'take',q);
+        const stretch=s.eleven&&q.gk?pitch.unit*.58*q.dive:0;
+        check(hit(b,q.ox,q.oy,q.x,q.y,r+q.reach+stretch),'take',q);
       }
     }
     if(!kind)return;
@@ -436,8 +496,8 @@ window.Five=(()=>{
     const sprint=p===s.user&&s.dash;
     // The shallower second half keeps even sprint touches rolling forward.
     const roll=2.598*phase*(1-phase)*(2-phase);
-    const scale=s.eleven?.76:1;
-    const reach=scale*(p.gk?18:22+p.speed*((sprint?13:8)*roll-4));
+    const scale=s.eleven ? .6*pitch.unit/22 : 1;
+    const reach=scale*(p.gk?18:22+p.speed*((s.eleven&&sprint?24:sprint?13:8)*roll-4));
     const side=p.gk?0:p.speed*Math.sin(p.step)*3.1*scale;
     const dx=p.gk?sign(p):p.dx,dy=p.gk?0:p.dy;
     const forward=reach*dx-side*dy,across=reach*dy+side*dx;
@@ -447,7 +507,7 @@ window.Five=(()=>{
     const mix=catchTime*catchTime*(3-2*catchTime);
     const x=p.x+forward+(p.touchX-forward)*mix;
     const y=p.y+across+(p.touchY-across)*mix;
-    const gain=Math.min(1,dt*570/(Math.hypot(x-b.x,y-b.y)||1));
+    const gain=Math.min(1,dt*(s.eleven?pace(14):570)/(Math.hypot(x-b.x,y-b.y)||1));
     b.x+=(x-b.x)*gain;b.y+=(y-b.y)*gain;
     if(p.contact){p.contact.x=b.x;p.contact.y=b.y}
     if(s.trail.length)s.trail.shift();
@@ -458,9 +518,9 @@ window.Five=(()=>{
     // A damped rebound inside the net starts only after the whole ball
     // crossed the line. Nothing here participates in scoring.
     const t=s.phaseTime,dir=s.scorer?-1:1;
-    const pocket=clamp(Math.abs(n.vx)*.031,11,21);
+    const pocket=s.eleven?clamp(Math.abs(n.vx)*.038,3,(pitch.netDepth-2*s.radius)/1.4):clamp(Math.abs(n.vx)*.031,11,21);
     const x=n.x+dir*pocket*(1-Math.exp(-8*t)*Math.cos(23*t));
-    const y=clamp(n.y+n.vy*(1-Math.exp(-16*t))/16,284,404);
+    const y=clamp(n.y+n.vy*(1-Math.exp(-16*t))/16,s.eleven?pitch.goalTop+s.radius:284,s.eleven?pitch.goalBottom-s.radius:404);
     b.angle+=Math.hypot(x-b.x,y-b.y)/s.radius;
     b.x=x;b.y=y;
   }

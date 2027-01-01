@@ -23,31 +23,88 @@
     for(const [at,col] of [[0,'#70ffd6'],[.6,'#fff599'],[1,'#ff8052']])gradient.addColorStop(at,col);
     c.fillStyle=gradient;c.fillRect(x,y,94*clamp(val,0,1),9);
   }
+  // The regulation frame stands above the goal line. Net, posts and shadow
+  // are projected from their ground anchors at the current camera scale.
+  function goal(c,pt,s,side,reduced){
+    const g=window.PitchScale,x=side?g.right:g.left,dir=side?1:-1;
+    const a=pt({x,y:g.mid});
+    if(a.x<-180||a.x>1180||a.y<-190||a.y>870)return;
+    const top=g.goalTop-g.postR,bottom=g.goalBottom+g.postR;
+    const height=g.goalHeight+g.postR;
+    const scored=s.phase==='goal'&&s.scorer===1-side;
+    const age=s.phaseTime;
+    const ripple=scored&&!reduced&&age<1?Math.sin(age*18)*Math.exp(-4*age)*6:0;
+    function point(y,d,z){
+      const pushed=d*ripple*Math.max(0,1-Math.abs(y-s.ball.y)/24);
+      const p=pt({x:x+dir*(d*g.netDepth+pushed),y});
+      return {x:p.x,y:p.y-z*height*p.k};
+    }
+    const edge=(p,q)=>{c.moveTo(p.x,p.y);c.lineTo(q.x,q.y)};
+    const stroke=(color,w)=>{c.strokeStyle=color;c.lineWidth=w;c.stroke()};
+    const shade=(...v)=>{
+      c.beginPath();c.moveTo(v[0].x,v[0].y);
+      for(const p of v.slice(1))c.lineTo(p.x,p.y);
+      c.closePath();c.fillStyle='#14302554';c.fill();
+    };
+    const l=point(top,0,0),r=point(bottom,0,0),u=point(top,0,1),v=point(bottom,0,1);
+    const l2=point(top,1,0),r2=point(bottom,1,0),u2=point(top,.78,1),v2=point(bottom,.78,1);
+    c.save();
+    shade(l,r,r2,l2);shade(u2,v2,r2,l2);
+    c.beginPath();edge(l,l2);edge(r,r2);edge(l2,r2);
+    stroke('#152530aa',Math.max(1,1.1*a.k));
+    c.beginPath();
+    const count=a.k>1.6?28:14;
+    for(let i=0;i<=count;i++){
+      const y=top+(bottom-top)*i/count;
+      const ridge=point(y,.78,1);
+      edge(point(y,0,1),ridge);
+      edge(ridge,point(y,1,0));
+    }
+    for(let j=0;j<=count/4;j++){
+      const z=j*4/count;
+      edge(point(top,.78*z,1),point(bottom,.78*z,1));
+      edge(point(top,1-.22*z,z),point(bottom,1-.22*z,z));
+      for(const y of [top,bottom]){
+        edge(point(y,z,0),point(y,.78*z,1));
+        edge(point(y,0,z),point(y,1-.22*z,z));
+      }
+    }
+    stroke('#f5faff92',Math.max(.56,a.k*.23));
+    c.beginPath();edge(l,u);edge(u,v);edge(v,r);
+    stroke('#18314bc9',Math.max(2.4,2*g.postR*a.k+1.5));
+    stroke('#fff',Math.max(1.35,2*g.postR*a.k));
+    c.restore();
+  }
   window.makeFiveField=(canvas,kid)=>{
     const cam=window.Broadcast.create(canvas,kid,true),pt=cam.pt;
-    return function draw(s,t,reduceMotion){
+    function draw(s,t,reduceMotion){
       const b=s.ball,p=s.user,aim=s.aim,hint=s.hint,f=s.flight;
       const receiver=aim?.receiver||f?.receiver||hint?.receiver;
       const live=['play','ready','restart'].includes(s.phase);
       if(reduceMotion)t=0;
       const c=cam.begin(s,t,reduceMotion,s.phase==='goal'?s.phaseTime:-1);
+      if(s.eleven){
+        goal(c,pt,s,0,reduceMotion);goal(c,pt,s,1,reduceMotion);
+      }
       if(live){
         const cue=aim||hint;
         if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
         else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
         if(s.owner?.team===0&&(s.level===0||aim?.kind==='shoot')){
-          for(const y of [293,395]){
-            const spot=pt({x:950,y});
-            ellipse(c,spot,12,12,ink,6);
-            ellipse(c,spot,12,12,yellow,3);
+          const g=window.PitchScale;
+          for(const y of s.eleven?[g.mid-g.corner,g.mid+g.corner]:[293,395]){
+            const spot=pt({x:s.eleven?g.right+g.netDepth/2:950,y});
+            const r=s.eleven?clamp(3.4*spot.k,6,10):12;
+            ellipse(c,spot,r,r,ink,s.eleven?4:6);
+            ellipse(c,spot,r,r,yellow,s.eleven?2:3);
           }
         }
         for(const q of s.players){
-          const a=pt(q),k=a.k*cam.lens.bodyScale,r=(q===p?23:21)*k;
+          const a=pt(q),k=a.k*cam.lens.bodyScale,r=Math.max(s.eleven?8:0,(q===p?23:21)*k);
           if(q===p||(!q.team&&q===receiver)){
-            ellipse(c,a,r,r*.44,ink,6);
-            ellipse(c,a,r,r*.44,q===p?yellow:mint,3);
-          }else if(s.level===0&&!q.team&&!q.gk&&s.owner?.team===0){
+            ellipse(c,a,r,r*.44,ink,s.eleven?4:6);
+            ellipse(c,a,r,r*.44,q===p?yellow:mint,s.eleven?2:3);
+          }else if(!s.eleven&&s.level===0&&!q.team&&!q.gk&&s.owner?.team===0){
             ellipse(c,a,r,r*.45,'#ffffffb8',2);
           }
         }
@@ -56,10 +113,15 @@
         const ready=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
         return {load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
-          shade:ready?clamp((f.y-q.y)/65,-1,1):0};
+          shade:ready?clamp((f.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       });
-      if(live&&aim&&p)power(c,pt(p),aim.power||0);
+      if(live&&aim&&p){
+        const pos=pt(p);
+        if(s.eleven)pos.k=(76*pos.k*cam.lens.bodyScale+47)/119;
+        power(c,pos,aim.power||0);
+      }
       c.setTransform(1,0,0,1,0,0);
-    };
+    }
+    draw.lens=cam.lens;return draw;
   };
 })();

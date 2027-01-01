@@ -56,8 +56,9 @@ function match(kid,level){
   Five.start(s);return s;
 }
 for(const kid of [false,true]){
-  assert.equal(Broadcast.view(kid,true),'wide');
+  assert.equal(Broadcast.view(kid,true),'follow');
   assert.equal(Broadcast.view(kid),'follow');
+  Broadcast.select(kid,'wide');
   assert.match(Broadcast.options(kid,true),/data-lens="wide" aria-pressed="true"/);
   for(const [width,height] of [[320,270],[390,320],[850,312],[1000,640]]){
     const canvas=new Surface(width,height),s=match(kid,0);
@@ -68,7 +69,7 @@ for(const kid of [false,true]){
     for(const {p,scale} of figures){
       const a=Broadcast.project(p.source);
       assert.ok(Math.abs(a.x-p.x)<1e-6&&Math.abs(a.y-p.y)<1e-6);
-      assert.ok(Math.abs(scale-a.k*.76*(kid?1.055:1))<1e-6);
+      assert.ok(Math.abs(scale-a.k*window.PitchScale.bodyScale)<1e-6);
     }
     for(const tag of [...tags]){
       const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
@@ -89,7 +90,8 @@ for(const kid of [false,true]){
       const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
       assert.deepEqual(tag.text,[String(player.num)]);
     }
-    const goal=Broadcast.project({x:950,y:293});
+    const g=window.PitchScale;
+    const goal=Broadcast.project({x:g.right+g.netDepth/2,y:g.mid-g.corner});
     canvas.tap(goal.x,goal.y);assert.equal(s.flight.kind,'shot');
     Object.assign(s,match(kid,1),{showRoles:true});
     s.possession=1;s.owner=s.teams[1][9];input.poll();

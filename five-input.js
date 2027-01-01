@@ -151,7 +151,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     const eligible=q=>!q.gk||(s.eleven&&attacking());
     if(s.eleven&&p.badge&&eligible(p.badge))return p.badge;
     const dist=q=>window.Broadcast.playerDistance(canvas,q,p);
-    const radius=s.eleven?Math.max(s.kid?35:31,(s.level===0?16:12)/p.scale):
+    const radius=s.eleven?Math.max(s.kid?13:11,Math.min(36,(s.level===0?15:11)/p.scale)):
       Math.max(s.kid?61:52,s.level===0?22/p.scale:0);
     let nearest=null,best=radius;
     for(const q of s.teams[0]){
@@ -163,8 +163,18 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   }
   function tap(p,player){
     sync();
-    const shirt=s.eleven&&player&&(p.badge===player||p.x<915&&window.Broadcast.playerDistance(canvas,player,p)<19);
-    if(attack&&!shirt&&p.x>878&&p.y>245&&p.y<443){
+    const shirt=s.eleven&&player&&(p.badge===player||p.x<915&&window.Broadcast.playerDistance(canvas,player,p)<10);
+    if(attack&&s.eleven&&!shirt){
+      const g=window.PitchScale;
+      // Expand only the touch target around the posts, never the goal mouth.
+      const pad=Math.min(18,Math.max(4,8/p.scale));
+      if(p.x>=g.right-pad&&p.y>=g.goalTop-g.goalHeight-pad&&p.y<=g.goalBottom+pad){
+        const side=p.y<g.mid?-1:1;
+        const y=s.level===0&&Math.abs(p.y-g.mid)<g.halfGoal*.26?null:g.mid+side*g.corner;
+        order('shoot',.55,{x:1,y:0},null,y);return;
+      }
+    }
+    if(attack&&!s.eleven&&p.x>878&&p.y>245&&p.y<443){
       const near=p.y<344?293:395;
       // A central tap on easy lets the engine pick the open corner.
       const y=s.level===0?(Math.abs(p.y-344)<=20?null:near):

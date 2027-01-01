@@ -24,13 +24,23 @@ window.FiveScreen=(()=>{
       '<path d="M4 21 h40v6H4z" fill="#fff"/><path d="M4 27h40l-2 6H6Z" fill="#fc4352"/><path d="m24 5 2 5 6 1-4 4 1 5-5-3-5 3 1-5-4-4 6-1Z" fill="#fff"/>')+'</svg>';
   // A small full-pitch view keeps the far side legible during a camera pan.
   function radarMarkup(s,kid){
+    const g=window.PitchScale,xi=s.eleven;
+    let lines='<path d="M85 82H915V606H85Z M500 82V606 M85 177H230V511H85 M915 177H770V511H915"/><circle cx="500" cy="344" r="78"/>';
+    if(xi){
+      const box=16.5*g.unit,y=g.goalTop-box,z=g.goalBottom+box;
+      const rect=`<rect x="${g.left}" y="${g.top}" width="${g.right-g.left}" height="${g.bottom-g.top}"/>`;
+      lines=rect+`<path d="M500 ${g.top}V${g.bottom} M${g.left} ${y}h${box}V${z}h${-box} M${g.right} ${y}h${-box}V${z}h${box}"/>
+        <circle cx="500" cy="${g.mid}" r="${9.15*g.unit}"/>
+        <defs><clipPath id="radar-bounds">${rect}</clipPath></defs>
+        <polygon data-camera fill="#ffffff25" stroke="#ffffffbc" stroke-width="6" clip-path="url(#radar-bounds)"/>`;
+    }
     return '<svg class="five-radar" viewBox="30 32 940 624" role="img" aria-label="'+(kid?'みんなの ばしょ':'両チームの位置')+'">'+
-      '<g fill="none" stroke="#c6daed8f" stroke-width="8"><path d="M85 82H915V606H85Z M500 82V606 M85 177H230V511H85 M915 177H770V511H915"/>'+
-      '<circle cx="500" cy="344" r="78"/></g>'+
-      s.players.map(q=>'<circle r="'+(q.gk?23:26)+'" fill="'+(q.team?'#ff8643':'#479aff')+'" stroke="#0b1b32" stroke-width="6" data-player />').join('')+
-      '<circle data-user r="42" fill="none" stroke="#ffe656" stroke-width="12"/><circle data-ball r="18" fill="white" stroke="#142945" stroke-width="5"/></svg>';
+      '<g fill="none" stroke="#c6daed8f" stroke-width="8">'+lines+'</g>'+
+      s.players.map(q=>'<circle r="'+(xi?18:q.gk?23:26)+'" fill="'+(q.team?'#ff8643':'#479aff')+'" stroke="#0b1b32" stroke-width="5" data-player />').join('')+
+      '<circle data-user r="'+(xi?32:42)+'" fill="none" stroke="#ffe656" stroke-width="11"/><circle data-ball r="'+(xi?14:18)+'" fill="white" stroke="#142945" stroke-width="5"/></svg>';
   }
-  function trackRadar(map,s){
+  function trackRadar(map,s,lens){
+    const camera=map.querySelector('[data-camera]');
     const dots=map.querySelectorAll('[data-player]'),active=map.querySelector('[data-user]'),ball=map.querySelector('[data-ball]');
     const move=(dot,q)=>{dot.setAttribute('cx',Math.round(q.x));dot.setAttribute('cy',Math.round(q.y))};
     let previous=-100;
@@ -39,6 +49,13 @@ window.FiveScreen=(()=>{
       previous=ms;
       dots.forEach((dot,i)=>move(dot,s.players[i]));
       move(active,s.user);move(ball,s.ball);
+      if(camera){
+        const points=lens.zoom>1?[[0,0],[1000,0],[1000,640],[0,640]].map(([x,y])=>{
+          const p=lens.inverse(x,y);
+          return Math.round(p.x)+','+Math.round(p.y);
+        }).join(' '):'';
+        camera.setAttribute('points',points);
+      }
     };
   }
   const clock=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
@@ -132,6 +149,8 @@ window.FiveScreen=(()=>{
       if(eleven)lines.splice(2,0,
         ['field',txt('4-3-3は、GKを除いて自陣からDF4人・MF3人・FW3人。右に攻めるので、画面の上が左サイドです。','4-3-3 は キーパーの まえに、まもりが 4にん、まんなかに 3にん、せめが 3にん。みぎへ せめるから、うえが ひだりサイドだよ。')],
         ['controller',txt('選手の上の英字がポジション、数字が背番号です。画面上の「配置」で試合を止め、基本位置と今の位置を見比べられます。','せんしゅの うえの えいごが ポジションだよ。「ならび」で とめて、きほんと いまを くらべよう。')]);
+      if(eleven&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        lines.push(['field',txt('上の「全体」で両チームの配置を確認。「中継」でボールの近くに戻ります。','「ぜんたい」で みんなを みよう。「おう」で ボールに ちかづくよ。')]);
       const note=txt('GKは自動です。この試合ではオフサイドとファウルはありません。「やさしい」では手を離すと守備も手伝います。',
         'キーパーは おまかせ。オフサイドと ファウルは ないよ。「やさしい」なら てを はなすと まもりも おてつだい！');
       const keys=txt('矢印か WASD で移動、Shift でダッシュ。攻撃は X パス、Z シュート、C スルー。守備は X プレス、Z 対応、C 切替。',
@@ -162,7 +181,7 @@ window.FiveScreen=(()=>{
         choice('seconds',txt('前半・後半の長さ','じかん'),lengths,lengths.map(n=>n+txt('秒','びょう')+' ×2'))+
         window.Broadcast.options(kid,eleven)+(eleven?display():'')+
         '<button class="five-go" data-five="go">'+icon('football',23)+'キックオフ'+icon('arrow',21)+'</button>'+
-        '<p>'+txt('右に攻撃。オフサイド・ファウルなし。','みぎに せめよう！　あおが きみだよ。')+'</p></section></div></div>'+
+        '<p>'+(eleven?'105 × 68 m　':'')+txt('右に攻撃。オフサイド・ファウルなし。','みぎに せめよう！　あおが きみだよ。')+'</p></section></div></div>'+
         '<div class="five-links">'+gamesLink+'<span class="xi-tally">'+format()+'　'+txt(w+'勝 '+d+'分 '+l+'敗',w+'かち '+d+'わけ '+l+'まけ')+'</span><button type="button" data-five="help">'+icon('controller')+txt('試合の遊び方','あそびかた')+'</button></div></div>';
     }
     main.addEventListener('click',e=>{
@@ -208,7 +227,8 @@ window.FiveScreen=(()=>{
       document.body.classList.add('match-focus');
       main.innerHTML='<div class="game-shell five-shell'+(eleven?' xi-match':'')+'"><div class="five-bar">'+
         '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="polite"><span>マリノス</span><b></b><span>ベイシティ</span></div>'+
-        '<div class="five-tools"><button class="game-tool" data-sound></button><button class="game-tool" data-pause aria-label="'+txt('一時停止','とめる')+'">'+icon('pause')+'</button></div></div>'+
+        '<div class="five-tools">'+(eleven?'<button class="game-tool xi-camera" type="button" data-view></button>':'')+
+        '<button class="game-tool" data-sound></button><button class="game-tool" data-pause aria-label="'+txt('一時停止','とめる')+'">'+icon('pause')+'</button></div></div>'+
         '<div class="five-strip"><strong></strong>'+
         (eleven?'<b class="xi-active"></b><em class="xi-cue"></em><button type="button" data-board>'+icon('field',16)+txt('配置','ならび')+'</button>':'')+
         '<span></span></div>'+
@@ -218,7 +238,23 @@ window.FiveScreen=(()=>{
       const root=main.firstElementChild,$=q=>root.querySelector(q),canvas=$('canvas'),modal=$('dialog');
       const setLiveTouch=window.bindPlayTouches(root,signal);
       const draw=window.makeFiveField(canvas,kid),pad=$('.match-pad');
-      const updateRadar=trackRadar($('.five-radar'),s);
+      const updateRadar=trackRadar($('.five-radar'),s,draw.lens);
+      const camera=$('[data-view]');
+      function cameraUI(){
+        if(!camera)return;
+        const wide=Broadcast.view(kid,true)==='wide';
+        camera.hidden=reduced.matches;
+        camera.textContent=wide?txt('中継','おう'):txt('全体','ぜんたい');
+        camera.setAttribute('aria-label',wide?txt('中継に切り替え','ボールを おう'):txt('全体に切り替え','ぜんたいを みる'));
+      }
+      if(camera){
+        cameraUI();
+        reduced.addEventListener('change',cameraUI,{signal});
+        camera.onclick=()=>{
+          Broadcast.select(kid,Broadcast.view(kid,true)==='wide'?'follow':'wide');
+          cameraUI();canvas.focus({preventScroll:true});
+        };
+      }
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();if(modal.open)modal.close()};
       function audioUI(){
@@ -315,7 +351,7 @@ window.FiveScreen=(()=>{
       }
       function resume(){
         if(s.phase==='half')F.start(s);
-        paused=false;last=0;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
+        cameraUI();paused=false;last=0;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
       }
       function pause(){
         if(paused){resume();return}

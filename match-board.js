@@ -8,7 +8,10 @@ window.MatchBoard=(()=>{
   }
   const label=(kid,index,member)=>R.code(index)+' '+R.name(index,kid)+' '+Q.tag(member,kid);
   // Keep the actual frozen locations as dots. Move the captions, never the dots.
-  const place=p=>({x:7+(p.x-85)*86/830,y:9+(p.y-82)*82/524});
+  const place=p=>{
+    const g=window.PitchScale;
+    return {x:7+(p.x-g.left)*86/(g.right-g.left),y:9+(p.y-g.top)*82/(g.bottom-g.top)};
+  };
   function captions(s,w,h){
     const pixel=p=>({x:p.x*w/100,y:p.y*h/100});
     const anchors=s.players.map(p=>pixel(place(p)));

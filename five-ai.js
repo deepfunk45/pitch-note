@@ -2,7 +2,7 @@
 // Nothing in these functions moves the players or awards a tackle / catch.
 window.FiveAI=(()=>{
   'use strict';
-  const mid=344;
+  const mid=344,pitch=window.PitchScale;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const local=(p,x)=>p.team?1000-x:x;
@@ -13,6 +13,21 @@ window.FiveAI=(()=>{
   function keeper(s,p){
     const b=s.ball,f=s.flight,x=local(p,b.x);
     const skill=p.team?level(s):1;
+    if(s.eleven){
+      // Start on the angle, then react to the kick. The glove reach grows
+      // during the dive, without enlarging a standing keeper's reach.
+      if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
+        const delay=p.team?[s.kid?.30:.27,.215,.16][skill]:[.15,.21,.25][s.level];
+        if(f.elapsed<delay)return {x:p.x,y:p.y,speed:0};
+        const t=clamp((p.x-b.x)/f.vx,0,.95);
+        const y=clamp(b.y+t*f.vy,pitch.goalTop+1,pitch.goalBottom-1);
+        const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
+        return {x:p.x,y,speed:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+      }
+      const gap=Math.max(30,x-85);
+      const step=s.possession===p.team?clamp(.145*gap,27,90):clamp(9+.035*gap,12,29);
+      return {x:local(p,85+step),y:mid+clamp((b.y-mid)*step/gap,-21,21),speed:116};
+    }
     const delay=(p.team&&s.kid ? .31 : .26)-skill*.021+
       (p.team?[.15,.121,0][s.level]:0);
     if(f?.kind==='shot'&&f.vx*(p.team?1:-1)>1){
@@ -174,7 +189,7 @@ window.FiveAI=(()=>{
     if(p.gk)return keeper(s,p);
     const b=s.ball,f=s.flight;
     const skill=p.team?level(s):1;
-    const rate=p.team?(s.kid?[72,102,140]:[88,114,170])[skill]:s.kid?145:158;
+    const rate=p.team?(s.kid?[72,102,140]:[88,114,170])[skill]:s.eleven?(s.kid?130:141):s.kid?145:158;
     const press=s.eleven?s.challengers?.[p.team]:null;
     if(!s.owner&&(!f||f.kind==='loose')&&(press??closest(s,p,b))===p){
       return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
@@ -187,7 +202,7 @@ window.FiveAI=(()=>{
     const holding=p.team&&((a&&s.space>0)||(f?.kind==='pass'&&(skill===0||skill===1&&f.elapsed<.22)));
     if(holding){
       const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
-      const gap=s.eleven?(skill?60:85):(skill?81:110);
+      const gap=s.eleven?(skill?36:55):(skill?81:110);
       if(d<gap){
         return move(p,local(p,b.x+dx*gap/d),b.y+dy*gap/d,rate);
       }
@@ -196,11 +211,11 @@ window.FiveAI=(()=>{
     // The closest player steps out, everyone else stays in a different lane.
     if(!holding&&(a&&!a.gk||f?.kind==='pass')&&(press??closest(s,p,b))===p){
       const d=dist(p,b);
-      const dt=clamp((d-33)/420,0,.14+.066*skill);
+      const dt=s.eleven?clamp((d-9)/150,0,.22+.08*skill):clamp((d-33)/420,0,.14+.066*skill);
       let tx=b.x+dt*(a?.vx??f?.vx??0),ty=b.y+dt*(a?.vy??f?.vy??0);
-      if(a&&d<87&&(p.x-a.x)*a.dx+(p.y-a.y)*a.dy<-8){
+      if(a&&d<(s.eleven?30:87)&&(p.x-a.x)*a.dx+(p.y-a.y)*a.dy<(s.eleven?-3:-8)){
         const side=(p.y-a.y)*a.dx>(p.x-a.x)*a.dy?1:-1;
-        tx-=a.dy*38*side;ty+=a.dx*38*side;
+        const step=s.eleven?11:38;tx-=a.dy*step*side;ty+=a.dx*step*side;
       }
       return move(p,local(p,tx),ty,rate*(s.kid&&p.team?1:1.07));
     }
@@ -227,7 +242,7 @@ window.FiveAI=(()=>{
       if(shot&&p.gk)continue;
       const t=((p.x-b.x)*dx+(p.y-b.y)*dy)/dd;
       if(t<0||t>1+64/Math.sqrt(dd))continue;
-      const lead=clamp(t*Math.sqrt(dd)/(shot?725:505),0,.23);
+      const lead=clamp(t*Math.sqrt(dd)/(s.eleven?(shot?284:192):shot?725:505),0,s.eleven?.51:.23);
       const px=p.x+(p.vx||0)*lead,py=p.y+(p.vy||0)*lead;
       const k=clamp(((px-b.x)*dx+(py-b.y)*dy)/dd,0,1);
       result=Math.min(result,Math.hypot(px-b.x-k*dx,py-b.y-k*dy));
@@ -240,7 +255,7 @@ window.FiveAI=(()=>{
     if(wing&&s.held<.5&&gap(s,wing.x,wing.y,false)>42){
       return {kind:'pass',receiver:wing,through:false,power:.49};
     }
-    const speed=(s.kid?[86,94,131]:[106,112,156])[skill];
+    const speed=s.eleven?(s.kid?[116,132,148]:[123,144,164])[skill]:(s.kid?[86,94,131]:[106,112,156])[skill];
     const goalDist=Math.hypot(b.x-85,b.y-mid);
     let pressure=400;
     for(const q of s.teams[0])pressure=Math.min(pressure,dist(q,b));
@@ -248,15 +263,15 @@ window.FiveAI=(()=>{
     const settled=s.held>(s.kid ? .58 : .46)-skill*.105;
     const urgent=pressure<66&&s.held>[.31,.285,.13][skill];
     const ready=settled||urgent;
-    const range=[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
+    const range=s.eleven?[160,168,186][skill]+(pressured?27:0):[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
     if(ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83)){
       // Compare both corners. In a tight angle the near side may be blocked.
       const corner=[-1,1].map(side=>{
-        const y=mid+side*(s.kid?48:52+skill),free=gap(s,85,y,true);
+        const y=mid+side*(s.eleven?pitch.corner-2+skill:s.kid?48:52+skill),free=gap(s,85,y,true);
         return {y,free,value:Math.abs(y-g.y)-Math.max(0,48-free)*2+s.random()*20};
       }).sort((a,b)=>b.value-a.value)[0];
-      if(corner.free>32||goalDist<114||s.held>1.55){
-        const scatter=(s.kid?39:30)-skill*9;
+      if(corner.free>(s.eleven?14:32)||goalDist<114||s.held>1.55){
+        const scatter=s.eleven?(s.kid?17:15)-skill*4:(s.kid?39:30)-skill*9;
         return {kind:'shot',y:corner.y+(s.random()-.5)*scatter,power:.43+skill*.14+s.random()*.23};
       }
     }
@@ -265,9 +280,9 @@ window.FiveAI=(()=>{
       for(const q of s.teams[1]){
         if(q===a||q.gk)continue;
         const d=dist(q,b);
-        if(d<73||d>413)continue;
+        if(d<73||d>(s.eleven?314:413))continue;
         const ahead=b.x-q.x,free=gap(s,q.x,q.y,false);
-        if(free<27+skill*4)continue;
+        if(free<(s.eleven?17:27)+skill*4)continue;
         const score=ahead*.55+Math.min(85,free)*.7-Math.abs(q.y-mid)*.14-d*.10+s.random()*31;
         if(score>value){value=score;pick=q}
       }

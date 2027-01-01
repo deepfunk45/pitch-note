@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 for(const name of ['soccer','squad','five-ai','five'])await import('./'+name+'.js');
-const F=Five;
+const F=Five,P=PitchScale;
+// Observe the precise reception time. A 40-metre return to the keeper
+// takes longer than a short exchange in midfield.
+function receive(s){
+  for(let i=0;i<420&&!s.owner;i++)F.advance(s,1/120);
+  return s.owner;
+}
 function match(kid=false,level=0,seed=556){
   const lineup=Squad.lineup(kid);
   const s=F.make(kid,level,30,Squad.slots.map(slot=>lineup[slot.id]),seed);
@@ -12,7 +18,7 @@ for(const kid of [false,true]){
   const s=match(kid);
   assert.equal(s.eleven,true);
   assert.equal(s.players.length,22);
-  assert.equal(s.radius,kid?7:6.25);
+  assert.equal(s.radius,P.ball);
   for(const team of s.teams){
     assert.equal(team.length,11);
     assert.equal(team.filter(p=>p.gk).length,1);
@@ -22,7 +28,7 @@ for(const kid of [false,true]){
       assert.equal(p.team?p.x>500:p.x<500,true);
       if(p.team)assert(distance(p,s.ball)>90);
       else assert.equal(p.member.pos,Squad.slots[p.slot].pos);
-      assert.equal(p.reach+s.radius,p.gk?33:21.5);
+      assert.equal(p.reach,(p.gk?1.05:.90)*P.unit);
     }
   }
   for(const a of s.teams[0]){
@@ -36,16 +42,16 @@ for(const kid of [false,true]){
     const q=pass.teams[0][a.slot];
     assert(F.kick(pass,'pass',0,{},q));
     assert.equal(pass.user,q);
-    F.advance(pass,.7);
+    receive(pass);
     assert.equal(pass.owner,q);
     assert.equal(pass.stats[0].completed,1);
   }
   assert.equal(s.user.roleId,'cf');
   const back=match(kid);
   assert(F.kick(back,'pass',0,{},back.teams[0][0]));
-  F.advance(back,1);
+  receive(back);
   assert.equal(back.owner,back.teams[0][0],'pivot steps aside for the keeper');
-  F.advance(back,1.25);
+  F.advance(back,.72);receive(back);
   assert.equal(back.stats[0].completed,2);
   assert.equal(back.owner,back.user);
   assert.equal(F.suggestion(s).kind,'pass');
@@ -61,6 +67,7 @@ for(const kid of [false,true]){
   F.start(s);
   assert.equal(s.owner.team,1);
   assert.equal(s.owner.roleId,'cf');
+  assert.ok(['lw','rw','lm','rm'].includes(s.kickoffWing.roleId));
   for(const p of s.teams[0].slice(1)){
     F.select(s,p);assert.equal(s.user,p);
   }
@@ -78,23 +85,23 @@ for(const side of [0,1]){
     s.flight={from,receiver:null,vx:side?-vx:vx,vy,kind:'shot',elapsed:0};
     return s;
   }
-  const goal=shot(side,920,299,300);
+  const goal=shot(side,913,P.mid-P.corner,300);
   F.advance(goal,1/120);assert.equal(goal.phase,'play');
   F.advance(goal,1/120);assert.equal(goal.phase,'goal');
   assert.equal(goal.score[side],1);
   F.advance(goal,1.7);
   assert.equal(goal.owner,goal.teams[1-side][9]);
-  const stop=shot(side,826,344,820);
+  const stop=shot(side,858,344,300);
   F.advance(stop,.1);
   assert.equal(stop.owner,stop.teams[1-side][0]);
   assert.equal(stop.stats[1-side].saves,1);
-  const corner=shot(1-side,920,126,770);
+  const corner=shot(1-side,915,126,300);
   F.advance(corner,1/120);
   assert.equal(corner.notice,'corner');
   assert.equal(corner.owner.team,side);
-  const out=shot(side,920,201,770);
+  const out=shot(side,915,201,300);
   F.advance(out,1/120);assert.equal(out.notice,'goalKick');assert(out.owner.gk);
-  const line=shot(side,442,78,0,-850);
+  const line=shot(side,442,P.top,0,-300);
   F.advance(line,1/120);
   assert.equal(line.notice,'line');assert.equal(line.owner.team,1-side);
   for(const s of [line,corner,out]){
@@ -132,11 +139,15 @@ function play(kid,level,delay,seed){
     assert.equal(s.players.length,22);
     assert(s.user.team===0&&!s.user.gk);
     assert.notEqual(!!s.owner,!!s.flight);
-    for(const p of s.players)assert(p.x>=91&&p.x<=909&&p.y>=104&&p.y<=584);
+    for(const p of s.players)assert(p.x>=P.left&&p.x<=P.right&&p.y>=P.top&&p.y<=P.bottom);
     assert(++frames<4400);
   }
   assert.equal(s.clock,60);
-  if(delay)assert(hints>10,'beginners need time to spot a pass');
+  if(delay){
+    // A long ball can now spend two seconds in flight. Measure the rate of
+    // useful suggestions during possession rather than counting idle seconds.
+    assert(hints>=Math.max(6,Math.floor(s.stats[0].time/(delay+2))),'beginners need time to spot a pass');
+  }
   for(const stats of s.stats)assert(stats.completed<=stats.passes);
   assert.equal(s.goals.length,s.score[0]+s.score[1]);
   return s;

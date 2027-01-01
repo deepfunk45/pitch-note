@@ -4,7 +4,7 @@ window.Broadcast=(()=>{
   const W=1000,H=640,mid=344,cy=307,depth=.00053,sx=.974,sy=.89;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const lenses=new WeakMap(),fields=new Map(),preferences=new Map(),badges=new WeakMap();
-  const xiScale=.76;
+
   function project(p){
     const y=p.y-mid,k=1/(1-depth*y);
     return {x:500+(p.x-500)*sx*k,y:cy+y*sy*k,k:sx*k};
@@ -20,8 +20,9 @@ window.Broadcast=(()=>{
       try{mode=localStorage.getItem(key(kid))}catch{}
       preferences.set(kid,['wide','follow'].includes(mode)?mode:null);
     }
-    // No saved preference: see the 4-3-3 first, and follow the ball in smaller games.
-    return preferences.get(kid)||(eleven?'wide':'follow');
+    // The regulation pitch is 59 player heights long. Open on the action
+    // unless a fixed view was explicitly selected.
+    return preferences.get(kid)||'follow';
   }
   function select(kid,name){
     if(!['wide','follow'].includes(name))return;
@@ -31,7 +32,8 @@ window.Broadcast=(()=>{
   function options(kid,eleven=false){
     if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       return '<div class="camera-options fixed-camera">'+(kid?'カメラは ぜんたいを うつすよ。':'端末の「視差効果を減らす」設定に合わせて全体を表示します。')+'</div>';
-    const labels=kid?['ボールを おう','ぜんたい']:['ボールを追う','全体を映す'];
+    const labels=eleven?(kid?['ボールを おう','ぜんたい']:['中継','全体']):
+      kid?['ボールを おう','ぜんたい']:['ボールを追う','全体を映す'];
     return '<div class="camera-options" role="group" aria-label="カメラ"><strong>カメラ</strong>'+
       ['follow','wide'].map((mode,i)=>'<button type="button" data-lens="'+mode+'" aria-pressed="'+(view(kid,eleven)===mode)+'">'+labels[i]+'</button>').join('')+'</div>';
   }
@@ -45,16 +47,17 @@ window.Broadcast=(()=>{
   }
 
   // Project the painted grass once at load time. A live frame only crops this raster.
-  function background(canvas,full){
-    const res=canvas.clientWidth>520?2:1.5;
-    if(fields.has(full))return fields.get(full);
+  function background(canvas,full,eleven){
+    const id=eleven?'xi':full;
+    const res=eleven?2.4:canvas.clientWidth>520?2:1.5;
+    if(fields.has(id))return fields.get(id);
     function layer(w,h){
       const out=(canvas.ownerDocument||document).createElement('canvas');
       out.width=w*res;out.height=h*res;return out;
     }
     const flat=layer(1300,825),f=flat.getContext('2d',{alpha:false});
     f.scale(res,res);f.translate(150,100);
-    window.drawStadium(f,false,full);
+    window.drawStadium(f,false,full,eleven);
     const img=layer(W,H),ctx=img.getContext('2d',{alpha:false});
     // Sample the source buffer once. Thousands of individual drawImage calls
     // would cause some canvas backends to snapshot a large texture on each row.
@@ -74,13 +77,13 @@ window.Broadcast=(()=>{
       }
     }
     ctx.putImageData(frame,0,0);
-    fields.set(full,img);
+    fields.set(id,img);
     return img;
   }
   // Track the action with a damped camera, retaining the selected player and the ball.
   // Fixed framing is used for demonstrations, wide view and reduced motion.
   function makeLens(full,kid,fixed=false,canvas){
-    let zoom=1,tx=0,ty=0,last=0,previous,mode;
+    let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
     function point(p){
       const q=project(p);
       return {x:q.x*zoom+tx,y:q.y*zoom+ty,k:q.k*zoom};
@@ -89,6 +92,59 @@ window.Broadcast=(()=>{
       const p=ground((x-tx)/zoom,(y-ty)/zoom);
       p.k*=zoom;return p;
     }
+    // Follow in projected pitch coordinates. A zoom around the centre of
+    // the frame avoids the sideways jumps caused by scaling around (0,0).
+    function trackXI(s,dt,reset){
+      const g=window.PitchScale,b=project(s.ball),u=project(s.user);
+      const prevX=(W/2-tx)/zoom,prevY=(H/2-ty)/zoom;
+      const attacking=s.possession===0;
+      let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
+      let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.y+6,u.y+5);
+      // A long switch can instantly select a defender on the opposite wing.
+      // Ease the new player's constraint in over a quarter second, keeping
+      // the ball locked throughout the pan.
+      if(s.user!==lastUser)handover=.235;
+      lastUser=s.user;
+      handover=reset?0:Math.max(0,handover-dt);
+      const blend=handover/.235;
+      const ux=u.x+(clamp(u.x,prevX-440/zoom,prevX+440/zoom)-u.x)*blend;
+      const uy=u.y+(clamp(u.y,prevY-240/zoom,prevY+240/zoom)-u.y)*blend;
+      const locked=[Math.min(b.x-6,ux-8),Math.max(b.x+6,ux+8),
+        Math.min(b.y-6,uy-19*u.k),Math.max(b.y+6,uy+5)];
+      const add=p=>{
+        const a=project(p);
+        left=Math.min(left,a.x-10);right=Math.max(right,a.x+10);
+        top=Math.min(top,a.y-21*a.k);bottom=Math.max(bottom,a.y+7);
+      };
+      const target=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
+      if(target&&!target.team)add(target);
+      const shot=s.flight?.kind==='shot';
+      const end=s.phase==='goal'?s.scorer:shot?s.flight.from.team:s.possession;
+      const goal=end?g.left:g.right;
+      const danger=Math.abs(s.ball.x-goal)<235||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
+      if(danger){
+        const x=goal+(end?-1:1)*g.netDepth;
+        add({x,y:g.goalTop});add({x,y:g.goalBottom});
+      }
+      // The default window covers roughly 40 metres at midfield, opening up
+      // for cross-field passes. Keep the entire ball and the active player in.
+      const wanted=Math.min(3.25,880/(right-left),493/(bottom-top));
+      const limit=Math.min(934/(locked[1]-locked[0]),555/(locked[3]-locked[2]));
+      const mix=rate=>reset?1:1-Math.exp(-rate*dt);
+      zoom=clamp(Math.min(limit,zoom+(wanted-zoom)*mix(wanted<zoom?6.5:1.9)),1,3.25);
+      const frame=(prev,aim,size,lo,hi,hardLo,hardHi,pad)=>{
+        const r=size/(2*zoom),safe=(size*.5-pad)/zoom;
+        const want=hi-lo>2*safe?(hi+lo)*.5:clamp(aim,hi-safe,lo+safe);
+        const center=prev+(want-prev)*mix(5.65);
+        const hard=(size*.5-25)/zoom;
+        return clamp(clamp(center,hardHi-hard,hardLo+hard),r,size-r);
+      };
+      const dx=(attacking?1:-1)*Math.min(46,Math.abs(s.ball.x-goal)*.2);
+      const vx=clamp((s.flight?.vx||0)*.12,-45,45),vy=clamp((s.flight?.vy||0)*.1,-27,27);
+      const cx=frame(prevX,b.x*.8+u.x*.2+dx+vx,W,left,right,locked[0],locked[1],54);
+      const cy=frame(prevY,b.y*.78+u.y*.22-11+vy,H,top,bottom,locked[2],locked[3],62);
+      tx=W/2-cx*zoom;ty=H/2-cy*zoom;
+    }
     function move(s,t,reduce){
       const next=fixed||reduce?'wide':view(kid,s.eleven);
       const reset=s!==previous||next!==mode;
@@ -96,6 +152,7 @@ window.Broadcast=(()=>{
       const dt=clamp(t-last,0,.08);
       last=t;
       if(next==='wide'){zoom=1;tx=ty=0;return}
+      if(s.eleven)return trackXI(s,dt,reset);
       const b=project(s.ball),user=project(s.user);
       const goal=s.type===8?0:1000;
       // Frame all passing options and the goal in a drill. In a match, open up
@@ -144,7 +201,7 @@ window.Broadcast=(()=>{
       ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(H-H*zoom,H-26-b.y*zoom));
     }
     const lens={point,inverse,move,get zoom(){return zoom},get x(){return tx},get y(){return ty},
-      get bodyScale(){return previous?.eleven?xiScale*(kid?1.055:1):1}};
+      get bodyScale(){return previous?.eleven?window.PitchScale.bodyScale:1}};
     if(canvas)lenses.set(canvas,lens);
     return lens;
   }
@@ -205,11 +262,12 @@ window.Broadcast=(()=>{
     const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
       .sort((a,b)=>priority(a)-priority(b));
     const blocks=actors.map(a=>({x:a.x,y:a.y-29*a.k,w:32*a.k,h:74*a.k}));
-    blocks.push({x:ball.x,y:ball.y,w:34*ball.k,h:34*ball.k});
+    blocks.push({x:ball.x,y:ball.y,w:Math.max(13,7*ball.k),h:Math.max(13,7*ball.k)});
     if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot')){
-      for(const y of [293,395])blocks.push({...pt({x:950,y}),w:38,h:38});
+      const g=window.PitchScale;
+      for(const y of [g.mid-g.corner,g.mid+g.corner])blocks.push({...pt({x:g.right+g.netDepth/2,y}),w:22,h:22});
     }
-    if(s.aim&&selected)blocks.push({x:clamp(selected.x,55,945),y:Math.max(12,selected.y-119*selected.k/xiScale-8),w:104,h:20});
+    if(s.aim&&selected)blocks.push({x:clamp(selected.x,55,945),y:Math.max(12,selected.y-76*selected.k-67),w:104,h:20});
     const previous=badges.get(canvas)||[],tags=[];
     c.save();
     c.font='bold '+size+'px Arial, sans-serif';
@@ -294,20 +352,23 @@ window.Broadcast=(()=>{
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio){
     const ball=pt(s.ball),radius=s.radius*ball.k;
     const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
     // The same projected ground position is used for shadows, catches and the
     // ball. A GK save always finishes with the gloves or boot at contact.
     for(const p of order){
       const src=p.source;
-      p.k*=(kid?1.055:1)*(s.eleven?xiScale:1);
+      p.k*=s.eleven?window.PitchScale.bodyScale:kid?1.055:1;
       if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
       const hit=src.contact||((s.contact?.player===src)?s.contact:null);
       const b=hit?pt(hit):null;
       const hasBall=s.owner===src&&!s.flight&&!s.end;
       const gesture=pose(src);
       gesture.ballRadius=radius;
+      if(s.eleven){
+        gesture.eleven=true;gesture.pixelHeight=p.k*67*pixelRatio;
+      }
       if(hasBall||src.dive||gesture.dive)gesture.ball=ball;
       const behind=p.y-ball.y;
       if(!hit&&!hasBall&&behind>24*p.k&&behind<76*p.k&&Math.abs(p.x-ball.x)<19*p.k)c.globalAlpha=.63;
@@ -323,6 +384,15 @@ window.Broadcast=(()=>{
     c.save();
     c.fillStyle='#02171075';c.beginPath();
     c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
+    if(s.eleven&&radius*pixelRatio<2.7){
+      // A separate reticle makes the real 22 cm ball possible to follow at a
+      // small scale. Neither the ball nor its collision radius grows.
+      const px=1/Math.max(.26,pixelRatio);
+      const r=radius+2.6*px;
+      c.beginPath();c.ellipse(ball.x,ball.y,r,r,0,0,Math.PI*2);
+      c.lineWidth=2.1*px;c.strokeStyle='#102139b8';c.stroke();
+      c.lineWidth=1.15*px;c.strokeStyle='#fff';c.stroke();
+    }
     window.drawMatchBall(c,ball.x,ball.y,s.ball.angle||0,radius);
     c.restore();
   }
@@ -330,7 +400,8 @@ window.Broadcast=(()=>{
     const lens=makeLens(full,kid,fixed,canvas);
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
     let res=initial,slow=0,lastPlay=0;
-    const ctx=canvas.getContext('2d',{alpha:false}),field=background(canvas,full);
+    const ctx=canvas.getContext('2d',{alpha:false});
+    let field,wasEleven;
     function resize(scale){
       res=scale;canvas.width=W*res;canvas.height=H*res;
       ctx.lineCap='round';ctx.lineJoin='round';
@@ -366,6 +437,9 @@ window.Broadcast=(()=>{
       c.restore();
     }
     function begin(s,t,reduce,age){
+      if(!field||wasEleven!==!!s.eleven){
+        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);
+      }
       adapt(s,t);
       lens.move(s,t,reduce);
       const c=ctx;c.setTransform(res,0,0,res,0,0);
@@ -379,18 +453,18 @@ window.Broadcast=(()=>{
         const cut=project({x:0,y:68}).y;
         c.drawImage(field,0,0,field.width,cut*field.width/W,0,0,W,cut);
       }
-      if(!reduce&&age>=0&&age<.8)mesh(c,s.ball,age,full?s.scorer===1:reverse);
+      if(!s.eleven&&!reduce&&age>=0&&age<.8)mesh(c,s.ball,age,full?s.scorer===1:reverse);
       c.restore();
       return c;
     }
-    let nextSize=0,size=20;
+    let nextSize=0,size=20,pixelRatio=1;
     function players(s,t,focus,show,pose){
       if(s.eleven&&(t>=nextSize||!t)){
         const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/H);
         size=clamp(Math.round(11300/w),kid?19:18,30);
-        nextSize=t+.5;
+        pixelRatio=w/W;nextSize=t+.5;
       }
-      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size);
+      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio);
     }
     return {lens,pt,begin,players};
   }
