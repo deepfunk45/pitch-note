@@ -3,7 +3,8 @@ window.Broadcast=(()=>{
   'use strict';
   const W=1000,H=640,mid=344,cy=307,depth=.00053,sx=.974,sy=.89;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const lenses=new WeakMap(),fields=new Map(),preferences=new Map();
+  const lenses=new WeakMap(),fields=new Map(),preferences=new Map(),badges=new WeakMap();
+  const xiScale=.76;
   function project(p){
     const y=p.y-mid,k=1/(1-depth*y);
     return {x:500+(p.x-500)*sx*k,y:cy+y*sy*k,k:sx*k};
@@ -13,25 +14,26 @@ window.Broadcast=(()=>{
     return {x:500+(x-500)/k,y:mid+v,k};
   }
   const key=kid=>'pitch-note:camera:'+(kid?'kid':'adult');
-  function view(kid){
+  function view(kid,eleven=false){
     if(!preferences.has(kid)){
-      let wide=false;
-      try{wide=localStorage.getItem(key(kid))==='wide'}catch{}
-      preferences.set(kid,wide?'wide':'follow');
+      let mode;
+      try{mode=localStorage.getItem(key(kid))}catch{}
+      preferences.set(kid,['wide','follow'].includes(mode)?mode:null);
     }
-    return preferences.get(kid);
+    // No saved preference: see the 4-3-3 first, and follow the ball in smaller games.
+    return preferences.get(kid)||(eleven?'wide':'follow');
   }
   function select(kid,name){
     if(!['wide','follow'].includes(name))return;
     preferences.set(kid,name);
     try{localStorage.setItem(key(kid),name)}catch{}
   }
-  function options(kid){
+  function options(kid,eleven=false){
     if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       return '<div class="camera-options fixed-camera">'+(kid?'カメラは ぜんたいを うつすよ。':'端末の「視差効果を減らす」設定に合わせて全体を表示します。')+'</div>';
     const labels=kid?['ボールを おう','ぜんたい']:['ボールを追う','全体を映す'];
     return '<div class="camera-options" role="group" aria-label="カメラ"><strong>カメラ</strong>'+
-      ['follow','wide'].map((mode,i)=>'<button type="button" data-lens="'+mode+'" aria-pressed="'+(view(kid)===mode)+'">'+labels[i]+'</button>').join('')+'</div>';
+      ['follow','wide'].map((mode,i)=>'<button type="button" data-lens="'+mode+'" aria-pressed="'+(view(kid,eleven)===mode)+'">'+labels[i]+'</button>').join('')+'</div>';
   }
   function bind(root,kid,signal){
     root.addEventListener('click',event=>{
@@ -88,7 +90,7 @@ window.Broadcast=(()=>{
       p.k*=zoom;return p;
     }
     function move(s,t,reduce){
-      const next=fixed||reduce?'wide':view(kid);
+      const next=fixed||reduce?'wide':view(kid,s.eleven);
       const reset=s!==previous||next!==mode;
       previous=s;mode=next;
       const dt=clamp(t-last,0,.08);
@@ -141,7 +143,8 @@ window.Broadcast=(()=>{
       tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
       ty=clamp(ty,Math.min(0,28-b.y*zoom),Math.max(H-H*zoom,H-26-b.y*zoom));
     }
-    const lens={point,inverse,move,get zoom(){return zoom},get x(){return tx},get y(){return ty}};
+    const lens={point,inverse,move,get zoom(){return zoom},get x(){return tx},get y(){return ty},
+      get bodyScale(){return previous?.eleven?xiScale*(kid?1.055:1):1}};
     if(canvas)lenses.set(canvas,lens);
     return lens;
   }
@@ -151,7 +154,8 @@ window.Broadcast=(()=>{
     const x=500+(e.clientX-box.left-box.width/2)/scale,y=320+(e.clientY-box.top-box.height/2)/scale;
     const lens=lenses.get(canvas);
     const raw=lens?lens.inverse(x,y):{x,y,k:1};
-    return {x:raw.x,y:raw.y,scale:scale*raw.k,pixelScale:scale,sx:x,sy:y};
+    const mark=badges.get(canvas)?.find(b=>Math.abs(b.x-x)<=b.w/2&&Math.abs(b.y-y)<=b.h/2);
+    return {x:raw.x,y:raw.y,scale:scale*raw.k,pixelScale:scale,sx:x,sy:y,badge:mark?.player};
   }
   function playerDistance(canvas,q,p){
     const lens=lenses.get(canvas);
@@ -160,7 +164,7 @@ window.Broadcast=(()=>{
     // The whole body can be tapped, even on a small screen. Distances in
     // local pitch units keep sensitivity consistent at either end of the field.
     const dy=(p.sy-a.y)/a.k;
-    return Math.hypot((p.sx-a.x)/a.k,(dy+32)*.87);
+    return Math.hypot((p.sx-a.x)/a.k,(dy+32*lens.bodyScale)*.87);
   }
 
   // The numbers live in a separate overlay. They stay upright, and yield to
@@ -193,14 +197,111 @@ window.Broadcast=(()=>{
       c.restore();
     }
   }
-  function drawPlayers(c,pt,s,t,kid,focus,show,pose){
+  // Lay out the XI in screen coordinates. Keep the labels upright, large enough
+  // to tap, and attached to players even in traffic or under a moving camera.
+  function positionLabels(c,canvas,pt,s,actors,selected,ball,size){
+    const roles=s.showRoles!==false,receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
+    const priority=a=>a===selected?-2:a.source===receiver?-1:a.slot;
+    const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
+      .sort((a,b)=>priority(a)-priority(b));
+    const blocks=actors.map(a=>({x:a.x,y:a.y-29*a.k,w:32*a.k,h:74*a.k}));
+    blocks.push({x:ball.x,y:ball.y,w:34*ball.k,h:34*ball.k});
+    if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot')){
+      for(const y of [293,395])blocks.push({...pt({x:950,y}),w:38,h:38});
+    }
+    if(s.aim&&selected)blocks.push({x:clamp(selected.x,55,945),y:Math.max(12,selected.y-119*selected.k/xiScale-8),w:104,h:20});
+    const previous=badges.get(canvas)||[],tags=[];
+    c.save();
+    c.font='bold '+size+'px Arial, sans-serif';
+    c.textAlign='center';c.textBaseline='middle';
+    for(const a of home){
+      const active=a===selected;
+      const number=String(a.num),code=roles?window.MatchRoles.code(a.slot):'';
+      const color=roles?window.MatchRoles.color(a.slot):'#fff';
+      const idWidth=number.length*size*.56;
+      const codeWidth=code.split('').reduce((w,ch)=>w+size*(ch==='I'?.31:ch==='W'?.94:.75),0);
+      const gap=roles?size*.26:0;
+      const h=Math.ceil(size*1.3);
+      const prev=previous.find(b=>b.player===a.source);
+      function place(w,extend){
+        const top=a.y-a.k*68-h/2-(active?13:5),bottom=a.y+12+h/2;
+        const side=w/2+18*a.k+5;
+        const fits=(x,y,pad)=>x>=w/2+3&&x<=W-w/2-3&&y>=h/2+3&&y<=H-h/2-3&&
+          !blocks.some(b=>Math.abs(b.x-x)<(b.w+w)/2+pad&&Math.abs(b.y-y)<(b.h+h)/2+pad);
+        // Start above the head. If occupied, slide sideways or move below the
+        // boots. A little hysteresis prevents flickering between alternatives.
+        const positions=[[0,top],[-w*.38,top],[w*.38,top],[0,bottom],
+          [-side,a.y-38*a.k],[side,a.y-38*a.k],[-side,top],[side,top],
+          [-w*.38,bottom],[w*.38,bottom],[-side,bottom],[side,bottom],
+          [-side,a.y-4],[side,a.y-4],[0,top-h-6],[0,bottom+h+6]];
+        let first=null;
+        for(let i=0;i<positions.length;i++){
+          const x=clamp(a.x+positions[i][0],w/2+4,W-w/2-4),y=positions[i][1];
+          const same=prev?.index===i;
+          if(!fits(x,y,same?2:5))continue;
+          const mark={x,y,w,h,player:a.source,index:i};
+          if(!first)first=mark;
+          if(i===0||same||!prev)return mark;
+        }
+        if(first||!extend)return first;
+        // In a dense group, look in widening rings for the nearest free
+        // space. The leader line connects an offset tag to its player.
+        for(let d=48;d<=208;d+=12){
+          for(let i=0;i<24;i++){
+            const angle=i*Math.PI/12;
+            const x=a.x+d*Math.sin(angle),y=a.y-31*a.k-d*Math.cos(angle);
+            if(fits(x,y,2))return {x,y,w,h,player:a.source,index:-1};
+          }
+        }
+      }
+      // When a goalmouth is crowded, keep the role before spending space
+      // on a shirt number. Do not put a label on top of the ball or a player.
+      const width=codeWidth+gap+idWidth+size*.48;
+      const regular=place(Math.ceil(width),!roles);
+      const both=regular||(roles&&place(Math.ceil(width*.78),false));
+      const stretch=regular?1:.78;
+      const tag=both||(roles&&place(Math.ceil(codeWidth+size*.48),true));
+      if(!tag)continue;
+      tags.push(tag);blocks.push(tag);
+      const {x,y,w}=tag;
+      if(tag.index){
+        const bx=clamp(a.x,x-w/2+4,x+w/2-4),by=clamp(a.y-30*a.k,y-h/2,y+h/2);
+        const ay=clamp(y,a.y-65*a.k,a.y+5);
+        c.beginPath();c.moveTo(bx,by);c.lineTo(a.x,ay);
+        c.strokeStyle='#061b34c9';c.lineWidth=4;c.stroke();
+        c.strokeStyle=active?'#ffed5b':color;c.lineWidth=2;c.stroke();
+      }
+      c.beginPath();
+      if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,7);
+      else c.rect(x-w/2,y-h/2,w,h);
+      c.fillStyle='#031a33ed';c.fill();
+      if(active){
+        c.strokeStyle='#ffed5b';c.lineWidth=3;c.stroke();
+        if(!tag.index){
+          c.beginPath();c.moveTo(x-10,y+h/2);c.lineTo(x+10,y+h/2);
+          c.lineTo(x,y+h/2+10);c.closePath();c.fillStyle='#ffed5b';c.fill();
+        }
+      }
+      if(roles){
+        c.fillStyle=color;
+        c.fillText(code,both?x-stretch*(idWidth+gap)/2:x,y+1,codeWidth*(both?stretch:1)+1);
+      }
+      if(both){
+        c.fillStyle=active?'#ffed5b':'#fff';
+        c.fillText(number,x+stretch*(codeWidth+gap)/2,y+1,idWidth*stretch+1);
+      }
+    }
+    c.restore();
+    badges.set(canvas,tags);
+  }
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size){
     const ball=pt(s.ball),radius=s.radius*ball.k;
     const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
     // The same projected ground position is used for shadows, catches and the
     // ball. A GK save always finishes with the gloves or boot at contact.
     for(const p of order){
       const src=p.source;
-      p.k*=kid?1.055:1;
+      p.k*=(kid?1.055:1)*(s.eleven?xiScale:1);
       if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
       const hit=src.contact||((s.contact?.player===src)?s.contact:null);
       const b=hit?pt(hit):null;
@@ -213,7 +314,12 @@ window.Broadcast=(()=>{
       window.drawFootballer(c,p,t,p.k,b,gesture);
       c.globalAlpha=1;
     }
-    if(show)labels(c,order,order.find(q=>q.source===focus),ball,kid);
+    const selected=order.find(q=>q.source===focus);
+    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size);
+    else{
+      badges.delete(canvas);
+      if(show)labels(c,order,selected,ball,kid);
+    }
     c.save();
     c.fillStyle='#02171075';c.beginPath();
     c.ellipse(ball.x+radius*.32,ball.y+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
@@ -277,7 +383,15 @@ window.Broadcast=(()=>{
       c.restore();
       return c;
     }
-    const players=(s,t,focus,show,pose)=>drawPlayers(ctx,pt,s,t,kid,focus,show,pose);
+    let nextSize=0,size=20;
+    function players(s,t,focus,show,pose){
+      if(s.eleven&&(t>=nextSize||!t)){
+        const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/H);
+        size=clamp(Math.round(11300/w),kid?19:18,30);
+        nextSize=t+.5;
+      }
+      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size);
+    }
     return {lens,pt,begin,players};
   }
   return {project,ground,makeLens,create,touch,playerDistance,view,select,options,bind};

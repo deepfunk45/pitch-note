@@ -1,0 +1,103 @@
+// Formation and live views use the same shirt-to-slot mapping as the match.
+window.MatchBoard=(()=>{
+  'use strict';
+  const Q=window.Squad,R=window.MatchRoles;
+  function lineup(kid){
+    const xi=Q.lineup(kid);
+    return Q.slots.map(slot=>xi[slot.id]);
+  }
+  const label=(kid,index,member)=>R.code(index)+' '+R.name(index,kid)+' '+Q.tag(member,kid);
+  // Keep the actual frozen locations as dots. Move the captions, never the dots.
+  const place=p=>({x:7+(p.x-85)*86/830,y:9+(p.y-82)*82/524});
+  function captions(s,w,h){
+    const pixel=p=>({x:p.x*w/100,y:p.y*h/100});
+    const anchors=s.players.map(p=>pixel(place(p)));
+    const blocks=[...anchors,pixel(place(s.ball))];
+    const used=[];
+    const dx=Math.min(47,w/5.5),dy=25;
+    for(const p of anchors.slice(0,11)){
+      let best=null,score=Infinity;
+      const attempt=(x,y)=>{
+        if(x<dx/2||x>w-dx/2||y<dy/2||y>h-dy/2)return;
+        let cost=(p.x-x)**2+1.2*(p.y-y)**2+(y>p.y?70:0);
+        if(cost>=score)return;
+        for(const box of used){
+          if(Math.abs(x-box.x)<dx&&Math.abs(y-box.y)<dy)return;
+        }
+        for(const b of blocks){
+          if(Math.abs(x-b.x)<dx/2+3&&Math.abs(y-b.y)<dy/2+3)cost+=b===p?100000:5000;
+        }
+        if(cost<score){score=cost;best={x,y,px:p.x,py:p.y}}
+      };
+      for(const offset of [0,-8,8,-16,16,-26,26]){
+        for(const y of [-18,18,-31,31,0])attempt(p.x+offset,p.y+y);
+      }
+      if(score>1900){
+        for(let y=dy/2;y<=h-dy/2;y+=5)for(let x=dx/2;x<=w-dx/2;x+=6)attempt(x,y);
+      }
+      used.push(best||{...p,px:p.x,py:p.y});
+    }
+    return used;
+  }
+  function fit(modal,s){
+    const field=modal.querySelector('.is-snapshot .xi-pitch');
+    if(!field)return;
+    const w=field.clientWidth,h=field.clientHeight;
+    if(w<1||h<1)return;
+    const tags=captions(s,w,h);
+    const leads=field.querySelector('svg');
+    leads.setAttribute('viewBox','0 0 '+w+' '+h);
+    leads.innerHTML=tags.map(({x,y,px,py},i)=>
+      `<path d="M${px} ${py}L${x} ${y}" stroke="${R.color(i)}"/>
+       <circle cx="${px}" cy="${py}" r="4" fill="${R.color(i)}" stroke="#102341"/>`).join('');
+    field.querySelectorAll('button').forEach((button,i)=>{
+      button.style.left=tags[i].x/w*100+'%';
+      button.style.top=tags[i].y/h*100+'%';
+    });
+  }
+  function board(kid,team,selected,live=null){
+    const txt=(a,b)=>kid?b:a;
+    const positions=live?live.teams[0].map(place):Q.slots;
+    const dot=(p,cls)=>`<i class="${cls}" style="left:${p.x}%;top:${p.y}%" aria-hidden="true"></i>`;
+    const lines=[[1,2,3,4],[6,5,7],[8,9,10]];
+    const svg=live?'<svg class="xi-leads" aria-hidden="true"></svg>'+live.teams[1].map(p=>dot(place(p),'xi-opponent')).join(''):
+      `<svg class="xi-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${lines.map(row=>`<polyline points="${row.map(i=>positions[i].x+','+positions[i].y).join(' ')}" stroke="${R.color(row[0])}"/>`).join('')}</svg>`;
+    const buttons=team.map((p,i)=>{
+      const pos=positions[i],name=kid?p.kana:p.short;
+      return `<button type="button" class="xi-player" style="--role:${R.color(i)};left:${pos.x}%;top:${pos.y}%" data-role-slot="${i}"
+          aria-label="${label(kid,i,p)}" aria-pressed="${i===selected}">
+          <span><b>${R.code(i)}</b><strong>${p.num}</strong></span>${live?'':`<small>${name}</small>`}</button>`;
+    }).join('');
+    return `<div class="xi-field ${live?'is-snapshot':''}">
+        <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):'4-3-3'}</strong>
+        <span>${!live?txt('選手をタップ','せんしゅを タップ')+'　':''}${txt('攻撃','せめ')} →</span></div>
+        <div class="xi-pitch">${svg}${buttons}${live?dot(place(live.ball),'xi-ball'):''}</div>
+        <div class="xi-key">${[0,1,5,9].map((i,j)=>`<span><b style="color:${R.color(i)}">${Q.slots[i].pos}</b>${txt(['1人','守備 4','中盤 3','攻撃 3'][j],['1にん','まもり 4','なか 3','せめ 3'][j])}</span>`).join('')}</div>
+      </div>`;
+  }
+  function detail(kid,i,p,expanded=false){
+    const txt=(a,b)=>kid?b:a;
+    return `<div class="xi-detail">
+      <div class="xi-name"><b style="color:${R.color(i)}">${R.code(i)}</b><strong>${R.name(i,kid)}</strong>
+        <span>${p.num} ${kid?p.kana:p.name}</span></div><p>${R.job(i,kid)}</p>
+      ${expanded?`<div class="xi-assign"><div><b>${txt('攻撃','せめ')}</b>${R.attack(i,kid)}</div>
+        <div><b>${txt('守備','まもり')}</b>${R.defend(i,kid)}</div></div>`:''}
+    </div>`;
+  }
+  // A whistle freezes play until the user returns, even while the board is toggled.
+  function inspect(kid,s,index,live){
+    const txt=(a,b)=>kid?b:a,team=s.teams[0].map(p=>p.member);
+    return `<div class="xi-inspect"><div class="xi-inspect-head"><h2 id="five-status">ポジション</h2>
+      <button type="button" data-five="continue" autofocus>${txt('試合に戻る','つづける')} ▶</button></div>
+      <div class="xi-views"><div class="xi-switch" role="group" aria-label="${txt('配置を比較','くらべる')}">
+        <button type="button" data-snapshot="0" aria-pressed="${!live}">${txt('基本配置','きほん')}</button>
+        <button type="button" data-snapshot="1" aria-pressed="${live}">${txt('現在の配置','いま')}</button>
+      </div><span>${live?txt('橙は相手、白はボール','オレンジが あいて'):txt('右に攻める時は上が左サイド','うえが ひだりサイド')}</span></div>
+      <div class="xi-inspect-grid"><div data-diagram>${board(kid,team,index,live?s:null)}</div>
+        <div class="xi-notes" aria-live="polite">${detail(kid,index,team[index],true)}
+          <button type="button" data-controlled>${txt('操作中の選手へ','じぶんの せんしゅへ')}　${Q.tag(s.user.member,kid)}</button>
+        </div></div></div>`;
+  }
+  return {lineup,board,detail,inspect,fit,captions};
+})();

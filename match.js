@@ -3,6 +3,7 @@ window.Match=(()=>{
   const S=window.Soccer,B=window.Playbook;
   let active=null,audio;
   const paths={
+    field:'M2 5H22V19H2Z M12 5V19 M2 9H5V15H2 M22 9H19V15H22 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
     pause:'M8 5v14M16 5v14',resume:'M6 4l13 8-13 8Z',
     expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',shrink:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
     through:'M3 17l3-3m3-3 3-3m4-3h5v5m-8 3 8-8M9 20h4m4 0h4',
@@ -86,7 +87,7 @@ window.Match=(()=>{
     const day=window.practice.today();
     return '<div class="play-menu"><div class="row sides"><h2>'+(kid?'れんしゅう':'トレーニング')+'</h2>'+button('close',icon('close'),'close-drawer','とじる')+'</div>'+
       '<div class="collection">'+icon('star',19,true)+'<b>'+total+'</b><span>/ 30</span><progress value="'+total+'" max="30" aria-label="スター"></progress></div>'+
-      '<a class="match-menu-link" href="#match/'+course+'">'+icon('football',21)+(kid?'5たい5の しあい':'5対5の試合')+icon('arrow',17)+'</a>'+
+      '<a class="match-menu-link" href="#match/'+course+'">'+icon('football',21)+(kid?'11たい11の しあい':'11対11の試合')+icon('arrow',17)+'</a>'+
       '<a class="mix-link '+(a?.solo==null?'on':'')+'" href="'+base+'mix">'+icon('mix',18)+(kid?'おまかせ 5ほん':'おまかせ 5本')+'</a>'+
       '<ol class="drill-list">'+B.drills.map((d,i)=>{
         const r=rec.scores[i],due=!!r.miss||r.due>0&&r.due<=day;

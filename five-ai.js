@@ -81,15 +81,105 @@ window.FiveAI=(()=>{
     }
     return best;
   }
+  // A 4-3-3 moves with the ball, with two centre backs behind a single pivot.
+  // Use the team-facing X coordinate throughout. When attacking, the near
+  // fullback pushes up while the far one covers a possible turnover.
+  function shape(s,p,rate,own){
+    const b=s.ball,x=local(p,b.x),y=b.y-mid;
+    const side=Math.sign(p.home.y-mid),near=clamp(side*y/160,0,1);
+    const wave=Math.sin(s.clock*1.36+p.slot*2.1);
+    const back=own?clamp(111+.485*x,197,508):clamp(84+.42*x,166,440);
+    let u,v;
+    if(own){
+      switch(p.roleId){
+        case 'lcb':case 'rcb':
+          u=back+near*13;v=side*69+y*.21;break;
+        case 'lb':case 'rb':
+          u=back+50+near*86;v=side*(182+near*19)+y*.09;break;
+        case 'dm':
+          u=back+101;v=y*.33+wave*14;break;
+        case 'lm':case 'rm':
+          u=back+185+wave*18-near*30;v=side*104+y*.18+wave*16;
+          // A winger carrying near the byline needs a runner between the
+          // opposing centre back and fullback, not only a backwards outlet.
+          if(near>.8&&x>520&&['lw','rw'].includes(s.owner?.roleId)){
+            u=clamp(x+91,634,760);
+            v=side*97+wave*18;
+          }
+          break;
+        case 'lw':case 'rw':{
+          const finalThird=clamp((x-590)/200,0,1);
+          u=clamp(back+312-near*43+wave*19,381,807);
+          v=side*(204-finalThird*(1-near)*74)+y*.065+wave*9;
+          break;
+        }
+        default:
+          u=clamp(back+346+wave*26,491,822);v=-y*.21+wave*38;
+      }
+      // Offer another angle when the ball carrier has moved into this slot.
+      // Shift the support player, never the player under manual control.
+      if(Math.abs(x-u)<77&&Math.abs(y-v)<72){
+        u+=u>x?59:-66;
+        v+=v>y?30:-30;
+      }
+      for(const q of s.teams[1-p.team]){
+        if(q.gk)continue;
+        const dx=u-local(p,q.x),dy=v+mid-q.y;
+        if(Math.abs(dx)>57||Math.abs(dy)>57)continue;
+        const push=Math.max(0,57-Math.hypot(dx,dy));
+        u+=.38*push*(dx>=0?1:-1);
+        v+=.74*push*(dy>=0?1:-1);
+      }
+      u=clamp(u,152,840);
+    }else{
+      // The back line narrows to protect the box. The other two lines
+      // screen the middle while one designated challenger closes the ball.
+      const deep=clamp((450-x)/240,0,1);
+      switch(p.roleId){
+        case 'lcb':case 'rcb':
+          u=back;v=side*(57-deep*12)+y*.26;break;
+        case 'lb':case 'rb':
+          u=back+11+near*23;v=side*(162-deep*26)+y*.26;break;
+        case 'dm':
+          u=back+76;v=y*.38;break;
+        case 'lm':case 'rm':
+          u=back+119;v=side*105+y*.34;break;
+        case 'lw':case 'rw':
+          u=back+209-near*36;v=side*154+y*.22;break;
+        default:
+          u=back+241;v=y*.21;
+      }
+    }
+    return move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
+  }
+  // Choose one presser per side before moving anyone. This avoids 20 repeated
+  // rankings per step and stops two players converging in the same frame.
+  function mark(s){
+    s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
+  }
+  // Step out of a teammate's passing lane. For example, the holding
+  // midfielder should let a deliberate return to the keeper through.
+  function offer(s,p,rate){
+    const t=shape(s,p,rate,true),f=s.flight;
+    if(f?.kind!=='pass'||p===f.receiver||p===f.from)return t;
+    const speed=Math.hypot(f.vx,f.vy)||1,dx=f.vx/speed,dy=f.vy/speed;
+    const x=p.x-s.ball.x,y=p.y-s.ball.y;
+    const along=x*dx+y*dy,across=y*dx-x*dy;
+    if(along<0||along>f.range-f.travel+14||Math.abs(across)>38)return t;
+    const side=Math.sign(Math.abs(across)>1?across:(t.y-p.y)*dx-(t.x-p.x)*dy)||1;
+    const shift=side*42-across;
+    return move(p,local(p,p.x-dy*shift),p.y+dx*shift,rate);
+  }
   function target(s,p){
     if(p.gk)return keeper(s,p);
     const b=s.ball,f=s.flight;
     const skill=p.team?level(s):1;
     const rate=p.team?(s.kid?[72,102,140]:[88,114,170])[skill]:s.kid?145:158;
-    if(!s.owner&&(!f||f.kind==='loose')&&closest(s,p,b)===p){
+    const press=s.eleven?s.challengers?.[p.team]:null;
+    if(!s.owner&&(!f||f.kind==='loose')&&(press??closest(s,p,b))===p){
       return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
     }
-    if(s.possession===p.team)return support(s,p,rate);
+    if(s.possession===p.team)return s.eleven?offer(s,p,rate):support(s,p,rate);
     const a=s.owner;
     const x=local(p,b.x),y=b.y-mid;
     // Give the receiver room to make a decision. Defenders still block a pass
@@ -97,14 +187,14 @@ window.FiveAI=(()=>{
     const holding=p.team&&((a&&s.space>0)||(f?.kind==='pass'&&(skill===0||skill===1&&f.elapsed<.22)));
     if(holding){
       const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
-      const gap=skill?81:110;
+      const gap=s.eleven?(skill?60:85):(skill?81:110);
       if(d<gap){
         return move(p,local(p,b.x+dx*gap/d),b.y+dy*gap/d,rate);
       }
-      if(p.slot===4)return move(p,clamp(x+80,335,654),mid-y*.35,rate*.72);
+      if(!s.eleven&&p.slot===4)return move(p,clamp(x+80,335,654),mid-y*.35,rate*.72);
     }
     // The closest player steps out, everyone else stays in a different lane.
-    if(!holding&&(a&&!a.gk||f?.kind==='pass')&&closest(s,p,b)===p){
+    if(!holding&&(a&&!a.gk||f?.kind==='pass')&&(press??closest(s,p,b))===p){
       const d=dist(p,b);
       const dt=clamp((d-33)/420,0,.14+.066*skill);
       let tx=b.x+dt*(a?.vx??f?.vx??0),ty=b.y+dt*(a?.vy??f?.vy??0);
@@ -114,6 +204,7 @@ window.FiveAI=(()=>{
       }
       return move(p,local(p,tx),ty,rate*(s.kid&&p.team?1:1.07));
     }
+    if(s.eleven)return shape(s,p,rate,false);
     if(p.slot===1){
       return move(p,clamp(x-155,170,433),mid+clamp(y*.35,-72,72),rate);
     }
@@ -201,5 +292,5 @@ window.FiveAI=(()=>{
     }
     return {kind:'carry',x,y,speed};
   }
-  return {target,attack};
+  return {target,attack,mark};
 })();

@@ -1,4 +1,4 @@
-// Continuous five-a-side play. The fixed clock, ball and match state are DOM-free.
+// Continuous 11v11 and five-a-side play. The clock and match state are DOM-free.
 window.Five=(()=>{
   'use strict';
   const clamp=(v,l,h)=>Math.min(h,Math.max(l,v));
@@ -7,23 +7,32 @@ window.Five=(()=>{
   const goalTop=270,goalBottom=418,postR=3.7,halfLine=1.8;
   const sign=p=>p.team?-1:1;
   const homes=[[116,344],[272,344],[412,196],[412,492],[555,344]];
+  // Starting points in the team's own half, in Squad.slots order. Both ends
+  // rotate 180 degrees, so the left wing stays on the player's left.
+  const formation=[
+    [116,344,'gk',1],
+    [236,141,'lb',3],[210,267,'lcb',4],[210,421,'rcb',5],[236,547,'rb',2],
+    [299,344,'dm',6],[359,226,'lm',8],[359,462,'rm',10],
+    [446,131,'lw',11],[398,344,'cf',9],[446,557,'rw',7]
+  ];
   function resetPose(p){
     p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
     p.dx=sign(p);p.step=0;p.contact=null;p.celebrate=false;
   }
   function make(kid,level,seconds,members,seed){
-    const radius=kid?9:8;
+    const eleven=members.length===formation.length;
+    const radius=eleven?(kid?7:6.25):(kid?9:8);
     let n=seed>>>0;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    const teams=[0,1].map(team=>homes.map(([x,y],slot)=>{
+    const teams=[0,1].map(team=>(eleven?formation:homes).map(([x,y,roleId,number],slot)=>{
       const member=team?null:members[slot];
-      const home={x:team?1000-x:x,y};
+      const home={x:team?1000-x:x,y:team&&eleven?2*mid-y:y};
       // Keep a player's full challenging distance independent of the
       // ball's size. Posts, lines and rolling still use the exact radius.
-      return {...home,team,slot,home,gk:!slot,member,num:member?.num??[1,4,7,8,10][slot],
-        reach:(slot?28.5:36.5)-radius};
+      return {...home,team,slot,roleId,home,gk:!slot,member,num:member?.num??number??[1,4,7,8,10][slot],
+        reach:(eleven?(slot?21.5:33):(slot?28.5:36.5))-radius};
     }));
-    const s={kid,level,seconds,random,teams,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0},
+    const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,half:1,phase:'ready',phaseTime:0,
       goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,completed:0,steals:0,saves:0,time:0})),
       input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
@@ -64,6 +73,7 @@ window.Five=(()=>{
       }
     }
     s.kickoffWing=null;
+    if(s.eleven)s.previousPass=!restart&&f?.kind==='pass'&&f.from.team===p.team?f.from:null;
     p.recover=p.kick=0;
     p.trap=restart?0:1;
     p.touchX=s.ball.x-p.x;p.touchY=s.ball.y-p.y;
@@ -88,20 +98,29 @@ window.Five=(()=>{
     s.press=s.contain=false;
     if(!p.team&&!p.gk)select(s,p);
     else if(p.team&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
-    if(!s.user)s.user=s.teams[0][4];
+    if(!s.user)s.user=s.teams[0][s.eleven?9:4];
     s.lastTouch=p;
   }
   function kickoff(s,team){
     for(const p of s.players){
-      const kickoffX=[116,252,380,380,p.team===team?478:393][p.slot];
-      p.x=p.team?1000-kickoffX:kickoffX;p.y=p.home.y;
+      if(s.eleven){
+        p.x=p.roleId==='cf'&&p.team===team?500-sign(p)*17:p.home.x;
+      }else{
+        const kickoffX=[116,252,380,380,p.team===team?478:393][p.slot];
+        p.x=p.team?1000-kickoffX:kickoffX;
+      }
+      p.y=p.home.y;
       resetPose(p);
     }
     s.ball.x=500;s.ball.y=mid;s.trail.length=0;s.net=null;
-    acquire(s,s.teams[team][4],true);
+    acquire(s,s.teams[team][s.eleven?9:4],true);
     // Vary the first play after conceding, even if the human player uses
     // auto-cover and the kick-off positions are exactly the same.
-    s.kickoffWing=team&&s.random()<[.42,.55,.65][s.level]?s.teams[team][s.random()<.5?2:3]:null;
+    // With two extra midfielders on a full side the CPU can lay the ball
+    // back or play wide without dribbling alone into the centre circle.
+    const outlets=s.eleven?[6,7,8,10]:[2,3];
+    s.kickoffWing=team&&(s.eleven||s.random()<[.42,.55,.65][s.level])?
+      s.teams[team][Math.floor(s.random()*outlets.length)]:null;
   }
   function start(s){
     if(s.phase==='half'){s.half=2;kickoff(s,1)}
@@ -118,12 +137,15 @@ window.Five=(()=>{
       let risk=0;
       for(const e of s.teams[1-carrier.team]){
         const t=clamp(((e.x-carrier.x)*dx+(e.y-carrier.y)*dy)/(d*d),0,1);
-        risk+=Math.max(0,72-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
+        risk+=Math.max(0,(s.eleven?50:72)-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
       }
       const directed=mag>.2;
-      const blocked=easy&&!directed&&lane(s,q.x,q.y)<34;
+      const blocked=easy&&!directed&&lane(s,q.x,q.y)<(s.eleven?28:34);
+      // Do not keep recommending the same two players exchanging backward
+      // passes on a crowded flank when there is another open lane.
+      const repeat=easy&&!directed&&s.previousPass===q&&dx<0?40:0;
       const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
-        -(blocked?95:0)-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
+        -(blocked?95:0)-repeat-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
       if(value>best){pick=q;best=value}
     }
     return pick;
@@ -144,10 +166,10 @@ window.Five=(()=>{
     if(s.level!==0||s.phase!=='play'||s.owner!==s.user||s.aim)return null;
     const shot=plan(s,'shoot',0,{});
     const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
-    if(range<=(s.kid?332:300)&&lane(s,right,shot.y)>32)return shot;
+    if(range<=(s.kid?332:300)&&lane(s,right,shot.y)>(s.eleven?27:32))return shot;
     if(s.target||s.user.speed>.36)return null;
     const pass=plan(s,'pass',0,{});
-    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>31)return pass;
+    if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?26:31))return pass;
     return null;
   }
   function plan(s,kind,power,v,receiver,goalY){
@@ -268,6 +290,7 @@ window.Five=(()=>{
     if(target)release(s,target);
   }
   function moveAll(s,dt){
+    if(s.eleven)window.FiveAI.mark(s);
     for(const p of s.players){
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);
       p.trap=Math.max(0,p.trap-dt/.22);
@@ -299,12 +322,12 @@ window.Five=(()=>{
       else if(p!==s.owner)face(p,s.ball.x-p.x,s.ball.y-p.y,dt);
     }
     // Separate overlapping bases so an opponent cannot go through a shielded player.
-    for(let i=0;i<10;i++){
+    for(let i=0;i<s.players.length;i++){
       const a=s.players[i];
-      for(let j=i+1;j<10;j++){
+      for(let j=i+1;j<s.players.length;j++){
         const b=s.players[j];
         const keepClear=s.owner?.gk&&(s.owner===a||s.owner===b);
-        const r=a.team===b.team?35:keepClear?88:32;
+        const r=a.team===b.team?(s.eleven?32:35):keepClear?88:(s.eleven?25:32);
         if(Math.abs(a.x-b.x)>r||Math.abs(a.y-b.y)>r)continue;
         const d=dist(a,b);
         if(d>=r)continue;
@@ -314,6 +337,24 @@ window.Five=(()=>{
       }
       a.x=clamp(a.x,91,909);a.y=clamp(a.y,104,584);
     }
+  }
+  // Spread nearby players around a restart. Pushing everyone to the same
+  // X piles several shirts on top of each other along a crowded touchline.
+  function stepAway(players,taker,q){
+    const gap=q.team===taker.team?63:89;
+    if(dist(q,taker)>=gap)return;
+    let best,score=Infinity;
+    for(const r of [gap+2,gap+40]){
+      for(let i=0;i<24;i++){
+        const angle=i*Math.PI/12;
+        const spot={x:taker.x+r*Math.cos(angle),y:taker.y+r*Math.sin(angle)};
+        if(spot.x<101||spot.x>899||spot.y<110||spot.y>578)continue;
+        const cost=dist(q,spot);
+        if(cost>=score||players.some(a=>a!==q&&dist(a,spot)<36))continue;
+        best=spot;score=cost;
+      }
+    }
+    if(best)Object.assign(q,best);
   }
   function restart(s,side){
     const b=s.ball,team=side?1-s.lastTouch.team:(b.x<500?0:1);
@@ -332,10 +373,12 @@ window.Five=(()=>{
     if(corner){p.dx=0;p.dy=y<mid?1:-1}
     for(const q of s.players){
       if(q===p||dist(q,p)>100||q.gk)continue;
+      if(s.eleven){stepAway(s.players,p,q);continue}
       q.x=clamp(x+(x>500?-102:102),102,898);
       q.vx=q.vy=0;
     }
-    b.x=x+22*p.dx;b.y=y+22*p.dy;s.trail.length=0;
+    const reach=s.eleven?17:22;
+    b.x=x+reach*p.dx;b.y=y+reach*p.dy;s.trail.length=0;
     phase(s,'restart');acquire(s,p,true);
     message(s,side?'line':corner?'corner':'goalKick');
   }
@@ -393,8 +436,9 @@ window.Five=(()=>{
     const sprint=p===s.user&&s.dash;
     // The shallower second half keeps even sprint touches rolling forward.
     const roll=2.598*phase*(1-phase)*(2-phase);
-    const reach=p.gk?18:22+p.speed*((sprint?13:8)*roll-4);
-    const side=p.gk?0:p.speed*Math.sin(p.step)*3.1;
+    const scale=s.eleven?.76:1;
+    const reach=scale*(p.gk?18:22+p.speed*((sprint?13:8)*roll-4));
+    const side=p.gk?0:p.speed*Math.sin(p.step)*3.1*scale;
     const dx=p.gk?sign(p):p.dx,dy=p.gk?0:p.dy;
     const forward=reach*dx-side*dy,across=reach*dy+side*dx;
     // Keep the incoming contact point and cushion the first touch. Keeper

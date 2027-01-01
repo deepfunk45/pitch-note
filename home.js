@@ -95,7 +95,7 @@ window.Club=(()=>{
       <p>${txt('大人とこどもで説明と記録が変わります。','おとなと こどもで きろくが わかれるよ。')}</p></div>
       <div class="doors">
       ${door('study',txt('レッスン','まなぶ'),txt('動く図とクイズで、<br>選手の動きと戦術を学ぶ。','ずを うごかして<br>さくせんを まなぼう。'),boardArt(),txt('レッスンを選ぶ','レッスンを えらぶ'))}
-      ${door('games',txt('ゲーム','あそぶ'),txt('マリノスの選手を操作。<br>5対5の試合と練習。','せんしゅを うごかして<br>しあいや れんしゅう！'),window.homeArt(kid),txt('ゲームを選ぶ','ゲームを えらぶ'))}
+      ${door('games',txt('ゲーム','あそぶ'),txt('マリノスの選手を操作。<br>11対11の試合と練習。','せんしゅを うごかして<br>しあいや れんしゅう！'),window.homeArt(kid),txt('ゲームを選ぶ','ゲームを えらぶ'))}
       </div><div class="portal-log">${week(kid,icon)}<dl><div><dt>${txt('レッスン完了','レッスン')}</dt><dd>${count}<small> / 24</small></dd></div>
       <div><dt>${txt('練習のスター','ゲームの ほし')}</dt><dd>${stars}<small> / 30</small></dd></div></dl></div>`;
   }
@@ -141,8 +141,8 @@ window.Club=(()=>{
     const rec=B.read(kid),session=J.resume(kid),today=window.practice.today();
     const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
     const matchLink=`<a class="match-entry" href="#match/${course}">${matchBadge()}
-      <span class="match-entry-copy"><strong>${txt('5対5の試合','5たい5の しあい')}</strong>
-      <small>${txt('相手はCPU。難易度と試合時間を選べます。','つよさと じかんを えらんで キックオフ！')}</small></span>
+      <span class="match-entry-copy"><strong>${txt('11対11の試合','11たい11の しあい')}</strong>
+      <small>${txt('4-3-3の配置と役割を見ながらプレイ。5対5も選べます。','ポジションを みながら キックオフ！')}</small></span>
       <span class="match-entry-go"><span>${txt('試合の準備','しあいの じゅんび')}</span>${icon('right',18)}</span></a>`;
     const teamControl=`<button type="button" data-act="shirts" class="team-open">
       <span class="kit-number ${chosen.pos==='GK'?'is-keeper':''}">${chosen.num}</span>

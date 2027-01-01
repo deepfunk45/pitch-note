@@ -1,4 +1,4 @@
-// Five-a-side match graphics. All marks are placed on the projected pitch.
+// Match graphics. All marks are placed on the projected pitch.
 (()=>{
   'use strict';
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -43,7 +43,7 @@
           }
         }
         for(const q of s.players){
-          const a=pt(q),k=a.k,r=(q===p?23:21)*k;
+          const a=pt(q),k=a.k*cam.lens.bodyScale,r=(q===p?23:21)*k;
           if(q===p||(!q.team&&q===receiver)){
             ellipse(c,a,r,r*.44,ink,6);
             ellipse(c,a,r,r*.44,q===p?yellow:mint,3);

@@ -49,7 +49,7 @@
   const btn=(action,inner,css='',label='')=>'<button type="button" class="'+css+'" data-act="'+action+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+inner+'</button>';
   const add=(arr,n)=>{if(!arr.includes(n))arr.push(n)};
   const remove=(arr,n)=>{const i=arr.indexOf(n);if(i>=0)arr.splice(i,1)};
-  const textFor=(p)=>({home:'ホーム',study:phrase('レッスン','まなぶ'),games:phrase('ゲーム','あそぶ'),match:phrase('5対5の試合','5たい5の しあい'),play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存・復習','しおり・おさらい')})[p];
+  const textFor=(p)=>({home:'ホーム',study:phrase('レッスン','まなぶ'),games:phrase('ゲーム','あそぶ'),match:phrase('11対11の試合','11たい11の しあい'),play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存・復習','しおり・おさらい')})[p];
   function nav(){
     const section=['play','match','games'].includes(page)?'games':page==='home'?'home':'study';
     const profile=kid?state.kidsCourse:state.adultCourse;
@@ -451,7 +451,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='match'?'#match/'+c+(location.hash.endsWith('/easy')?'/easy':''):['home','games','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
+    const target=page==='match'?'#match/'+c+(location.hash.endsWith('/easy')?'/easy':location.hash.endsWith('/small')?'/small':''):['home','games','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function openShirts(){

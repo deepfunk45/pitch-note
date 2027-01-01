@@ -23,6 +23,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const attacking=()=>s.possession===0&&s.flight?.kind!=='loose';
   const passInFlight=()=>s.flight?.kind==='pass'&&s.flight.receiver?.team===0;
   const waitingFor=()=>passInFlight()?s.flight.receiver:s.owner;
+  // In a crowded XI lock a tap to the player (or role label) at touch-down.
+  const lockTap=()=>s.level===0||s.eleven;
   const down=kind=>{for(const k of held.values())if(k===kind)return true;return false};
   function flags(){
     s.press=!attack&&down('press');
@@ -45,7 +47,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(attack===attacking())return;
     attack=attacking();
     // A tap on a teammate must not become a change of defender (or vice versa).
-    if(s.level===0)drag=null;
+    if(lockTap())drag=null;
     charging=queued=null;
     if(s.aim)F.aim(s,null,0,vector);
     for(const [id,kind] of held)if(kind!=='dash')held.delete(id);
@@ -146,14 +148,23 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')));
   const point=e=>window.Broadcast.touch(canvas,e);
   function teammate(p){
+    const eligible=q=>!q.gk||(s.eleven&&attacking());
+    if(s.eleven&&p.badge&&eligible(p.badge))return p.badge;
     const dist=q=>window.Broadcast.playerDistance(canvas,q,p);
-    const player=s.teams[0].filter(q=>!q.gk).sort((a,b)=>dist(a)-dist(b))[0];
-    const radius=Math.max(s.kid?61:52,s.level===0?22/p.scale:0);
-    return player&&dist(player)<radius?player:null;
+    const radius=s.eleven?Math.max(s.kid?35:31,(s.level===0?16:12)/p.scale):
+      Math.max(s.kid?61:52,s.level===0?22/p.scale:0);
+    let nearest=null,best=radius;
+    for(const q of s.teams[0]){
+      if(!eligible(q))continue;
+      const d=dist(q);
+      if(d<best){nearest=q;best=d}
+    }
+    return nearest;
   }
   function tap(p,player){
     sync();
-    if(attack&&p.x>878&&p.y>245&&p.y<443){
+    const shirt=s.eleven&&player&&(p.badge===player||p.x<915&&window.Broadcast.playerDistance(canvas,player,p)<19);
+    if(attack&&!shirt&&p.x>878&&p.y>245&&p.y<443){
       const near=p.y<344?293:395;
       // A central tap on easy lets the engine pick the open corner.
       const y=s.level===0?(Math.abs(p.y-344)<=20?null:near):
@@ -170,16 +181,15 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!enabled()||drag||e.button!==0)return;
     e.preventDefault();
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-    if(s.level===0)sync();
+    if(lockTap())sync();
     const p=point(e);
-    // On easy remember the shirt under the finger while it is still moving.
-    drag={id:e.pointerId,p,moved:false,player:s.level===0?teammate(p):null,source:waitingFor()};
+    drag={id:e.pointerId,p,moved:false,player:lockTap()?teammate(p):null,source:waitingFor()};
   });
   on(canvas,'pointermove',e=>{
     if(!enabled()||e.pointerId!==drag?.id)return;
-    if(s.level===0&&attack!==attacking()){sync();return}
+    if(lockTap()&&attack!==attacking()){sync();return}
     const p=point(e);
-    const threshold=s.level===0?Math.max(18,11/drag.p.pixelScale):18;
+    const threshold=lockTap()?Math.max(18,(s.level===0?11:8)/drag.p.pixelScale):18;
     if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
     if(drag.moved)F.run(s,p.x,p.y);
   });
@@ -190,10 +200,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(drag?.id!==e.pointerId)return;
       const {moved,p,player,source}=drag;drag=null;
       if(name!=='pointerup'||!enabled())return;
-      if(s.level===0&&attack!==attacking()){sync();return}
+      if(lockTap()&&attack!==attacking()){sync();return}
       const end=point(e);
       if(moved)F.run(s,end.x,end.y);
-      else if(s.level!==0)tap(end,teammate(end));
+      else if(!lockTap())tap(end,teammate(end));
       else if(!attack||source===waitingFor())tap(p,player);
     });
   }

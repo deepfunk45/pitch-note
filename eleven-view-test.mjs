@@ -1,0 +1,135 @@
+// Exercise projected labels and real pointer handlers, without a browser or image snapshots.
+import assert from 'node:assert/strict';
+globalThis.window=new EventTarget();
+for(const name of ['squad','match-roles','soccer','five-ai','five','broadcast','five-field','five-input'])
+  await import('./'+name+'.js');
+const {Squad,MatchRoles,Five,Broadcast}=window;
+const figures=[],tags=[];
+const noop=()=>{};
+const ctx={
+  save:noop,restore:noop,setTransform:noop,scale:noop,translate:noop,drawImage:noop,
+  beginPath:noop,closePath:noop,moveTo:noop,lineTo:noop,ellipse:noop,stroke:noop,fill:noop,
+  setLineDash:noop,putImageData:noop,
+  getImageData:(x,y,w,h)=>({data:new Uint8Array(w*h*4)}),
+  createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),
+  roundRect(x,y,w,h){tags.push({x:x+w/2,y:y+h/2,w,h,text:[]})},
+  fillText(str){tags.at(-1).text.push(str)}
+};
+window.drawStadium=window.drawMatchBall=noop;
+window.drawFootballer=(c,p,t,scale)=>figures.push({p,scale});
+window.Match={icon:()=>''};
+window.PlayPad=()=>({reset:noop,poll:()=>({connected:false,down:[]})});
+globalThis.document={createElement:()=>({getContext:()=>ctx}),querySelector:()=>null};
+class Surface extends EventTarget{
+  constructor(width,height){
+    super();this.clientWidth=width;this.clientHeight=height;
+    this.dataset={};this.classList={toggle:noop};this.style={};
+  }
+  getContext(){return ctx}
+  getBoundingClientRect(){return {left:14,top:7,width:this.clientWidth,height:this.clientHeight}}
+  focus(){}setPointerCapture(){}
+  at(x,y){
+    const {width:w,height:h}=this.getBoundingClientRect(),k=Math.min(w/1000,h/640);
+    return {clientX:14+w/2+(x-500)*k,clientY:7+h/2+(y-320)*k};
+  }
+  tap(x,y){
+    for(const event of ['pointerdown','pointerup'])
+      this.dispatchEvent(Object.assign(new Event(event),this.at(x,y),{button:0,pointerId:7}));
+  }
+}
+const pad=new Surface(),actions=new Surface();
+actions.children=['through','shoot','pass','dash'].map(fiveKey=>({dataset:{fiveKey},classList:{toggle:noop}}));
+pad.querySelector=name=>name==='.actions'?actions:new Surface();
+
+function render(draw,s,t=1){
+  tags.length=figures.length=0;
+  draw(s,t,false);
+  if(Broadcast.view(s.kid,true)==='wide')assert.equal(figures.length,22);
+  for(const [i,a] of tags.entries()){
+    assert.ok(a.x>a.w/2&&a.x<1000-a.w/2&&a.y>a.h/2&&a.y<640-a.h/2);
+    for(const b of tags.slice(0,i))
+      assert.ok(Math.abs(a.x-b.x)>(a.w+b.w)/2||Math.abs(a.y-b.y)>(a.h+b.h)/2);
+  }
+}
+function match(kid,level){
+  const s=Five.make(kid,level,30,Object.values(Squad.lineup(kid)),982);
+  Five.start(s);return s;
+}
+for(const kid of [false,true]){
+  assert.equal(Broadcast.view(kid,true),'wide');
+  assert.equal(Broadcast.view(kid),'follow');
+  assert.match(Broadcast.options(kid,true),/data-lens="wide" aria-pressed="true"/);
+  for(const [width,height] of [[320,270],[390,320],[850,312],[1000,640]]){
+    const canvas=new Surface(width,height),s=match(kid,0);
+    const draw=window.makeFiveField(canvas,kid);
+    const input=window.FiveInput({canvas,pad,s,enabled:()=>true,pause:noop,change:noop});
+    render(draw,s);
+    assert.equal(tags.length,11);
+    for(const {p,scale} of figures){
+      const a=Broadcast.project(p.source);
+      assert.ok(Math.abs(a.x-p.x)<1e-6&&Math.abs(a.y-p.y)<1e-6);
+      assert.ok(Math.abs(scale-a.k*.76*(kid?1.055:1))<1e-6);
+    }
+    for(const tag of [...tags]){
+      const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
+      assert.equal(player.team,0);
+      assert.deepEqual(tag.text,[MatchRoles.code(player.slot),String(player.num)]);
+      if(player===s.user)continue;
+      canvas.tap(tag.x,tag.y);
+      assert.equal(s.flight?.receiver,player);
+      Object.assign(s,match(kid,2));render(draw,s,2);
+      const q=s.teams[0][player.slot];
+      const p=figures.find(f=>f.p.source===q).p;
+      canvas.tap(p.x,p.y-32*p.k);
+      assert.equal(s.flight?.receiver,q);
+      Object.assign(s,match(kid,0));render(draw,s,3);
+    }
+    s.showRoles=false;render(draw,s);
+    for(const tag of tags){
+      const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
+      assert.deepEqual(tag.text,[String(player.num)]);
+    }
+    const goal=Broadcast.project({x:950,y:293});
+    canvas.tap(goal.x,goal.y);assert.equal(s.flight.kind,'shot');
+    Object.assign(s,match(kid,1),{showRoles:true});
+    s.possession=1;s.owner=s.teams[1][9];input.poll();
+    render(draw,s);
+    for(const tag of tags){
+      const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
+      if(!player.gk){canvas.tap(tag.x,tag.y);assert.equal(s.user,player)}
+    }
+    Broadcast.select(kid,'follow');
+    assert.equal(Broadcast.view(kid,true),'follow');
+    render(draw,s,4);
+    for(const tag of tags){
+      const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
+      assert.equal(tag.text[0],MatchRoles.code(player.slot));
+    }
+    Broadcast.select(kid,'wide');
+  }
+  // Play through midfield on a small phone. A compact position tag must
+  // still land on the correct shirt when the lines compress.
+  const canvas=new Surface(360,300),s=match(kid,1);
+  const draw=window.makeFiveField(canvas,kid);
+  for(let i=0;i<450;i++){
+    if(s.phase==='play'){
+      s.press=s.possession===1;s.dash=true;
+      if(s.user===s.owner){
+        if(s.user.x>650&&s.held>.18)Five.kick(s,'shoot',.96);
+        else if(s.held>.35&&s.user.x<500)Five.kick(s,'pass',.8,{x:1,y:Math.sin(s.clock*4)});
+        else Five.direction(s,1,(344-s.user.y)/215);
+      }else Five.direction(s,0,0);
+    }
+    Five.advance(s,1/30);
+    if(s.phase!=='play')continue;
+    render(draw,s,1+i/30);
+    const slots=new Set();
+    for(const tag of tags){
+      const p=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
+      assert.equal(tag.text[0],MatchRoles.code(p.slot));
+      slots.add(p.slot);
+    }
+    assert.equal(slots.size,11);
+  }
+}
+console.log('✓ XI projected role labels, shirt numbers, cameras, mobile picks, keeper passes and defender changes');
