@@ -567,6 +567,18 @@
     const ux=fx+fy*(pose.skew||0),uy=fy*(pose.depth||.93);
     const point=(r,h)=>({x:ux*r,y:uy*r-h});
     const age=a.age||0;
+    if(a.upright){
+      // A keeper attacking a cross stays upright. Keep the actual
+      // take-off and landing, even as the arms follow a punched ball.
+      const jump=a.lift*g.unit*k,waist=34.7+jump-5.5*a.bend;
+      const lean=clamp(.4*d,2.4,6.4);
+      const chest=waist+Math.sqrt(22**2-lean**2);
+      const slide=clamp((d-12)*.35,0,5);
+      const h=a.hold?height:(a.z+g.ball)*k;
+      return {hip:point(slide,waist),neck:point(slide+lean,chest),ux,uy,
+        target:a.hold?{x:bx,y:by}:point(d,h),hand:h,jump,waist,chest,
+        upright:true,high:1,land:0,brace:0,grip:a.hold?a.weight:0};
+    }
     // Separate the extended reach from the push off the turf below.
     const land=smooth((age-.05)/(a.hold?.22:.32))*(1-(a.follow||0));
     const h=a.hold?height:4+((a.z+g.ball)*k-4)*(1-land);
@@ -598,6 +610,7 @@
   // axes, not screen Y, so jumping to either post has the same height.
   // Reconstruct from the contact sample even on a backwards replay seek.
   function pushUp(a,pose,home,hip,neck,skull,legs,arms,world=false){
+    if(pose.gloves.upright)return 0;
     const t=pose.gloves.age;
     const weight=smooth((t-.025)/.205)*(1-smooth((t-.39)/.16))*(1-(pose.gloves.follow||0));
     if(!weight)return 0;

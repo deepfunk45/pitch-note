@@ -151,11 +151,20 @@ window.GroundMotion=(()=>{
     let direction=kind?yaw(near,a.aim,.7*(1-ease((abs(turn(near,a.aim))-.44)/1.3)))-side*1.66*reverse:near-side*outside;
     let angle=kind?yaw(yaw(direction,face,.26)+side*(pass?1.07:chip?.41:.16),near,reverse):
       face+clamp(open,-.96,.96)*(1-heel)+side*(.32-.13*a.lunge);
-    if(p&&a.ready<.57){
+    if(p&&a.ready<.79){
       const dx=a.x-(side<0?p.leftToeX:p.rightToeX),dz=a.z-(side<0?p.leftToeZ:p.rightToeZ);
-      const quick=ease(1-a.ready/.57)*(1-reverse);
-      direction+=clamp(turn(direction,atan2(dz,dx)),-.79,.79)*quick;
-      angle=yaw(angle,side<0?p.leftYaw:p.rightYaw,quick*.71);
+      const quick=ease((.79-a.ready)/.32);
+      direction+=clamp(turn(direction,atan2(dz,dx)),-1.48,1.48)*quick;
+      const heading=side<0?p.leftYaw:p.rightYaw;
+      if(reverse){
+        // Open the side of the ball on its outgoing path. An ankle
+        // already outside that lane can keep its side on a quick return.
+        const gap=side*(dx*sin(near)-dz*cos(near)-tip*sin(heading-near));
+        a.edge=gap>.085||abs(turn(near,a.aim))>2.8?side:p.strike.side;
+        const reach=1-ease((hypot(dx,dz)-.211)/.137);
+        direction=yaw(direction,near-a.edge*1.11,reverse*quick*reach);
+      }
+      angle=yaw(angle,heading,quick*.71);
     }
     const tilt=kind?shot?-.132:chip?-.048:.038:.094+.094*heel;
     contact(a.target,x+a.x,a.height,z+a.z,direction,angle,tilt);
@@ -205,8 +214,13 @@ window.GroundMotion=(()=>{
   }
   function feet(a,p,x,z,w,support,commit){
     const right=a.side>0;
-    step(a.left,right?a.brace:a.target,right?support:w,x,z,p.leftToeX,p.leftToeZ,p.leftLift,p.leftRoll,p.leftYaw,right?.117:.151,commit&&!right);
-    step(a.right,right?a.target:a.brace,right?w:support,x,z,p.rightToeX,p.rightToeZ,p.rightLift,p.rightRoll,p.rightYaw,right?.151:.117,commit&&right);
+    // Release may happen between ticks. Only the striking boot has
+    // a new target at that instant. The other leg has already stepped.
+    const strike=commit&&a.mode==='kick';
+    if(!strike||!right)step(a.left,right?a.brace:a.target,right?support:w,x,z,
+      p.leftToeX,p.leftToeZ,p.leftLift,p.leftRoll,p.leftYaw,right?.117:.151,commit&&!right);
+    if(!strike||right)step(a.right,right?a.target:a.brace,right?w:support,x,z,
+      p.rightToeX,p.rightToeZ,p.rightLift,p.rightRoll,p.rightYaw,right?.151:.117,commit&&right);
     // Footwork already records both front studs at submillimetre
     // precision, including the transition from flight to turf.
     const {left:l,right:b}=a;
@@ -267,11 +281,12 @@ window.GroundMotion=(()=>{
       let swing=1,standing=1;
       if(kick){
         const phase=clamp(t/(shot?.142:chip?.15:.132));
-        const u=1-(1-phase)**2;
+        const burst=1-(1-phase)**2;
+        const u=shot||chip?burst:mix(burst,ease(phase),.6);
         const sweep=sin(PI*phase);
         const open=turn(a.origin,a.aim);
-        const axis=yaw(a.origin,a.aim,.82);
-        const across=-side*(.035+.131*drive)+.111*side*sweep;
+        const axis=yaw(a.origin,a.aim,.82-.68*a.hook);
+        const across=.16*a.edge*a.hook+side*(.111*sweep-.035-.131*drive);
         const reverse=ease((abs(open)-1.58)/1.25);
         const forward=.49+.24*drive-.23*reverse+.19*drive*sweep*(1-reverse);
         const lift=chip?.637:shot?.414+.23*power:a.kind==='through'?.37:.229;
@@ -305,7 +320,13 @@ window.GroundMotion=(()=>{
       }
       plant(a,p,x,z,eta);
       const stride=hypot(a.brace.x-x-tip*cos(a.brace.yaw),a.brace.z-z-tip*sin(a.brace.yaw));
-      const release=ease((stride-.355)/.267);
+      let release=ease((stride-.355)/.267);
+      if(kick&&a.pin){
+        // Push off the stud as the body runs past. Lifting the heel lets
+        // the ankle advance without immediately dragging the support.
+        release*=max(ease((stride-.52)/.14),ease((t-.075)/.083));
+        a.brace.tilt=-.68*ease((stride-.284)/.283);
+      }
       if(set&&release>.18)a.locked=false;
       if(meet)standing=ease((.331-eta)/.214);
       else if(set)standing=ease(t/.143);
@@ -336,6 +357,7 @@ window.GroundMotion=(()=>{
     a.lunge=0;
     const x=(p.x-500)/m,z=(p.y-g.mid)/m;
     const impact=atan2(a.z,a.x);
+    a.edge=play.side;
     touch(a,x,z,impact,a.kind,p);
     // On a tap without a wind-up, choose the boot already beside the
     // rolling ball if the nominal side would have to pass through it.
@@ -351,6 +373,20 @@ window.GroundMotion=(()=>{
         else{a.side=-a.side;touch(a,x,z,impact,a.kind,p)}
       }
     }
+    const support=a.side>0?a.left:a.right;
+    a.pin=support.y<.0085&&hypot(support.x-x,support.z-z)<.63;
+    if(a.pin){Object.assign(a.brace,support);a.locked=true}
+    a.hook=a.kind==='pass'||a.kind==='through'?ease((abs(turn(impact,a.aim))-2.1)/.69):0;
+    if(a.hook&&!a.pin){
+      // A back-pass must roll through the gap between the boots.
+      // Keep the landing on the support foot's side of that lane.
+      plant(a,p,x,z,0);
+      const c=cos(a.aim),v=sin(a.aim),foot=a.brace;
+      const width=f=>(f.z-z-a.z)*c-(f.x-x-a.x)*v;
+      const sign=width(support)<0?-1:1;
+      const out=clamp(.218-sign*width(foot),0,.34)*sign*a.hook;
+      foot.x-=v*out;foot.z+=c*out;
+    }
     a.strike={...a.target};
     animate(s,p,a,0,true);
   }
@@ -358,7 +394,29 @@ window.GroundMotion=(()=>{
   // Shorten that swing on the approach side of the actual sphere. Never
   // slide a planted toe or pull a ball back to the animation.
   const guides=new WeakMap();
-  function room(foot,x,z,tx,tz,h,tilt,angle,bx,bz,nx,nz,amount,losing,speed,pose){
+  function room(foot,p,sideSign,x,z,bx,bz,nx,nz,amount,losing,steer){
+    const left=sideSign<0,speed=p.plantSpeed,pose=p.ground;
+    const tilt=left?-p.leftRoll:-p.rightRoll,angle=left?p.leftYaw:p.rightYaw;
+    let tx=left?p.leftToeX:p.rightToeX,tz=left?p.leftToeZ:p.rightToeZ;
+    let h=left?p.leftLift:p.rightLift;
+    // When the ball rolls away from the planted foot, bring the swinging
+    // instep through lower and sooner. At running pace wait until the
+    // backswing ends. Use only the measured stride and current ball.
+    const walk=foot.rawX==null?0:(x+tx-foot.rawX)*nx+(z+tz-foot.rawZ)*nz;
+    foot.rawX=x+tx;foot.rawZ=z+tz;
+    const slow=1-ease((speed-.18)/.17);
+    const raised=ease((h-.008)/(.061-.046*slow));
+    const forward=ease((walk+.002-.025*ease((speed-.46)/.49))/.024);
+    const chase=steer*max(slow,forward)*raised;
+    const was=foot.chase||0;
+    foot.chase=was+clamp(chase-was,-.125,.17);
+    if(foot.chase&&!losing){
+      const w=foot.chase*amount*raised;
+      const gap=hypot(tx-bx,tz-bz);
+      tx=mix(tx,bx-.192*nx-.07*nz*sideSign,w);
+      tz=mix(tz,bz-.192*nz+.07*nx*sideSign,w);
+      h=mix(h,min(h,.099+.094*ease((gap-.19)/.85)),w);
+    }
     const along=nx*(tx-bx)+nz*(tz-bz),across=abs(nx*(tz-bz)-nz*(tx-bx));
     const width=losing?.27:.185;
     const distance=clamp(along+(losing?.225:.114),0,.34);
@@ -385,8 +443,9 @@ window.GroundMotion=(()=>{
     let px=x+tx,pz=z+tz;
     if(foot.x!=null){
       const d=hypot(px-foot.x,pz-foot.z);
-      if(d>.131){
-        px=mix(foot.x,px,.131/d);pz=mix(foot.z,pz,.131/d);
+      const span=.068+.065*speed;
+      if(d>span){
+        px=mix(foot.x,px,span/d);pz=mix(foot.z,pz,span/d);
       }
       if(foot.y<.0085&&h<.0085&&d>.000001){
         if(d>.023)foot.lift=6;
@@ -411,16 +470,24 @@ window.GroundMotion=(()=>{
     const l=state.left,d=state.right,x=(p.x-500)/m,z=(p.y-g.mid)/m;
     const bx=(b.x-p.x)/m,bz=(b.y-p.y)/m,range=max(.001,hypot(bx,bz));
     const nx=bx/range,nz=bz/range,speed=p.plantSpeed;
-    const amount=!a?1:losing?ease(a.age/.133)*(1-ease(a.relax/.14)):
+    const amount=!a?1:a.mode==='set'?1-ease(a.age/.11):losing?ease(a.age/.133)*(1-ease(a.relax/.14)):
       a.mode==='trap'?ease((a.age-.081)/.11):0;
     if(amount){
-      room(l,x,z,p.leftToeX,p.leftToeZ,p.leftLift,-p.leftRoll,p.leftYaw,bx,bz,nx,nz,amount,losing,speed,p.ground);
-      room(d,x,z,p.rightToeX,p.rightToeZ,p.rightLift,-p.rightRoll,p.rightYaw,bx,bz,nx,nz,amount,losing,speed,p.ground);
+      const near=min(hypot(bx-p.leftToeX,bz-p.leftToeZ,p.leftLift),hypot(bx-p.rightToeX,bz-p.rightToeZ,p.rightLift));
+      const ahead=nx*cos(p.plantHeading)+nz*sin(p.plantHeading);
+      const lead=.272*ease((speed-.07)/.62);
+      const steer=losing?0:ease((near+lead-.158)/.264)*ease((ahead-.18)/.5);
+      room(l,p,-1,x,z,bx,bz,nx,nz,amount,losing,steer);
+      room(d,p,1,x,z,bx,bz,nx,nz,amount,losing,steer);
       p.leftToeX=l.x-x;p.leftToeZ=l.z-z;p.leftLift=l.y;
       p.rightToeX=d.x-x;p.rightToeZ=d.z-z;p.rightLift=d.y;
+      if(a){
+        a.left.x=l.x;a.left.z=l.z;a.left.y=l.y;
+        a.right.x=d.x;a.right.z=d.z;a.right.y=d.y;
+      }
     }else{
-      l.x=x+p.leftToeX;l.z=z+p.leftToeZ;l.y=p.leftLift;
-      d.x=x+p.rightToeX;d.z=z+p.rightToeZ;d.y=p.rightLift;
+      l.x=l.rawX=x+p.leftToeX;l.z=l.rawZ=z+p.leftToeZ;l.y=p.leftLift;l.chase=0;
+      d.x=d.rawX=x+p.rightToeX;d.z=d.rawZ=z+p.rightToeZ;d.y=p.rightLift;d.chase=0;
     }
     if(a)return;
     // Bank the trunk and lead a cut with the shoulders while the pelvis

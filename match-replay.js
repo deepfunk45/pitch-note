@@ -25,6 +25,11 @@ window.MatchReplay=(()=>{
           if(p.parry)special[i].parry={...p.parry};
         }
       }
+      if(p.gk&&p.leap?.gloves){
+        const {time,duration,z,gloves}=p.leap;
+        (special[i]??={}).leap={time,duration,z,gloves:{...gloves}};
+      }
+      if(p.gk&&p.punch)(special[i]??={}).punch={...p.punch};
       if(s.eleven&&p.air)(special[i]??={}).air={...p.air};
       if(s.eleven&&p.ground)(special[i]??={}).ground={...p.ground};
     }
@@ -215,9 +220,14 @@ window.MatchReplay=(()=>{
       const players=(a.squad||squad).map((p,j)=>{
         const q={...p,...a.special[j]};
         if(q.parry)q.parry={...q.parry,age:q.parry.age+(at-a.at)/hz};
+        if(q.leap?.gloves){
+          const time=q.leap.time+(at-a.at)/hz;
+          q.leap={...q.leap,time,z:Math.max(0,4.905*time*(q.leap.duration-time))};
+        }
+        if(q.punch)q.punch={...q.punch,age:q.punch.age+(at-a.at)/hz};
         const contact=nextPose.special[j]?.contact;
         if(q.contact&&contact){
-          q.contact={x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
+          q.contact={...q.contact,x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
             z:blend(q.contact.z||0,contact.z||0)};
         }
         let n=j*fields.length;

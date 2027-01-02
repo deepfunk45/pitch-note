@@ -139,6 +139,28 @@ window.BallPhysics=(()=>{
     // braced behind the palm, friction also opposes sidespin.
     if(palm&&v.wz)v.wz*=1-.65*control*palm;
   }
+  // Two palms can hold a quiet ball above the keeper. In traffic or
+  // stretching, meet the cross with the knuckles instead. The same impulse
+  // solver as the post and turf retains sidespin and tangential motion.
+  function punch(s,q,v,x,y){
+    if(!q.leap?.gloves||v.kind!=='pass'||!v.loft||v.from?.team===q.team||
+       v.bounces||v.vz>=0||s.ball.z<1.65*m)return false;
+    const gap=Math.hypot(x,y)/m;
+    const contested=s.teams[1-q.team].some(p=>Math.hypot(p.x-s.ball.x,p.y-s.ball.y)<1.57*m);
+    const fast=Math.hypot(v.vx-q.vx,v.vy-q.vy,v.vz-q.leap.vz*m)>17.8*m;
+    if(!contested&&!fast&&gap<.59)return false;
+    const dir=q.team?-1:1;
+    const fx=dir*(11+.8*Math.min(1,q.leap.z/.3))*m-v.vx;
+    const fy=clamp((s.ball.y-g.mid)/m,-2,2)*2.4*m-v.vy;
+    const fz=5.4*m-v.vz;
+    const norm=Math.hypot(fx,fy,fz)||1;
+    const nx=fx/norm,ny=fy/norm,nz=fz/norm;
+    const extension=clamp(7.8-2.4*gap,4.6,7.5)*m;
+    const glove={vx:q.vx+nx*extension,vy:q.vy+ny*extension,vz:q.leap.vz*m+nz*extension};
+    impulse(v,{nx,ny,nz},.42,.17,glove);
+    q.punch={age:0,x,y,z:s.ball.z};
+    return true;
+  }
   function contact(s,h,fraction,hooks){
     const b=s.ball,f=s.flight,v=f||b;
     if(h.kind==='side'||h.kind==='end'){
@@ -154,6 +176,14 @@ window.BallPhysics=(()=>{
       if(hooks.involvement?.(s,q))return;
       const x=b.x-q.x+(1-fraction)*(q.x-(q.ox??q.x));
       const y=b.y-q.y+(1-fraction)*(q.y-(q.oy??q.y));
+      if(glove&&punch(s,q,v,x,y)){
+        window.Referee.snapshot(s,q,'deflection');
+        s.lastTouch=q;
+        rebound(s,v,q);
+        s.flight.punchedBy=q;
+        hooks.message(s,'punch');
+        return;
+      }
       const dx=v.vx-q.vx,dy=v.vy-q.vy,speed=Math.hypot(dx,dy);
       const offset=(y*dx-x*dy)/(speed||1),miss=Math.abs(offset);
       const shot=f?.kind==='shot';

@@ -103,7 +103,7 @@ window.Five=(()=>{
     [446,131,'lw',11],[398,344,'cf',9],[446,557,'rw',7]
   ];
   function resetPose(p){
-    if(p.eleven&&p.gk)p.parry=null;
+    if(p.eleven&&p.gk)p.parry=p.punch=null;
     if(p.leap)p.leap=null;
     p.tackle=p.cooldown=p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
     if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
@@ -319,7 +319,7 @@ window.Five=(()=>{
       s.followThrough={offender:p,victim:s.owner,until:s.motionTime+.18};
     s.restartTouch=s.offside=null;s.penaltyFlight=false;
     p.feetOnly=!!(s.eleven&&p.gk&&!restart&&part!=='glove');
-    if(s.eleven&&p.gk)p.parry=null;
+    if(s.eleven&&p.gk)p.parry=p.punch=null;
     if(restart)s.ball.z=s.ball.oz=0;
     if(restart||old!==p.team)s.passComplete=false;
     // A dispossessed player needs a step to regain balance before tackling.
@@ -347,7 +347,8 @@ window.Five=(()=>{
       p.saveAge=0;
       p.contact={x:s.ball.x,y:s.ball.y};
       if(s.eleven||s.ball.z)p.contact.z=s.ball.z;
-      p.dive=Math.max(p.dive,Math.min(1,Math.abs(p.touchY)/(s.eleven?11:32)));
+      if(p.leap?.gloves&&f?.loft){p.contact.claim=true;p.dive=0}
+      else p.dive=Math.max(p.dive,Math.min(1,Math.abs(p.touchY)/(s.eleven?11:32)));
     }
     if(!restart){
       if(f?.kind==='pass'&&p.team===old&&p!==f.from){
@@ -359,7 +360,10 @@ window.Five=(()=>{
         // A frame rebound off the same save is neither a second save
         // nor a steal. The ball stays live until the gloves hold it.
         else if(p.gk&&!p.feetOnly&&f?.parriedBy===p&&f.from===p)message(s,'gather');
-        else {s.stats[p.team].steals++;message(s,p.team?'lost':'won')}
+        else {
+          s.stats[p.team].steals++;
+          message(s,s.eleven&&p.gk&&!p.feetOnly&&p.leap?.gloves&&f?.loft?'claim':p.team?'lost':'won');
+        }
       }
     }
     // A switch during this pass is intentional. Preserve it and any run
@@ -1373,6 +1377,17 @@ window.Five=(()=>{
       a.p.leap={time:half-eta,duration:2*half,peak,z:0,oz:0,vz:0};
     }
   }
+  // Plant before the ball arrives. No correction in the air. The impact
+  // sweep still decides whether the hands, an attacker or nobody reaches it.
+  function contestCross(s,p,at){
+    const time=at.at-s.flight.elapsed,m=pitch.unit;
+    const peak=clamp(at.z-2.18,.14,.36),half=Math.sqrt(2*peak/gravity);
+    if(time>half+.04||time<.12)return;
+    const x=p.x+p.vx*time,y=p.y+p.vy*time;
+    if(Math.hypot(at.x-x,at.y-y)>.72*m)return;
+    p.leap={time:half-time,duration:2*half,peak,z:0,oz:0,vz:0,
+      gloves:{x:at.x,y:at.y,z:at.z*m}};
+  }
   function jumpStep(p,dt){
     const jump=p.leap;
     jump.time+=dt;jump.oz=jump.z;
@@ -1393,13 +1408,21 @@ window.Five=(()=>{
     }
     for(const p of s.players){
       if(p.leap)jumpStep(p,dt);
+      if(p.punch&&(p.punch.age+=dt)>.42)p.punch=null;
       if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);
       p.trap=Math.max(0,p.trap-dt/((p===s.owner&&s.ballControl?.settle)||.22));
       p.throwTime=Math.max(0,p.throwTime-dt);
       if(p.cooldown>0)p.cooldown-=dt;
       if(p===s.owner&&p.gk){
-        p.vx=p.vy=p.speed=0;
+        if(p.contact?.claim){
+          // The catch does not stop the airborne keeper's momentum.
+          // Brake on the grass after landing, before distribution.
+          const speed=Math.hypot(p.vx,p.vy);
+          const loss=p.leap?.z?0:Math.min(1,pace(21)*dt/(speed||1));
+          p.x+=p.vx*(1-loss/2)*dt;p.y+=p.vy*(1-loss/2)*dt;
+          p.vx*=1-loss;p.vy*=1-loss;p.speed*=1-loss;
+        }else p.vx=p.vy=p.speed=0;
         if(p.contact){
           p.saveAge+=dt;p.dive=Math.max(0,p.dive-2.3*dt);
           if(p.saveAge>.48)p.contact=null;
@@ -1429,6 +1452,7 @@ window.Five=(()=>{
         if(p===s.owner)t=s.choice?.kind==='carry'?s.choice:{x:p.x,y:p.y,speed:0};
         else t=window.FiveAI.target(s,p);
         const plant=p.parry?.rise??1;
+        if(p.gk&&t.claim&&!p.leap)contestCross(s,p,t.claim);
         move(p,t.x,t.y,t.speed*plant,dt);
         if(p.gk)p.dive+=clamp((t.dive||0)*plant-p.dive,-dt*6,dt*9);
       }

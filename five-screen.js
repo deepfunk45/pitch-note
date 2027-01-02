@@ -623,6 +623,8 @@ window.FiveScreen=(()=>{
       const update=(el,value)=>{if(el.textContent!==value)el.textContent=value};
       const words={lost:txt('ボールロスト','とられた！'),won:txt('奪い返した！','とった！'),save:'セーブ！',post:'ポスト！',
         gather:txt('GKがこぼれ球を確保','キーパーが おさえた！'),
+        claim:txt('GKがクロスをキャッチ','キーパーが キャッチ！'),
+        punch:txt('GKがパンチング！','キーパーが はじいた！'),
         deflect:txt('こぼれ球！','ボールを とろう！'),parry:txt('GKが弾いた！','キーパーが はじいた！'),block:txt('シュートブロック！','ブロック！'),
         bar:txt('クロスバー！','バー！'),line:eleven?'スローイン':'キックイン',goalKick:'ゴールキック',corner:'コーナーキック'};
       let identity;
@@ -989,7 +991,8 @@ window.FiveScreen=(()=>{
           if(!drill)Match.liveCrowd(rec,s);
           for(const evt of s.events){
             if(evt==='whistle'&&(drill||s.setPiece?.boundary))continue;
-            if(['shot','pass','receive','save','goal','post','bar','parry','block','tackle','foul','whistle','halfTime','fullTime','drillEnd'].includes(evt)){
+            if(evt==='punch'||evt==='claim')Match.ping(rec,evt==='claim'?'save':'parry',s);
+            else if(['shot','pass','receive','save','goal','post','bar','parry','block','tackle','foul','whistle','halfTime','fullTime','drillEnd'].includes(evt)){
               Match.ping(rec,evt==='goal'&&s.scorer?'against':evt,s);
             }
           }

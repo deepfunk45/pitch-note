@@ -293,6 +293,35 @@
   function gloveAction(q,b,f){
     const g=window.PitchScale,m=g.unit;
     const ease=x=>{const u=clamp(x,0,1);return u*u*(3-2*u)};
+    if(q.contact?.claim||q.punch||q.leap?.gloves&&!q.parry&&!q.contact){
+      const jump=q.leap,lift=jump?.z||0,hold=!!q.contact,a=q.punch;
+      const age=hold?q.saveAge:a?.age||0;
+      const landing=jump?jump.time-jump.duration:age-.26;
+      const bend=ease((landing+.07)/.13)*(1-ease((landing-.06)/.14));
+      const reach={upright:true,lift,bend,age,hold};
+      if(hold)return {...reach,x:b.x-q.x,y:b.y-q.y,z:b.z,
+        weight:1-ease((age-.29)/.18)};
+      if(a){
+        const k=ease(age/.1),lower=ease((age-.064)/.27);
+        return {...reach,x:a.x+(q.team?-1:1)*m*.17*k,y:a.y,
+          z:a.z+(.97*m-a.z)*lower,weight:1-ease((age-.17)/.24)};
+      }
+      // Match the palms to the descending ball rather than the centre
+      // of a predicted drop. Keep the last reach on a complete miss.
+      const {time,duration,gloves:at}=jump;
+      let x=at.x-q.x,y=at.y-q.y;
+      const height=(2.205+lift)*m;
+      if(f?.kind==='pass'&&f.vz<0){
+        const until=Math.max(0,duration*.5-time);
+        const arrive=clamp((height-b.z)/f.vz,0,until);
+        const read=ease(1-until/.22);
+        x+=read*(b.x+f.vx*arrive-at.x);
+        y+=read*(b.y+f.vy*arrive-at.y);
+      }
+      const slide=Math.min(1,.64*m/(Math.hypot(x,y)||1));
+      const weight=ease((time+.04)/.18)*(1-ease((landing+.17)/.24));
+      return {...reach,x:x*slide,y:y*slide,z:height,weight};
+    }
     if(q.contact){
       const age=q.saveAge||0;
       return {x:q.touchX,y:q.touchY,z:q.touchZ||0,age,hold:true,
@@ -499,6 +528,8 @@
         }
         const shot=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
         const ready=shot||q.gk&&penalty&&s.setPiece.team!==q.team;
+        const lift=q.gk&&q.leap?.gloves?q.leap:null;
+        const rise=lift?clamp(Math.min(lift.time+.04,lift.duration+.08-lift.time)/.115,0,1):0;
         // Time the weight shift to the ball, including the descent of a lob.
         let receive,watch;
         if(!q.gk&&f?.kind==='pass'&&q===f.receiver){
@@ -520,7 +551,7 @@
         }
         return {receive,watch,marking,gloves,windup,motionTime:s.motionTime,
           load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
-          ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
+          ready:ready?1:q.gk?.28+.72*rise*rise*(3-2*rise):0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       },next);
       if(target)crosshair(c,target);

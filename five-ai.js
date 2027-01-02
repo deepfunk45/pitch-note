@@ -79,6 +79,48 @@ window.FiveAI=(()=>{
         return move(p,pitch.left+d,at.y,rateFor(pace));
     }
   }
+  // A keeper facing a cross has to decide before the ball is in reach.
+  // Read only the visible velocity and spin. Never follow the pass target,
+  // receiver or a landing marker supplied to the attacking team.
+  const decisions=new WeakMap();
+  function highBall(s,p,skill){
+    const f=s.flight,b=s.ball,m=pitch.unit;
+    if(!f?.loft||f.kind!=='pass'||f.bounces||s.owner||s.drill||!f.from||
+       f.from.team===p.team||f.noHandsFor===p||f.restart&&f.restart!=='corner'||
+       p.parry||s.setPiece||p.recover>0)return;
+    const old=decisions.get(f);
+    if(old)return old.plan&&f.elapsed<=old.end?old.plan:null;
+    const easy=p.team&&skill===0;
+    const delay=easy?(s.kid?.53:.44):skill===2?.22:.30;
+    if(f.elapsed<delay)return;
+    const wait={plan:null};
+    decisions.set(f,wait);
+    const rise=f.vz/m;
+    // Meet a high service above a heading player's reach. For a flatter
+    // centre there is not enough time to clear the attacking line.
+    const high=b.z/m+Math.max(0,rise)**2/19.62;
+    if(high<2.35||Math.abs(f.vy)<6*m)return;
+    const height=Math.min(high-.09,easy?2.37:2.51);
+    const fall=(rise+Math.sqrt(Math.max(0,rise*rise+19.62*(b.z/m-height))))/9.81;
+    if(fall<.21||fall>2.25)return;
+    const at=window.BallPhysics.sample(b,f,fall);
+    const depth=(local(p,at.x)-pitch.left)/m,y=(at.y-mid)/m;
+    if(depth<.25||depth>(easy?(s.kid?3.1:4.35):skill===2?8.15:7.2)||Math.abs(y)>(easy?3.5:5.35))return;
+    const vx=(at.x-p.x)/m,vy=(at.y-p.y)/m,d=Math.hypot(vx,vy);
+    const pace=easy?3.9:skill===2?5.12:4.78;
+    if(d>fall*pace+.25||!canArrive(p,at,fall-.075,pace,16))return;
+    // A body between us and the dropping ball closes the route. Resist
+    // starting a run through a packed line of defenders at the near post.
+    for(const q of s.players){
+      if(q===p)continue;
+      const x=(q.x-p.x)/m,z=(q.y-p.y)/m,t=(x*vx+z*vy)/(d*d||1);
+      if(t>0&&t<1&&t*d<d-.6&&Math.hypot(x-t*vx,z-t*vy)<.72)return;
+    }
+    const plan=move(p,pitch.left+Math.max(.25,depth-.23)*m,at.y,rateFor(pace));
+    plan.claim={x:at.x,y:at.y,z:height,at:f.elapsed+fall};
+    wait.plan=plan;wait.end=f.elapsed+fall+.14;
+    return plan;
+  }
   // A curling shot changes forward velocity too. Refine the tangent
   // estimate at the keeper's depth, using only visible motion. Stop at
   // the first bounce and retain the look-ahead cap on distant shots.
@@ -152,6 +194,10 @@ window.FiveAI=(()=>{
         const y=clamp(read,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
         return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+      }
+      if(f?.loft){
+        const claim=highBall(s,p,skill);
+        if(claim)return claim;
       }
       const gap=Math.max(pitch.unit,x-pitch.left),dy=b.y-mid;
       const live=!s.owner&&f&&!s.drill&&!s.setPiece&&!s.restartTouch&&!s.penaltyFlight&&

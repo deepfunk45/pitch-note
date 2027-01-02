@@ -367,7 +367,7 @@
         spine=unit(sub(neck,hip));hip=plus(neck,spine,-spineLength);
       }
       let save,saveTarget,sweep,saveSide;
-      const supportPose=gloves?.age>0&&!gloves.hold?motion.bracePose(p.parry||gloves,gloves,home):null;
+      const supportPose=gloves?.age>0&&!gloves.hold&&!gloves.upright?motion.bracePose(p.parry||gloves,gloves,home):null;
       const supportPoint=q=>v(root.x+q.x*M,q.z*M,root.z+q.y*M);
       if(dive){
         // A missed shot goes past the keeper. Keep the original dive
@@ -515,6 +515,15 @@
           const flat=plus(plus(hip,sweep,back?-.74:-.54),axes.r,side*.135);
           flat.y=.101+(back?.055:.157)*(1-(save.land||0));
           const high=at(axes,.132*side,.081+(save.jump||0)*M*(back?1.2:1),back?-.095:.056);
+          if(save.upright){
+            // Raise one knee for balance and trail the other boot.
+            // The feet return to the grass together before the crouch.
+            const push=clamp(gloves.lift/.32);
+            high.y+=push*(back?.005:.182);
+            high.x+=dx*push*(back?-.163:.122);
+            high.z+=dy*push*(back?-.163:.122);
+            tilt+=dive*push*(back?-.42:.07);
+          }
           ankle=blend(ankle,blend(flat,high,wide),dive);
           tilt-=.57*dive*(1-wide);
         }

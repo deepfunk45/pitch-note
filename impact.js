@@ -80,7 +80,7 @@ window.Impact=(()=>{
       frame(g.left);frame(g.right);
     }
     const f=s.flight,p=s.owner;
-    if(p?.gk&&!p.feetOnly||Math.min(z,z+dz)>2.35*m+r)return best;
+    if(p?.gk&&!p.feetOnly||Math.min(z,z+dz)>2.72*m+r)return best;
 
     // Reach envelopes are rounded at top and bottom. Stretching Z allows a
     // low, wide boot reach without extending that radius up to chest height.
@@ -156,7 +156,10 @@ window.Impact=(()=>{
           const previous=best;
           zone(q,'glove',q.reach+stretch,.12,1.08*height,.27,t);
           zone(q,'glove',.84*m+.58*m*(q.dive||0),1.01*height,1.76*height,.32,t);
-          zone(q,'glove',.55*m,1.8*height,2.09*height,.26,t);
+          // An upright reach leaves less extension sideways above the
+          // head. The relative sweep already includes the actual jump.
+          if(q.leap?.gloves)zone(q,'glove',.5*m,1.78,2.045,.21,t);
+          else zone(q,'glove',.55*m,1.8*height,2.09*height,.26,t);
           if(previous!==best&&(d+dd*time>depth+1e-8||Math.abs(y+dy*time-g.mid)>width+1e-8)){
             best=previous;time=previous?.t??inf;
           }

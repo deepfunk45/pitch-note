@@ -226,13 +226,15 @@ window.Broadcast=(()=>{
     // the frame avoids the sideways jumps caused by scaling around (0,0).
     function trackXI(s,dt,reset,pass){
       const g=window.PitchScale,b=ballPoint(project,s.ball,s.radius),u=project(s.user);
-      const prevX=(W/2-tx)/zoom,prevY=(height/2-ty)/zoom;
+      const oldX=(W/2-tx)/zoom,oldY=(height/2-ty)/zoom;
+      const prevX=reset?oldX:focus.cx,prevY=reset?oldY:focus.cy;
       const attacking=s.possession===0;
       // A distant receiver guides the pan along the passing lane. Leave
-      // room for at least twelve metres on a short screen. This gives the
-      // pan time to settle before locking the player at eight metres.
-      const distant=pass&&s.user===pass.receiver&&pass.travel<.78*pass.range&&
-        Math.hypot(s.user.x-s.ball.x,s.user.y-s.ball.y)>8*g.unit;
+      // room for at least twelve metres on a short screen, then blend
+      // the receiver into the hard crop as the pass arrives.
+      const receiving=pass&&s.user===pass.receiver;
+      const distance=receiving?Math.hypot(s.user.x-s.ball.x,s.user.y-s.ball.y)/g.unit:0;
+      const distant=receiving&&pass.travel<.78*pass.range&&distance>8;
       if(distant){
         const reach=Math.max(12*g.unit,pass.range*.25)*u.k;
         const x=Math.max(.27*W/close,reach),y=Math.max(.27*height/close,reach);
@@ -241,11 +243,12 @@ window.Broadcast=(()=>{
       }
       let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
       let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.base+6,u.y+5);
-      // A long switch can instantly select a defender on the opposite wing.
-      // Ease the new player's constraint in over a quarter second, keeping
-      // the ball locked throughout the pan.
-      if(s.user!==lastUser){
-        handover=.235;
+      // Long switches can select a defender on the opposite wing. Give
+      // the longest hand-offs more time, keeping the ball in the frame.
+      if(s.user!==lastUser||focus.receiving&&!receiving&&!s.owner){
+        const gap=Math.max(Math.abs(u.x-prevX)*zoom/W,Math.abs(u.y-prevY)*zoom/height);
+        const extra=clamp((gap-.71)/.49,0,1);
+        handover=start.duration=.17+.107*extra*extra*(3-2*extra);
         start.x=prevX;start.y=prevY;start.zoom=zoom;
         // Use the same 25 px inset as the hard bounds below. An additional
         // inset delays the pan until the new defender hits the frame edge.
@@ -253,11 +256,15 @@ window.Broadcast=(()=>{
         fromX=clamp(u.x,prevX-x+8,prevX+x-8);
         fromY=clamp(u.y,prevY-y+19*u.k,prevY+y-5);
       }
-      lastUser=s.user;
+      lastUser=s.user;focus.receiving=receiving;
       handover=reset?0:Math.max(0,handover-dt);
-      const t=handover/.235,blend=t*t*(3-2*t);
-      const ux=distant?b.x:u.x+(fromX-u.x)*blend;
-      const uy=distant?b.base:u.y+(fromY-u.y)*blend;
+      const t=handover/start.duration,blend=t*t*(3-2*t);
+      // Lock the receiver progressively over the final metres. A single
+      // eight-metre cutoff can move the crop by a whole player's height.
+      const lock=clamp((distance-5)/10,0,1);
+      const reach=1-lock*lock*(3-2*lock);
+      const ux=b.x+(u.x+(fromX-u.x)*blend-b.x)*reach;
+      const uy=b.base+(u.y+(fromY-u.y)*blend-b.base)*reach;
       const locked=[Math.min(b.x-6,ux-8),Math.max(b.x+6,ux+8),
         Math.min(b.y-6,uy-19*u.k),Math.max(b.base+6,uy+5)];
       const add=p=>{
@@ -285,7 +292,7 @@ window.Broadcast=(()=>{
       }
       // Treat a committed pass and a tentative suggestion separately.
       const target=s.aim?.receiver;
-      const loft=!pass&&loftTarget(s);
+      const loft=!pass&&(s.aim||stable>.13&&outlet===s.hint?.receiver)&&loftTarget(s);
       if(loft){
         if(!target)add(loft);
         // Leave space above the guide even when aiming along the far wing.
@@ -296,30 +303,57 @@ window.Broadcast=(()=>{
       const end=s.phase==='goal'?s.scorer:shot?s.flight.from.team:s.possession;
       const goal=end?g.left:g.right;
       const penalty=s.setPiece?.kind==='penalty';
-      const danger=penalty||Math.abs(s.ball.x-goal)<(s.setPiece?320:235)||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
-      // Ease the goal into view as a wide pass crosses the threshold.
-      // Frame both posts immediately for a shot.
-      const reveal=runner&&!reset&&s.aim?.kind!=='shoot'&&s.hint?.kind!=='shoot';
-      const show=danger?1:0;
+      const mix=rate=>reset?1:1-Math.exp(-rate*dt);
+      // Cross-fade the directional lead independently of the moving ball.
+      const side=attacking?1:-1;
+      focus.side=reset||s.phase!=='play'||s.setPiece||s.kickoffTaker?side:
+        focus.side+(side-focus.side)*mix(10);
+      const line=Math.abs(s.ball.x-goal);
+      const ready=penalty||s.phase==='goal'||s.setPiece&&line<320;
+      // A player can start charging a shot from midfield. Bring the
+      // posts into the soft bounds progressively as the shot develops.
+      const shooting=shot||s.aim?.kind==='shoot';
+      focus.shot=shooting?reset?1:Math.min(1,(focus.shot||0)+dt*4.5):0;
+      const pull=focus.shot*focus.shot*(3-2*focus.shot);
+      const release=shot?clamp((s.flight.elapsed||0)*3,0,1):0;
+      const reachGoal=clamp((.69+.2*release)*W/(zoom*Math.max(1,line)),0,1);
+      // Let the goal enter steadily on a wing run. After a turnover
+      // inside shooting range allow for a first-time finish immediately.
+      const proximity=clamp(((height<350?235:271)-line)/62,0,1);
+      const urgency=clamp((235-Math.hypot(line,Math.max(0,Math.abs(s.ball.y-g.mid)-45)*.7))/40,0,1);
+      const extent=ready?1:Math.max(pull*reachGoal,proximity*proximity*(3-2*proximity)*
+        Math.max(urgency,((1+side*focus.side)*.5)**2));
+      // Keep the inside runner in the crop on both legs of a wide
+      // exchange. Delay the post reveal on the way out, but let an
+      // actual strike take over as soon as the player chooses to shoot.
+      const reveal=runner&&!reset&&!shooting&&s.hint?.kind!=='shoot';
+      const show=ready||line<235||shooting||s.hint?.kind==='shoot'?1:0;
       focus.posts=reveal?show+(focus.posts-show)*Math.exp(-6*dt):show;
-      if(focus.posts>.001){
+      const interest=reveal?Number(focus.posts>.001):extent;
+      if(interest){
+        const l=left,r=right,up=top,down=bottom;
         const x=goal+(end?-1:1)*g.netDepth;
         // Follow the race out to the wing. Trying to keep both posts in
         // frame after a wide save can pull back to the entire pitch.
         const wide=s.flight?.parriedBy&&s.phase==='play'?
-          clamp((Math.abs(s.ball.y-g.mid)/g.unit-8)/8,0,1):1-focus.posts;
+          clamp((Math.abs(s.ball.y-g.mid)/g.unit-8)/8,0,1):reveal?1-focus.posts:0;
         const slide=wide*wide*(3-2*wide);
         for(const y of [g.goalTop,g.goalBottom])add({
           x:x+(s.ball.x-x)*slide,y:y+(s.ball.y-y)*slide
         });
+        left=l+(left-l)*interest;right=r+(right-r)*interest;
+        top=up+(top-up)*interest;bottom=down+(bottom-down)*interest;
         // A dead ball can jump from the edge of the box to the penalty
         // spot in a single tick. Keep both posts tappable from that frame.
-        if(penalty||(height<H&&(s.aim?.kind==='shoot'||shot||s.setPiece))){
+        if(penalty||s.setPiece?.kind==='corner'||height<H&&s.setPiece){
           locked[0]=Math.min(locked[0],left);locked[1]=Math.max(locked[1],right);
           locked[2]=Math.min(locked[2],top);locked[3]=Math.max(locked[3],bottom);
         }
       }
-      let wanted=Math.min(close,880/(right-left),(height-147)/(bottom-top));
+      // Leave enough width to see the defensive line before a switch.
+      // For a long shot open up first, ahead of the pan to the net.
+      let wanted=Math.min(attacking||s.setPiece?close:close*.875,880/(right-left),(height-147)/(bottom-top));
+      if(shooting)wanted=Math.min(wanted,880/Math.max(1,line+g.netDepth+14));
       // A hint can change wings twice in one stride. Only widen for a
       // settled option. Keep the existing limits for the ball and goal.
       const option=attacking&&s.owner===s.user&&!shot&&!pass&&!s.kickoffTaker&&
@@ -333,23 +367,22 @@ window.Broadcast=(()=>{
       const open=weight?project(option):null;
       let planZoom=close;
       if(open){
-        planZoom=Math.max((height<350?.69:.74)*close,Math.min(close,
+        planZoom=Math.max((height<350?.65:.70)*close,Math.min(close,
           W*.60/(Math.abs(open.x-b.x)+10),height*.56/(Math.abs(open.y-b.base)+g.height*open.k)));
         outletZoom=fromZoom+(planZoom-fromZoom)*weight;
         outletHold=.32;
-      }else outletHold=!option||reset?0:Math.max(0,outletHold-dt);
+      }else outletHold=reset||s.owner!==s.user||!attacking?0:Math.max(0,outletHold-dt);
       if(outletHold)wanted=Math.min(wanted,outletZoom);
       let limit=Math.min(934/(locked[1]-locked[0]),(height-85)/(locked[3]-locked[2]));
       let fit=Infinity;
-      if(handover&&pass?.from?.team){
+      if(handover&&!receiving){
         // Open up for a defensive switch. Interpolate the visible distance
         // on the pitch (1 / zoom) in step with the defender's arrival.
         const span=Math.max(b.base+6,u.y+5)-Math.min(b.y-6,u.y-19*u.k);
         fit=Math.min(934/(Math.abs(b.x-u.x)+14),(height-85)/span);
-        const weight=.7*blend+.3*t;
+        const weight=(.7*blend+.3*t)*(1-.24*t*(1-t));
         limit=Math.min(limit,1/(weight/start.zoom+(1-weight)/fit));
       }
-      const mix=rate=>reset?1:1-Math.exp(-rate*dt);
       // Frame a pass once. Do not keep zooming back in as its remaining
       // length decreases, or refocus on every one-touch pass.
       if(reset)hold=0;
@@ -373,13 +406,14 @@ window.Broadcast=(()=>{
         const want=hi-lo>2*safe?(hi+lo)*.5:clamp(aim,hi-safe,lo+safe);
         // Two low-pass stages give both release and reception a gradual
         // change in speed. Keep the existing hard bounds for the live ball.
+        const pan=mix(10.2);
         // The pad correction also moves the view left as the right
         // post enters. Ease the lead before the existing ball clamps.
-        const next=reset?want:focus[axis]+(want-focus[axis])*mix(10);
+        const next=reset?want:focus[axis]+(want-focus[axis])*pan;
         const approaching=axis==='x'&&padX<W&&attacking&&focus.posts&&!reset&&
-          !s.setPiece&&!s.drill&&s.phase==='play'&&!shot&&s.aim?.kind!=='shoot';
+          !s.setPiece&&!s.drill&&s.phase==='play'&&!shooting;
         focus[axis]=approaching?Math.min(next,focus[axis]+dt*720/zoom):next;
-        let center=prev+(focus[axis]-prev)*mix(10);
+        let center=prev+(focus[axis]-prev)*pan;
         if(fit<zoom){
           // A wide screen can reveal the whole pitch during a switch.
           // Ease toward the available crop before the pitch edge forces it.
@@ -392,25 +426,20 @@ window.Broadcast=(()=>{
         const hard=(size*.5-25)/zoom;
         return 2*r>=extent?extent/2:clamp(clamp(center,hardHi-hard,hardLo+hard),r,extent-r);
       };
-      // A turnover reverses the attacking lane, not the moving ball.
-      // Cross-fade just the directional lead over the first few strides
-      // instead of moving the aim point by 60 pitch units in one frame.
-      // The ball, defender and goal constraints above stay live.
-      const side=attacking?1:-1;
-      focus.side=reset||s.phase!=='play'||s.setPiece||s.kickoffTaker?side:
-        focus.side+(side-focus.side)*mix(10);
-      const dx=focus.side*Math.min(30,Math.abs(s.ball.x-goal)*.2);
+      const dx=focus.side*Math.min(30,line*.2);
       // Let a short pass travel across the picture. On longer passes look
-      // up to 160 ms ahead, fading the lead away before contact.
+      // up to 175 ms ahead, fading the lead away before contact.
       const lead=pass?clamp((pass.range-40)/100,0,1):0;
-      const ahead=pass?Math.min(.16*lead,pass.elapsed,Math.hypot(pass.x-s.ball.x,pass.y-s.ball.y)/440):.1;
+      const ahead=pass?Math.min(.175*lead,pass.elapsed,Math.hypot(pass.x-s.ball.x,pass.y-s.ball.y)/440):.1;
       const to=s.flight&&project({x:s.ball.x+(s.flight.vx||0)*ahead,y:s.ball.y+(s.flight.vy||0)*ahead});
       const vx=to?clamp(to.x-b.x,-32,32):0,vy=to?clamp(to.y-b.base,-34,34):0;
       // Relax the forward bias on a back pass. On a lateral cut, read the
       // carrier's stride so each small touch of the ball cannot steer the pan.
       const retreat=pass?clamp(-focus.side*(pass.vx||0)/100,0,1):0;
-      const stride=s.owner===s.user&&s.phase==='play'?clamp((s.user.vy||0)*(s.tempo||1)*.13,-11,11)*u.k:0;
-      let aimX=b.x*.8+u.x*.2+dx*(1-retreat*.85)+vx;
+      const running=s.owner===s.user&&s.phase==='play';
+      const stride=running?clamp((s.user.vy||0)*(s.tempo||1)*.13,-11,11)*u.k:0;
+      const carry=running?clamp((s.user.vx||0)*(s.tempo||1)*.09,-8,8)*u.k:0;
+      let aimX=b.x*.8+u.x*.2+dx*(1-retreat*.85)+vx+carry;
       let aimY=b.base*.55+b.y*.23+u.y*.22-11+vy+stride;
       if(open){
         // Compose once at the target scale so easing the zoom cannot
@@ -430,9 +459,19 @@ window.Broadcast=(()=>{
         const gap=((focus.x-aimX)*x+(focus.y-aimY)*y)/Math.max(1,x*x+y*y);
         if(gap>0){aimX+=gap*x;aimY+=gap*y}
       }
-      const cx=frame(prevX,aimX,W,W,left,right,locked[0],locked[1],54,'x');
-      const cy=frame(prevY,aimY,height,H,top,bottom,locked[2],locked[3],62,'y');
-      tx=W/2-cx*zoom;ty=height/2-cy*zoom;
+      focus.cx=frame(prevX,aimX,W,W,left,right,locked[0],locked[1],54,'x');
+      focus.cy=frame(prevY,aimY,height,H,top,bottom,locked[2],locked[3],62,'y');
+      // Round off changes in velocity at the crop boundaries. Never let
+      // this final correction feed back into the next frame's steering.
+      const smooth=reset||s.phase!=='play'||s.setPiece||s.kickoffTaker?0:Math.exp(-dt*43);
+      const finish=(old,center,size,extent,lo,hi)=>{
+        const r=size/(2*zoom),edge=(size*.5-13)/zoom;
+        const room=Math.min(center-r,extent-r-center);
+        const eased=center+(old-center)*smooth*clamp(room*zoom/65,0,1);
+        return 2*r>=extent?extent/2:clamp(clamp(eased,hi-edge,lo+edge),r,extent-r);
+      };
+      tx=W/2-finish(oldX,focus.cx,W,W,b.x-6,b.x+6)*zoom;
+      ty=height/2-finish(oldY,focus.cy,height,H,b.y-6,b.base+6)*zoom;
     }
     function framePlay(s,dt,reset){
       const fit=Math.min(1,height/H);
@@ -590,6 +629,7 @@ window.Broadcast=(()=>{
       const dt=clamp(t-last,0,Math.min(limit,.08));
       flight=pass;
       last=t;
+      const lastScale=zoom*fitPad;
       framePlay(s,dt,reset);
       if(show){
         const q=point(s.goalHero),z=zoom*fitPad;
@@ -598,32 +638,41 @@ window.Broadcast=(()=>{
             Math.hypot(s.goalHero.x-s.ball.x,s.goalHero.y-s.ball.y)<42*window.PitchScale.unit};
         return goalShot(s);
       }
-      // Clear the touch pad immediately but release its correction slowly.
-      // Keep it independent of the camera pan, including on a quick return pass.
+      // Keep the ball clear immediately. Reserve room for the post and
+      // newly selected players gradually, separate from the camera pan.
       if(padX===W){fitPad=1;return}
-      fitPad=full&&!reset&&mode==='follow'?1-(1-fitPad)*Math.exp(-dt*3):1;
-      function clear(p,post=false){
+      const ease=full&&!reset&&mode==='follow';
+      const userLimit=ease&&s.eleven&&handover&&dt>0?fitPad-1.04*dt:0;
+      // The pan already zooms out on long passes. Budget the remaining
+      // scale change for the post, without compromising ball clearance.
+      const goalLimit=ease&&s.eleven&&!s.setPiece&&s.phase==='play'&&dt>0?
+        Math.max(fitPad-(s.flight?.kind==='shot'&&s.ball.x>690?1.1:.68)*dt,
+          Math.min(fitPad,lastScale/zoom*Math.exp(-dt*1.17))):0;
+      fitPad=ease?1-(1-fitPad)*Math.exp(-dt*3):1;
+      function clear(p,post=false,minimum=0){
         const q=project(p),x=q.x*zoom+tx,y=q.y*zoom+ty;
-        if(x<=padX||y<=padY)return;
+        const anticipate=post&&s.eleven&&mode==='follow';
+        const margin=anticipate?10:s.eleven&&p===s.ball?s.radius*q.k*zoom+3:0;
+        if(x<=padX-margin||y<=padY-margin)return;
         // Ease the correction out as a post leaves the camera.
         const edge=Math.max(x-W,y-height);
-        const anticipate=post&&s.eleven&&mode==='follow';
         const a=clamp(edge/Math.max(330,2*(W-padX)),0,1);
         const outside=anticipate?a*a*(3-2*a):clamp(edge/120,0,1);
-        const scale=anticipate?Math.max(padX/Math.min(x,W),padY/Math.min(y,height)):Math.max(padX/x,padY/y);
+        const scale=Math.max((padX-margin)/(anticipate?Math.min(x,W):x),
+          (padY-margin)/(anticipate?Math.min(y,height):y));
         // The right post is behind play while defending. Fade its
         // correction back in with the attacking lead after a turnover.
         // Ball and player clearance always applies in full.
         const weight=anticipate&&s.phase==='play'&&!s.setPiece&&!s.kickoffTaker?
           (s.possession===1?0:clamp((1+focus.side)*.52,0,1)**3):1;
-        fitPad=Math.min(fitPad,1-weight*(1-scale)*(1-outside));
+        fitPad=Math.min(fitPad,Math.max(minimum,1-weight*(1-scale)*(1-outside)));
       }
       const g=window.PitchScale;
-      if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423},true);
+      if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423},true,goalLimit);
       // A fixed view must stay still even when a player takes a corner.
       if(mode!=='wide'){
         clear(s.ball);
-        if(s.user!==flight?.receiver)clear(s.user);
+        if(s.user!==flight?.receiver)clear(s.user,false,userLimit);
       }
     }
     const lens={point,inverse,move,viewport,get height(){return height},get zoom(){return zoom*fitPad},get x(){return tx*fitPad},get y(){return ty*fitPad},

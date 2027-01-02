@@ -14,6 +14,7 @@ window.MatchLens3D=(()=>{
     let ox=500,oy=320,focal=1190,height=640,cx=0,cy=0,cz=0;
     let tilt=.55,yaw=0,distance=55;
     let correction=1,panX=0,panY=0,previous,last=0,scale=1,touchZoom=1;
+    let aimX=0,aimY=0,aimScale=1;
     function aim(){
       const a=Math.sin(yaw),b=Math.cos(yaw),c=Math.cos(tilt),d=Math.sin(tilt);
       right[0]=b;right[1]=0;right[2]=a;
@@ -121,10 +122,14 @@ window.MatchLens3D=(()=>{
         // a little and pan using a limited acceleration on a hand-off.
         const ball=point(s.ball,(s.ball.z||0)+P.ball);
         let shiftX=0,shiftY=0,room=1;
+        let left=ball.x,right=ball.x,top=ball.y,bottom=ball.y,user;
         if(active){
           const q=point(s.user),b=base.point(s.user);
-          if(q.d>1&&b.x/fit2D>-80&&b.x/fit2D<1080&&b.y/fit2D>-80&&b.y/fit2D<height+80){
+          if(q.d>1&&b.x/fit2D>-175&&b.x/fit2D<1175&&b.y/fit2D>-175&&b.y/fit2D<height+175){
             const head=Math.min(59,P.height*q.k),dx=q.x-ball.x,dy=q.y-ball.y;
+            user=q;
+            left=Math.min(left,q.x);right=Math.max(right,q.x);
+            top=Math.min(top,q.y-head);bottom=Math.max(bottom,q.y);
             room=clamp(Math.min((1000-86)/Math.max(1,Math.abs(dx)),
               (height-67-head)/Math.max(1,Math.abs(dy))),.78,1);
             const frame=(z,lo,hi)=>clamp(z,lo,hi)-z;
@@ -132,33 +137,52 @@ window.MatchLens3D=(()=>{
             shiftY=frame(ball.y+room*dy,22+head,height-30);
           }
         }
-        // Reserve the near end of an attack before the kick. The
-        // director may already see the goal while yaw is hiding a post.
+        // Reserve both posts before a shot. With yaw the nearer upright
+        // can be a full player width outside the picture even when the
+        // centre of the goal is visible in the ground projection.
         const shot=s.flight?.kind==='shot';
         const team=shot?s.flight.from.team:s.possession;
-        if(!fixed&&team!=null){
-          const goal={x:team?P.left:P.right,y:P.mid};
-          const q=point(goal),b=base.point(goal);
-          if(b.x/fit2D>-82&&b.x/fit2D<1082&&q.d>.2){
-            const x=q.x+shiftX,dx=q.x-ball.x;
-            const weight=shot?1:clamp(Math.min(b.x/fit2D+82,1082-b.x/fit2D)/95);
-            const fit=dx<0?(ball.x+shiftX-45)/-dx:(955-ball.x-shiftX)/dx;
-            if(x<45||x>955)room=Math.min(room,blend(1,clamp(fit,.81,1),weight));
+        const x=team?P.left:P.right,range=Math.abs(s.ball.x-x);
+        let lead=clamp((254-range)/68);
+        if(!fixed&&(shot||s.aim?.kind==='shoot')){
+          const goal=base.point({x,y:P.mid}).x/fit2D;
+          lead=Math.max(lead,clamp((825-Math.abs(goal-500))/320));
+        }
+        const interest=fixed||team==null||s.flight?.parriedBy?0:
+          s.setPiece?.kind==='corner'?1:lead*lead*(3-2*lead);
+        if(interest){
+          const bar=point({x,y:P.goalTop},P.goalHeight);
+          const post=point({x,y:P.goalBottom});
+          const corner=point({x,y:P.goalBottom},P.goalHeight);
+          left=Math.min(left,bar.x,post.x,corner.x);right=Math.max(right,bar.x,post.x,corner.x);
+          top=Math.min(top,bar.y);bottom=Math.max(bottom,post.y);
+          const fit=clamp(Math.min(896/(right-left),(height-68)/(bottom-top)),.74,1);
+          room=Math.min(room,blend(1,fit,interest));
+          const frame=(old,v,lo,hi,size,pad)=>{
+            const a=pad-v+(v-lo)*room,b=size-pad-v+(v-hi)*room;
+            return blend(old,a>b?(a+b)/2:clamp(old,a,b),interest);
+          };
+          shiftX=frame(shiftX,ball.x,left,right,1000,52);
+          shiftY=frame(shiftY,ball.y,top,bottom,height,34);
+          if(user&&(!shot||range>235)&&!s.setPiece){
+            const px=blend(ball.x,user.x,Math.max(scale,room));
+            shiftX=clamp(shiftX,54-px,946-px);
           }
         }
+        // Limit the target's velocity first. The second stage rounds off
+        // its arrival and departure at the boundary of the frustum.
+        const rate=reset?1:1-Math.exp(-30*dt);
         const follow=(old,target,speed)=>reset?target:old+
-          clamp((target-old)*(1-Math.exp(-16*dt)),-speed*dt,speed*dt);
-        panX=follow(panX,shiftX,600);panY=follow(panY,shiftY,530);
-        scale=follow(scale,room,.65);
+          clamp((target-old)*rate,-speed*dt,speed*dt);
+        aimX=follow(aimX,shiftX,shot&&range>235?340:675);
+        aimY=follow(aimY,shiftY,590);
+        aimScale=follow(aimScale,room,.75);
+        panX=blend(panX,aimX,rate);panY=blend(panY,aimY,rate);
+        scale=blend(scale,aimScale,rate);
         if(!fixed){
           ox=ball.x+(ox-ball.x)*scale+clamp(panX,38-ball.x,962-ball.x);
           oy=ball.y+(oy-ball.y)*scale+clamp(panY,32-ball.y,height-30-ball.y);
           focal*=scale;
-          if(shot){
-            const post=point({x:team?P.left:P.right,y:P.mid});
-            const bx=point(s.ball,(s.ball.z||0)+P.ball).x;
-            ox+=clamp(clamp(post.x,17,983)-post.x,34-bx,966-bx);
-          }
         }
         // In landscape the virtual pad owns the lower right corner.
         // Pull back around the upper left, jointly scaling the WebGL
@@ -166,26 +190,26 @@ window.MatchLens3D=(()=>{
         let fit=1,ballFit=1;
         if(base.padX<1000){
           const edge=base.padX-19,bottom=base.padY-17;
-          const clear=(q,strict)=>{
+          const clear=(q,strict,weight=1)=>{
             if(q.d<.2||q.x<=edge||q.y<=bottom)return;
             let required=Math.max(edge/q.x,bottom/q.y);
             if(!strict){
               const u=clamp(Math.max(q.x-1000,q.y-height)/86);
               required=blend(required,1,u*u*(3-2*u));
             }
-            fit=Math.min(fit,required);
+            fit=Math.min(fit,blend(1,required,weight));
             if(strict)ballFit=Math.min(ballFit,required);
           };
           if(fixed)clear(point({x:P.right+P.netDepth/2,y:P.goalBottom}),true);
           else{
             clear(point(s.ball,(s.ball.z||0)+P.ball),true);
             if(active)clear(point(s.user),false);
-            if(s.flight?.kind==='shot')clear(point({x:s.flight.from.team?P.left:P.right,y:P.mid}),true);
+            if(interest&&!team)clear(point({x,y:P.goalBottom}),false,interest);
           }
         }
         // Never snap the entire shot to a newly selected defender.
         // Ball clearance stays immediate, the rest eases into the cut.
-        correction=reset?fit:Math.min(ballFit,Math.max(correction-.8*dt,
+        correction=reset?fit:Math.min(ballFit,Math.max(correction-.84*dt,
           Math.min(fit,1-(1-correction)*Math.exp(-3*dt))));
         ox*=correction;oy*=correction;focal*=correction;
       }else previous=null;
