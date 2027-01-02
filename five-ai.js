@@ -12,6 +12,30 @@ window.FiveAI=(()=>{
     {x:local(p,clamp(x,pitch.left+2,pitch.right-2)),y:clamp(y,pitch.top+2,pitch.bottom-2),speed}:
     {x:local(p,clamp(x,100,900)),y:clamp(y,102,586),speed};
   const level=s=>clamp(s.level,0,2);
+  // How well set was the keeper when the boot struck the ball? Sample
+  // once, before the ball moves. No shot target, charge or velocity input.
+  function sight(s,p){
+    const b=s.ball,m=pitch.unit,gx=p.team?pitch.right:pitch.left;
+    const depth=Math.abs(gx-b.x),range=Math.hypot(depth,b.y-mid)/m;
+    // A point-blank finish leaves little time. From further out the
+    // keeper already has time to set his feet during flight.
+    const time=clamp((range-10)/4,0,1)*clamp((21-range)/3.6,0,1);
+    const offset=Math.abs(p.y-mid-(b.y-mid)*Math.abs(p.x-gx)/Math.max(m,depth))/m;
+    const balance=clamp(1-Math.hypot(p.vx,p.vy)/(4*m),0,1);
+    const set=time*balance*clamp((1.8-offset)/1.35,0,1);
+    if(!set)return 0;
+    const dx=p.x-b.x,dy=p.y-b.y,d2=dx*dx+dy*dy;
+    if(d2<m*m)return 0;
+    let view=1;
+    for(const team of s.teams)for(const q of team){
+      if(q===p||q===s.owner)continue;
+      const x=q.x-b.x,y=q.y-b.y,t=(x*dx+y*dy)/d2;
+      if(t<=0||t>=1)continue;
+      const gap=Math.hypot(x-t*dx,y-t*dy)/m;
+      view=Math.min(view,clamp((gap-.45)/.55,0,1));
+    }
+    return view*set;
+  }
   // A keeper can adjust his angle before the kick. React to the actual
   // flight only after the reaction delay, with no knowledge of the aim input.
   function keeper(s,p){
@@ -42,7 +66,8 @@ window.FiveAI=(()=>{
         // The wall briefly obscures a direct shot on its side.
         const screened=f.wall&&Math.sign(f.y-mid)===-Math.sign(p.y-mid);
         const extra=screened?(p.team?[.23,.18,.11][skill]:.15):0;
-        if(f.elapsed<delay+extra)return {x:p.x,y:p.y,speed:0};
+        const early=.05*(f.sight||0)*(p.team?[1,.7,.4][skill]:.35);
+        if(f.elapsed<Math.max(.135,delay+extra-early))return {x:p.x,y:p.y,speed:0};
         // Read a dipping shot after the usual reaction delay. A keeper
         // several metres off the line has to drop under a high ball, not
         // simply shuffle across while it flies overhead. Use only the
@@ -605,6 +630,17 @@ window.FiveAI=(()=>{
     }
     return result;
   }
+  // Read the same lead, weight and runner velocity as the actual kick.
+  // A free lane to the receiver's feet says little about the space beyond.
+  function roomBehind(s,q,power,skill){
+    const m=pitch.unit,t=window.Five.throughPoint(s,q,power);
+    if(!t||q.x-t.x<3*m||q.vx>2.5*m)return false;
+    // Allow the keeper time to come out, especially on a long diagonal.
+    // This is a judgement at release. No change to speed or interception.
+    const time=Math.max(dist(t,s.ball)/(17*m),dist(t,q)/(7.4*m));
+    if(dist(t,s.teams[0][0])<(1.4+3.25*time)*m)return false;
+    return gap(s,t.x,t.y,false)>(skill===2?3.2:2)*m;
+  }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
     const speed=s.eleven?(s.kid?[116,132,148]:[123,144,164])[skill]:(s.kid?[86,94,131]:[106,112,156])[skill];
@@ -640,8 +676,15 @@ window.FiveAI=(()=>{
       }
       const threshold=(pressured?6:102)-Math.min(50,s.held*22);
       if(pick&&value>threshold){
-        const through=pick.x>293&&b.x-pick.x>38&&gap(s,pick.x-95,pick.y,false)>46&&s.random()<.22+.14*skill;
-        return {kind:'pass',receiver:pick,through,power:.38+skill*.11+s.random()*.28};
+        const long=pick.x>293&&b.x-pick.x>38&&gap(s,pick.x-95,pick.y,false)>46&&s.random()<.22+.14*skill;
+        const power=.38+skill*.11+s.random()*.28;
+        let through=long;
+        if(s.eleven){
+          const m=pitch.unit,depth=(pick.x-pitch.left)/m;
+          const central=depth>15&&depth<34&&Math.abs(pick.y-mid)<13*m&&b.x-pick.x>4*m;
+          through=(long||central)&&roomBehind(s,pick,power,skill);
+        }
+        return {kind:'pass',receiver:pick,through,power};
       }
     }
     // Probe a few short dribble lanes. Retain the current heading if two
@@ -659,5 +702,5 @@ window.FiveAI=(()=>{
     }
     return {kind:'carry',x,y,speed};
   }
-  return {target,attack,mark};
+  return {target,attack,mark,sight};
 })();

@@ -108,11 +108,35 @@
     const top=g.goalTop-g.postR,bottom=g.goalBottom+g.postR;
     const height=g.goalHeight+g.postR;
     const scored=s.phase==='goal'&&s.scorer===1-side;
-    const ripple=scored&&!reduced?(s.net?.ripple||0):0;
+    const waves=scored&&!reduced&&s.net?.waves;
+    const sources=[];
+    if(waves)for(let i=0;i<16;i+=4){
+      const u=waves[i],v=waves[i+1],age=waves[i+2],strength=waves[i+3];
+      if(strength<.03||age>=1.1)continue;
+      const z=i===4?1:v,d=i===0?1:i===4?v:u;
+      sources.push({age,amp:g.unit*.93*(1-Math.exp(-strength/17)),
+        depth:d*(1-.22*z)*g.netDepth,y:i<8?top+u*(bottom-top):i===8?top:bottom,
+        height:z*height,back:i===0,roof:i===4,side:i===8?-1:1});
+    }
     function point(y,d,z){
-      const pushed=d*ripple*Math.max(0,1-Math.abs(y-s.ball.y)/24);
-      const p=pt({x:x+dir*(d*g.netDepth+pushed),y});
-      return {x:p.x,y:p.y-z*height*p.k};
+      const depth=d*g.netDepth,h=z*height;
+      let dx=0,dy=0,dz=0;
+      if(sources.length&&d&&z){
+        // Both strands at a knot share a displacement, including seams
+        // around the roof. The frame and ground anchors cannot move.
+        const pin=Math.min(1,d/.31,z/.24);
+        for(const w of sources){
+          const distance=Math.hypot(depth-w.depth,y-w.y,h-w.height)/g.unit;
+          const t=w.age-distance/21;
+          if(t<=0)continue;
+          const pull=pin*w.amp*Math.sin(t*23)*Math.exp(-6.2*t-1.18*distance);
+          if(w.back)dx+=pull;
+          else if(w.roof)dz+=pull;
+          else dy+=w.side*pull;
+        }
+      }
+      const p=pt({x:x+dir*(depth+dx),y:y+dy});
+      return {x:p.x,y:p.y-(h+dz)*p.k};
     }
     const edge=(p,q)=>{c.moveTo(p.x,p.y);c.lineTo(q.x,q.y)};
     const stroke=(color,w)=>{c.strokeStyle=color;c.lineWidth=w;c.stroke()};
@@ -129,19 +153,39 @@
     stroke('#152530aa',Math.max(1,1.1*a.k));
     c.beginPath();
     const count=a.k>1.6?28:14;
-    for(let i=0;i<=count;i++){
-      const y=top+(bottom-top)*i/count;
-      const ridge=point(y,.78,1);
-      edge(point(y,0,1),ridge);
-      edge(ridge,point(y,1,0));
-    }
-    for(let j=0;j<=count/4;j++){
-      const z=j*4/count;
-      edge(point(top,.78*z,1),point(bottom,.78*z,1));
-      edge(point(top,1-.22*z,z),point(bottom,1-.22*z,z));
-      for(const y of [top,bottom]){
-        edge(point(y,z,0),point(y,.78*z,1));
-        edge(point(y,0,z),point(y,1-.22*z,z));
+    const rows=Math.ceil(count/4);
+    if(sources.length){
+      // Evaluate only the scored net during an impact, once per knot,
+      // with a single row of scratch space for the vertical strands.
+      const last=[];
+      const panel=(cols,knot)=>{
+        for(let j=0;j<=rows;j++){
+          for(let i=0;i<=cols;i++){
+            const p=knot(i/cols,j/rows);
+            if(i)edge(last[i-1],p);
+            if(j)edge(last[i],p);
+            last[i]=p;
+          }
+        }
+      };
+      panel(count,(u,z)=>point(top+u*(bottom-top),1-.22*z,z));
+      panel(count,(u,d)=>point(top+u*(bottom-top),.78*d,1));
+      for(const y of [top,bottom])panel(rows,(d,z)=>point(y,d*(1-.22*z),z));
+    }else{
+      for(let i=0;i<=count;i++){
+        const y=top+(bottom-top)*i/count;
+        const ridge=point(y,.78,1);
+        edge(point(y,0,1),ridge);
+        edge(ridge,point(y,1,0));
+      }
+      for(let j=0;j<=rows;j++){
+        const z=j/rows;
+        edge(point(top,.78*z,1),point(bottom,.78*z,1));
+        edge(point(top,1-.22*z,z),point(bottom,1-.22*z,z));
+        for(const y of [top,bottom]){
+          edge(point(y,z,0),point(y,.78*z,1));
+          edge(point(y,0,z),point(y,1-.22*z,z));
+        }
       }
     }
     stroke('#f5faff92',Math.max(.56,a.k*.23));

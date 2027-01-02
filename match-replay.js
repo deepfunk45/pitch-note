@@ -18,12 +18,16 @@ window.MatchReplay=(()=>{
           feetOnly:p.feetOnly,throwIn:p.throwIn,celebrate:p.celebrate};
       }
     }
-    const {x,y,z,angle}=s.ball;
+    const {x,y,z,angle}=s.ball,f=s.flight;
     return {at,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
-      owner:s.players.indexOf(s.owner),flight:s.flight?.kind,team:s.flight?.from?.team};
+      waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
+      load:s.aim&&s.user===s.owner?s.aim.power:0,
+      flight:f?.kind,team:f?.from?.team,pass:f?.kind==='pass'?{
+        receiver:s.players.indexOf(f.receiver),elapsed:f.elapsed,duration:f.duration,
+        vx:f.vx,vy:f.vy,loft:f.loft}:null};
   }
   function recorder(s){
-    const squad=s.players.map(({num,slot,gk,team,eleven})=>({num,slot,gk,team,eleven}));
+    const squad=s.players.map(({num,slot,gk,team,eleven,reach})=>({num,slot,gk,team,eleven,reach}));
     const clips=new Map();
     let at=0,frames=[],lastFlight,lastOwner,active;
     function tick(){
@@ -46,6 +50,7 @@ window.MatchReplay=(()=>{
       // Capture touches between the regular 30 Hz samples. Sample the
       // rebound at 60 Hz while the ball is stretching the net.
       if(age<=tail&&(!frames.length||(active?age%2:at%interval)===0||
+          (active&&s.net?.waves&&!frames.at(-1).waves)||
           lastOwner!==s.owner||lastFlight!==s.flight)){
         frames.push(sample(s,at));
         // Hard cap even if many touches happen between normal samples.
@@ -103,6 +108,11 @@ window.MatchReplay=(()=>{
       const blend=(x,y)=>lerp(x,y,k);
       const players=squad.map((p,j)=>{
         const q={...p,...a.special[j]};
+        const contact=b.special[j]?.contact;
+        if(q.contact&&contact){
+          q.contact={x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
+            z:blend(q.contact.z||0,contact.z||0)};
+        }
         let n=j*keys.length;
         for(const key of keys){
           // A new kick or trap begins on contact, never in advance of it.
@@ -116,10 +126,21 @@ window.MatchReplay=(()=>{
       const u=path[i],v=path[i+1]||u;
       const replay=reduced?{x:500,y:320,zoom:1}:
         {x:blend(u.x,v.x),y:blend(u.y,v.y),zoom:blend(u.zoom,v.zoom)};
-      const goal=at>=line;
+      const goal=at>=line,waves=a.waves?.slice();
+      // A panel at rest must stay still right up to its first impact.
+      if(waves&&b.waves)for(let j=0;j<waves.length;j+=4){
+        if(waves[j+3]>0&&b.waves[j+3]>0&&b.waves[j+2]>=waves[j+2])
+          for(let i=j;i<j+4;i++)waves[i]=blend(waves[i],b.waves[i]);
+      }
+      // Restore the incoming ball cues so the receiver opens up before
+      // contact. Never expose the recorded players to live input or AI.
+      const flight=a.flight?{kind:a.flight,from:{team:a.team}}:null;
+      if(a.pass)Object.assign(flight,a.pass,{receiver:players[a.pass.receiver],
+        elapsed:a.pass.elapsed+(at-a.at)/hz});
       const scene={eleven,kid,radius,players,replay,ball,phase:goal?'goal':'replay',
-        phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple)},
-        owner:players[a.owner],flight:a.flight?{kind:a.flight,from:{team:a.team}}:null};
+        phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple),waves},
+        owner:players[a.owner],flight,user:a.load?players[a.owner]:null,
+        aim:a.load?{power:b.load?blend(a.load,b.load):a.load}:null};
       paint(scene,1+(at-first)/hz,reduced);
     }
     return {duration,draw,resize:paint.resize};

@@ -118,6 +118,8 @@
 - ボールに寄せる選手と、その後ろでゴールへの道をふさぐ選手が分担します。守備側は相手の位置と速度を見て動き、抜かれたら次の選手が対応します。11対11のゴール前ではサイドバックも内側に戻るため、逆サイドを使うとスペースを作れます。
 - 11対11では、タッチライン際まで相手が寄せてきます。サイドを走り続けると、1人目が進路に入り、2人目が中央への切り込みに備えます。相手が外へ出たら、内側の味方に預けて、その相手の背後でリターンパスを受けるワンツーを狙えます。
 - 11対11の「やさしい」では、運んでいる途中でも相手が寄せてきたらパス先の候補を表示します。相手を引きつけて横に預け、パスを出した選手が前に走ったら返してみましょう。足元ならパス、相手の背後の空間へ出すならスルーを使います。
+- 相手もゴール前で味方が走り込む先を見てスルーパスを出します。中央に空間があるときは、パスの出し手を追うより先に、DFを切り替えて受け手とゴールの間に入ると防ぎやすくなります。
+- 11対11の流れの中では、ゴールに背を向けたまま方向を指定せずに打つと、補助で狙う位置が少し中央に寄ります。ゴールを向いてから打つか、スティックでコースを決めましょう。GKは両足が止まってボールがよく見えると、早く反応できます。
 - フリーで抜け出したら、飛び出してくるGKの位置を見てシュートか横パスを判断します。「通常」ではパスの回数に条件はありません。遠くから頭上を狙うシュートには、11対11のGKが球の高さと速度を見てゴールラインまで下がります。11対11では、走るスピード、横向きの勢い、相手との距離がキックの強さや方向に影響します。強引なシュートが浮くときは、ダッシュを離して体勢を整えます。
 
 - [パス必須で試合をする（こども）](https://deepfunk45.github.io/pitch-note/?v=24#match/tactics/pass) ／ [大人](https://deepfunk45.github.io/pitch-note/?v=24#match/intro/pass)。「シュート条件」で「パス必須」（こどもは「シュート」で「パスしてから」）を選ぶと、自分でパスを出して味方が受けた後にシュートできます。スルーと浮き球も有効です。相手がボールを奪うか、プレーが切れたら、もう一度パスを通しましょう。GKの自動パスは数えません。PKと個別練習は対象外です。攻撃の設定は大人とこどもで別々に保存します。
@@ -270,6 +272,7 @@ node impact-test.mjs
 node body-physics-test.mjs
 node ball-control-test.mjs
 node net-physics-test.mjs
+node net-view-test.mjs
 node aerial-test.mjs
 node aerial-view-test.mjs
 node match-actions-test.mjs
@@ -285,6 +288,9 @@ node five-test.mjs
 node five-motion-test.mjs
 node broadcast-test.mjs
 node five-ai-test.mjs
+node cpu-through-test.mjs
+node keeper-sight-test.mjs
+GUIDED_GRID=1 node guided-finish-test.mjs
 node five-input-test.mjs
 node shooting-test.mjs
 node play-touch-test.mjs

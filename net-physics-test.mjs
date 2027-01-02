@@ -28,6 +28,7 @@ for(const team of [0,1]){
   // A hard finish travels freely, stretches the back and returns slowly.
   const hard=shot(team,31);
   run(hard,4,b=>{assert(dir*b.vx>30*m);assert.equal(hard.net.ripple,0)});
+  assert.equal(hard.net.waves,undefined);
   let deepest=0,rebound=0,ripple=0;
   run(hard,188,b=>{
     deepest=Math.max(deepest,depth(hard));
@@ -35,16 +36,23 @@ for(const team of [0,1]){
     ripple=Math.max(ripple,hard.net.ripple);
   });
   assert(deepest>1.85*m&&rebound<0&&rebound>-3*m&&ripple>0);
+  const w=hard.net.waves;
+  assert.equal(w.length,16);assert.equal(w[0],.5);
+  assert(w[1]<.06&&w[2]>1&&w[3]>25&&w.slice(4).every(v=>v===0));
   assert(speed(hard.ball)<1e-6&&Math.abs(hard.net.ripple)<.01);
   // A slow roll may never reach the mesh.
   const slow=shot(team,1);
   run(slow,190,b=>{assert(dir*b.vx>=0);assert.equal(slow.net.ripple,0)});
   assert(speed(slow.ball)===0&&depth(slow)<.5*m);
+  assert.equal(slow.net.waves,undefined);
   for(const side of [-1,1]){
     const wide=shot(team,3,side*10,0,.9,side*3.1);
     let sideHit=false;
     run(wide,330,b=>{if(b.vy*side<0&&depth(wide)<m)sideHit=true});
     assert(sideHit&&speed(wide.ball)<1e-5);
+    const k=side<0?8:12,hit=wide.net.waves;
+    assert(hit[k]<.4&&hit[k+1]>.3&&hit[k+1]<.5&&hit[k+3]>8);
+    assert.equal(hit[side<0?15:11],0);
     run(shot(team,38,side*14,5,2.21,side*3.54),200);
   }
   // A rising ball can strike the roof before the rear. A falling ball
@@ -52,6 +60,13 @@ for(const team of [0,1]){
   const roof=shot(team,5,0,10,1);
   run(roof,25);
   assert(roof.ball.vz<0&&depth(roof)<1.3*m&&roof.net.ripple>0);
+  assert(roof.net.waves[7]>7&&roof.net.waves[3]===0);
+  const two=shot(team,7,0,10,1);
+  run(two,25);
+  const origin=two.net.waves.slice(4,6);
+  run(two,60);
+  assert.deepEqual(two.net.waves.slice(4,6),origin);
+  assert(two.net.waves[3]>0&&two.net.waves[6]>two.net.waves[2]);
   const drop=shot(team,.6,0,-2,1.7);
   let hop=false;
   run(drop,200,b=>{
@@ -63,4 +78,5 @@ for(const team of [0,1]){
 const legacy=shot(0,25);legacy.eleven=false;
 const start={...legacy.ball};NetPhysics.step(legacy,dt);
 assert.deepEqual(legacy.ball,start);
+assert.equal(legacy.net.waves,undefined);
 console.log('✓ XI net travel, damped rear and side impacts, roof, grass, containment and settling at both ends');

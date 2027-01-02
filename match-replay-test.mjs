@@ -12,11 +12,12 @@ const ctx=new Proxy({
   createLinearGradient:()=>({addColorStop:noop})
 },{get:(obj,k)=>obj[k]??noop});
 globalThis.document={createElement:()=>({getContext:()=>ctx})};
-let ball,actors=[];
+let ball,actors=[],received=false,hitNet=false;
 window.drawStadium=noop;
 window.drawFootballer=(c,p,t,k,hit,gesture)=>{
   assert(Number.isFinite(p.x+p.y+p.step+p.speed+p.dx+p.dy+k));
-  actors.push([p.x,p.y,p.num,p.kick,p.dive,gesture.reaction]);
+  if(gesture.receive>0)received=true;
+  actors.push([p.x,p.y,p.num,p.kick,p.dive,gesture.reaction,gesture.receive,gesture.load]);
 };
 window.drawMatchBall=(c,x,y,a,r)=>{
   assert(x>=0&&x<=1000&&y>=0&&y<=640&&r>0,'keep the ball in frame');
@@ -49,6 +50,12 @@ for(const xi of [true,false])for(const kid of [false,true]){
     assert(clip.frames.length>2&&clip.frames.length<=236);
     const line=clip.frames.find(f=>f.at===clip.line);
     assert(line);
+    const hit=clip.frames.find(f=>f.waves);
+    if(hit){
+      hitNet=true;
+      assert(xi&&hit.at>clip.line);
+      assert.notEqual(hit.waves,clip.frames.at(-1).waves);
+    }
     assert(clip.team?line.ball.x<85:line.ball.x>915);
     assert.equal(clip.frames.at(-1).at-clip.line,108);
     assert(clip.line-clip.frames[0].at<=484);
@@ -72,6 +79,30 @@ for(const xi of [true,false])for(const kid of [false,true]){
   assert.equal(JSON.stringify([game.goals,game.stats,game.players,game.ball]),frozen);
 }
 assert(clips>=3);
+assert(received&&hitNet,'real clips show the receiving stance and net impact');
+// Freeze one windup, a strike, then roof contact on an odd simulation
+// tick. Scrubbing from a stretched net must leave earlier frames taut.
+{
+  const s=make(true),r=MatchReplay.recorder(s);
+  F.start(s);s.kickoffTaker=null;
+  s.aim={power:.64};r.tick();
+  s.aim=null;s.owner=null;s.phase='goal';s.scorer=0;s.goals.push({team:0});
+  s.net={ripple:0};r.tick();
+  s.net.waves=new Float32Array(16);
+  s.net.waves.set([.36,.5,.006,8],4);r.tick();
+  s.net.waves[6]=.014;r.tick();
+  s.net.waves.fill(0);
+  const original=window.makeFiveField;
+  let scene;
+  window.makeFiveField=()=>s=>{scene=s};
+  const replay=MatchReplay.player(surface,r.clips.get(0));
+  window.makeFiveField=original;
+  replay.draw(5/120);
+  assert.equal(scene.net.waves[7],8);
+  assert(Math.abs(scene.net.waves[6]-.01)<1e-6);
+  replay.draw(3/120);assert.equal(scene.net.waves,undefined);
+  replay.draw(0);assert.equal(scene.aim.power,.64);assert.equal(scene.owner,scene.user);
+}
 // Intentionally extreme number of goals: retain recent highlights only.
 {
   const s=make(true),r=MatchReplay.recorder(s);

@@ -487,6 +487,14 @@ window.Five=(()=>{
     // margin fades with the height of the trap and never overrides manual aim.
     const marker=s.ballControl?.corner?.marker;
     const margin=marker?clamp(2.35-dist(b,marker)/pitch.unit,0,1)*(.88-.14*s.level)*b.z:0;
+    // A player turning away from the pass cannot pick the bottom corner
+    // quite as precisely as one with his hips already open to goal.
+    if(s.eleven&&!s.owner.team&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&!s.ballControl?.corner){
+      const distance=Math.hypot(dx,b.y-mid);
+      const facing=(s.owner.dx*dx+s.owner.dy*(mid-b.y))/distance;
+      const cushion=.38*pitch.unit*clamp((.7-facing)/1.7,0,1)*clamp((21-distance/pitch.unit)/6,0,1);
+      return mid+side*Math.min(reach(side),offset-cushion);
+    }
     return mid+side*Math.min(reach(side),offset-margin);
   }
   function plan(s,kind,power,v,receiver,goalY){
@@ -614,6 +622,8 @@ window.Five=(()=>{
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
     if(s.eleven){
       const f=s.flight;
+      if(shot&&!restart&&!s.drill&&!s.ballControl?.corner)
+        f.sight=window.FiveAI.sight(s,s.teams[1-p.team][0]);
       if(restart==='throwIn'||a.receiver?.gk)f.noHandsFor=s.teams[p.team][0];
       Object.assign(f,{loft,vx:a.vx??f.vx,vy:a.vy??f.vy,vz:a.vz??(b.z?-pace(4):0),
         wx:a.wx??-f.vy/s.radius,wy:a.wy??f.vx/s.radius,wz:a.wz||0,
@@ -1269,5 +1279,7 @@ window.Five=(()=>{
       if(pass&&s.flight!==pass)onPassEnd();
     }
   }
-  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select,change,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice};
+  // Check the same lead and runner momentum the kick will actually use.
+  const throughPoint=(s,receiver,power)=>plan(s,'through',power,{},receiver);
+  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select,change,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
 })();
