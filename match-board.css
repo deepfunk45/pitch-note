@@ -41,6 +41,14 @@
 .five-group.inline-choice strong{font-size:13px;white-space:nowrap}
 .five-group.inline-choice div{flex:1;margin:0;min-width:0}
 .five-group.inline-choice button{font-size:13px;min-height:38px}
+.five-plan{margin-bottom:13px}
+.five-plan .five-group.inline-choice{margin-bottom:0}
+.five-plan small{display:block;margin:4px 2px 0;line-height:1.5;font-weight:600;color:#315788;font-size:clamp(11px,1.35vw,13px)}
+.five-plan .five-group button{padding-inline:2px;font-size:clamp(11px,1.4vw,13px)}
+@media(max-width:370px){
+  .five-plan .five-group.inline-choice{display:block;padding-left:0;background:transparent}
+  .five-plan .five-group.inline-choice div{margin-top:3px}
+}
 .five-title:has(.xi-switch){margin-bottom:14px}
 .five-board:has(.xi-field) .five-pair{padding-block:12px}
 .five-board:has(.xi-field) .five-badge{width:clamp(23px,3.3vw,38px)}

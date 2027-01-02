@@ -323,6 +323,15 @@ window.Broadcast=(()=>{
       ty=frame(shot.cy,q.y+height*.06/zoom,height,H);
     }
     function move(s,t,reduce,shot){
+      // Goal replays have their own deterministic framing. Seeking to the
+      // same instant must produce the same shot regardless of frame rate.
+      if(s.replay){
+        previous=s;fitPad=1;
+        zoom=s.replay.zoom;
+        tx=clamp(W/2-s.replay.x*zoom,W-W*zoom,0);
+        ty=clamp(height/2-s.replay.y*zoom,height-H*zoom,0);
+        return;
+      }
       if(shot&&!reduce)return closeUp(shot);
       const next=fixed||reduce?'wide':view(kid,s.eleven);
       const reset=s!==previous||next!==mode;

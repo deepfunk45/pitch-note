@@ -1,0 +1,128 @@
+// Save poses from the actual match. Seeking never advances the simulation,
+// repeats a random decision, dispatches an input or writes to the record.
+window.MatchReplay=(()=>{
+  'use strict';
+  const hz=120,interval=4,lead=4*hz,tail=hz*.9,limit=8;
+  const keys=['x','y','vx','vy','dx','dy','step','speed','trap','touchX','touchY',
+    'kick','recover','dive','saveAge','tackle','throwTime'];
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+  function sample(s,at){
+    const data=new Float32Array(keys.length*s.players.length);
+    const special=[];
+    let n=0;
+    for(const [i,p] of s.players.entries()){
+      for(const key of keys)data[n++]=p[key]||0;
+      if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate){
+        special[i]={strike:p.kick?p.strike:null,contact:p.contact?{...p.contact}:null,
+          feetOnly:p.feetOnly,throwIn:p.throwIn,celebrate:p.celebrate};
+      }
+    }
+    const {x,y,z,angle}=s.ball;
+    return {at,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+      owner:s.players.indexOf(s.owner),flight:s.flight?.kind,team:s.flight?.from?.team};
+  }
+  function recorder(s){
+    const squad=s.players.map(({num,slot,gk,team,eleven})=>({num,slot,gk,team,eleven}));
+    const clips=new Map();
+    let at=0,frames=[],lastFlight,lastOwner,active;
+    function tick(){
+      const goal=s.phase==='goal';
+      const stopped=s.phase!=='play'||s.kickoffTaker||s.setPiece;
+      if(!goal&&(active||stopped)){
+        // A buffered kick can start the next play before the first tick
+        // after the goal. Always detach the completed clip's array.
+        if(frames.length||active){
+          frames=[];active=null;lastOwner=lastFlight=null;at=0;
+        }
+        if(stopped)return;
+      }
+      if(goal&&!active){
+        active={frames,squad,kid:s.kid,eleven:s.eleven,radius:s.radius,team:s.scorer,line:at};
+        clips.set(s.goals.length-1,active);
+        if(clips.size>limit)clips.delete(clips.keys().next().value);
+      }
+      const age=active?at-active.line:0;
+      // Capture touches between the regular 30 Hz samples. Sample the
+      // rebound at 60 Hz while the ball is stretching the net.
+      if(age<=tail&&(!frames.length||(active?age%2:at%interval)===0||
+          lastOwner!==s.owner||lastFlight!==s.flight)){
+        frames.push(sample(s,at));
+        // Hard cap even if many touches happen between normal samples.
+        while(!active&&(frames[0].at<at-lead||frames.length>180))frames.shift();
+      }
+      lastOwner=s.owner;lastFlight=s.flight;at++;
+    }
+    return {tick,clips};
+  }
+
+  // Plan the shot from the recorded path, including a short look ahead
+  // during a cross. Decelerate the pan before the ball enters the net.
+  function framing(clip){
+    const {frames,eleven,line,team}=clip;
+    const path=frames.map(f=>{
+      const p=window.Broadcast.project(f.ball);
+      return {x:p.x,y:p.y-(f.ball.z+clip.radius)*p.k,at:f.at};
+    });
+    const post=window.Broadcast.project({x:team?85:915,y:344});
+    return path.map(p=>{
+      let x=0,y=0,total=0,minX=p.x,maxX=p.x,minY=p.y,maxY=p.y;
+      for(const q of path){
+        const d=(q.at-p.at)/hz;
+        const w=Math.max(0,1-Math.abs(d-.06)/.42);
+        if(!w)continue;
+        total+=w;x+=w*q.x;y+=w*q.y;
+        minX=Math.min(minX,q.x);maxX=Math.max(maxX,q.x);
+        minY=Math.min(minY,q.y);maxY=Math.max(maxY,q.y);
+      }
+      const finish=clamp(1-(line-p.at)/hz,0,1);
+      const push=finish*finish*(3-2*finish);
+      x=lerp(x/total,post.x+(team?26:-26),push*.54);
+      y=lerp(y/total,post.y,push*.44)-(eleven?5:17);
+      const zoom=clamp(Math.min(eleven?4.2+push*2.4:1.48+push*.62,
+        800/(maxX-minX+72),520/(maxY-minY+66)),1,7);
+      return {x:clamp(x,p.x-390/zoom,p.x+390/zoom),
+        y:clamp(y,p.y-235/zoom,p.y+235/zoom),zoom};
+    });
+  }
+
+  function player(canvas,clip){
+    const {frames,squad,team,eleven,kid,radius,line}=clip;
+    const first=frames[0].at,last=frames.at(-1).at;
+    // The last second and the net reaction play at half speed.
+    const slow=Math.max(first,line-hz),normal=(slow-first)/hz;
+    const duration=normal+2*(last-slow)/hz;
+    const path=framing(clip),paint=window.makeFiveField(canvas,kid);
+    function draw(seconds,reduced=false){
+      const t=clamp(seconds,0,duration);
+      const at=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
+      let i=0;
+      while(i+1<frames.length&&frames[i+1].at<=at)i++;
+      const a=frames[i],b=frames[i+1]||a;
+      const k=a===b?0:(at-a.at)/(b.at-a.at);
+      const blend=(x,y)=>lerp(x,y,k);
+      const players=squad.map((p,j)=>{
+        const q={...p,...a.special[j]};
+        let n=j*keys.length;
+        for(const key of keys){
+          // A new kick or trap begins on contact, never in advance of it.
+          const value=a.data[n],next=b.data[n++];
+          q[key]=(key==='kick'||key==='trap'||key==='tackle')&&next>value?value:blend(value,next);
+        }
+        return q;
+      });
+      const ball={};
+      for(const key of ['x','y','z','angle'])ball[key]=blend(a.ball[key],b.ball[key]);
+      const u=path[i],v=path[i+1]||u;
+      const replay=reduced?{x:500,y:320,zoom:1}:
+        {x:blend(u.x,v.x),y:blend(u.y,v.y),zoom:blend(u.zoom,v.zoom)};
+      const goal=at>=line;
+      const scene={eleven,kid,radius,players,replay,ball,phase:goal?'goal':'replay',
+        phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple)},
+        owner:players[a.owner],flight:a.flight?{kind:a.flight,from:{team:a.team}}:null};
+      paint(scene,1+(at-first)/hz,reduced);
+    }
+    return {duration,draw,resize:paint.resize};
+  }
+  return {recorder,player};
+})();

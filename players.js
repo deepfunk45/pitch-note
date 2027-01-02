@@ -297,6 +297,40 @@
     return {travel,rock,lift,curl:arc*(1-swing)};
   }
 
+  // Keep the release in pitch coordinates. A deflection can end a pass
+  // before the kicker finishes the swing, and a replay can be scrubbed
+  // in either direction. Neither the live ball nor the last frame is used.
+  function strikePose(p,kick,eleven,dx,dy){
+    const a=p.strike,actor=p.source||p,unit=eleven?67/1.78:35;
+    const side=a.side===-1?-1:1;
+    const shot=a.kind==='shoot',lob=a.kind==='loft';
+    const pass=!shot&&!lob,force=clamp(a.power||0);
+    const weight=smooth(kick/.66),arc=smooth((1-kick)/.34);
+    const header=a.height>1.22;
+    const z=clamp(a.height||0,0,1.22)*unit;
+    // The striking boot arrives behind the ball. The instep sweeps across
+    // on a pass, under a chipped ball, or up through a driven shot.
+    const x=(a.x||0)*unit,y=(a.y||0)*unit;
+    const reach=clamp(dx*x+dy*y-(pass?8:10),-17,21);
+    const across=clamp(dx*y-dy*x,-13,13);
+    const through=a.kind==='through';
+    const lift=through?10+4*force:pass?6+4*force:lob?23+4*force:15+9*force;
+    const extension=through?25:pass?22:29;
+    // At speed the hips travel past the support boot until it rolls off
+    // its toe. Release the plant before the leg can hyperextend.
+    const scale=eleven?1/window.PitchScale.bodyScale:1;
+    const ox=((a.ox??actor.x)-actor.x)*scale,oy=((a.oy??actor.y)-actor.y)*scale;
+    const hold=Math.min(1,15/(Math.hypot(ox,oy)||1));
+    return {side,weight,arc,header,pass,
+      drive:through?.68:pass?.5:lob?.85:.8+.2*force,
+      lean:header?6+6*arc:lob?-5:pass?2:3-5*arc,
+      rise:header?clamp((a.height+.11)*unit-56,-6,13):0,
+      forward:reach+(extension-reach)*arc,
+      across:across*(1-arc)-side*(pass?2:5)*arc,
+      lift:z*(1-arc)+Math.max(lift,z*.82)*arc,
+      plant:5+(ox*dx+oy*dy)*hold,brace:(oy*dx-ox*dy)*hold};
+  }
+
   // Project a local skeleton: forward, across the shoulders, height.
   // The stride phase comes from distance travelled, not a wall-clock loop.
   window.drawFootballer=function drawFootballer(c,p,t=0,scale=1,contact=null,pose={}){
@@ -338,26 +372,41 @@
     const salute=pose.outcome>0?reaction:0;
     const stance=gk ? (.32+ready*.68)*(1-reaction) : load*.36+meet*.3;
     const strideSpeed=pose.receive!=null ? .18 : .44-.26*meet;
-    const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-kick*.85)*(1-overhead)*(1-lunge);
+    const action=kick&&p.strike?strikePose(p,kick,eleven,dx,dy):null;
+    const footSide=action?.side||1;
+    const strike=action?.weight??kick;
+    const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-strike)*(1-overhead)*(1-lunge);
     const phase=p.step||0,wave=Math.sin(phase);
-    const stride=Math.sin(phase+.24)*run*(.36+.64*speed);
-    const turn=clamp((dx*(p.vy||0)-dy*(p.vx||0))/(Math.hypot(p.vx||0,p.vy||0)||1),-1,1)*run;
+    // Project actual momentum onto the facing axes. A change of direction
+    // starts with a braking step, often sideways or backwards, while the
+    // shoulders and gaze already face the new lane.
+    const vx=p.vx||0,vy=p.vy||0,v=Math.hypot(vx,vy);
+    const along=v?(dx*vx+dy*vy)/v:1,cross=v?(dx*vy-dy*vx)/v:0;
+    const turn=cross*run,brake=run*(1-along)*.5;
+    const stumble=cheer||contact||tossing||!p.recover?0:(1-reaction)*Math.sin(Math.PI*clamp(p.recover/.38))**2;
+    const stride=Math.sin(phase+.24)*run*(.36+.64*speed)*along;
     const windup=load*(1-kick);
-    const swing=Math.sin(Math.PI*kick*.67);
+    const nod=action?.header?strike:0;
+    const swing=action?(strike-nod)*(.68+.32*action.arc)*action.drive:Math.sin(Math.PI*kick*.67);
     const follow=Math.sin(Math.PI*kick)**2;
-    const hop=cheer&&t?Math.max(0,Math.sin(t*8+num)):0;
+    const strikeLift=action?(strike-nod)*action.lift:follow*9+3*swing;
+    // The impact height distinguishes a stooping header from a jumping
+    // one. Fold the knees for a low ball and land both feet after a rise.
+    const rise=action?nod*action.rise:0;
+    const jump=cheer&&t?Math.max(0,Math.sin(t*8+num))*7:Math.max(0,rise);
     const breath=t ? .35*Math.sin(t*3+num) : 0;
     const bounce=run*(.8+.65*speed)*Math.cos(2*phase-1.47);
     // A small shift of weight keeps stationary teammates from all holding
     // precisely the same pose. Suppress it while controlling or striking.
-    const still=cheer||contact?0:1-clamp(run+swing+windup+trap+dive+overhead+lunge);
+    const still=cheer||contact?0:1-clamp(run+strike+swing+windup+trap+dive+overhead+lunge+stumble);
     const rest=still*Math.sin(.84*t+num*1.76+team);
-    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+hop*7-1.9*windup-11*lunge-2.1*turn*turn-3.4*bow;
-    const lean=1.8+rest*1.1+run*(1.8+3.3*speed)+stance*3+windup*4.5-5*swing+
-      overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute;
-    const shift=1.4*rest-.8*stride+turn*1.6;
+    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
+      2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*3:0)-2*nod;
+    const lean=1.8+rest*1.1+run*(1.8+3.3*speed)+stance*3+windup*4.5+(action?action.lean*strike:-5*swing)+
+      overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute-6*brake+7*stumble;
+    const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing;
     let hip=project(0,shift,hipHeight);
-    let neck=project(lean,shift-1.8*swing+windup+turn*4.8,hipHeight+22+breath-.026*lean*lean);
+    let neck=project(lean,shift-footSide*1.8*swing+windup-turn*4.8,hipHeight+22+breath-.026*lean*lean);
     if(eleven&&ball&&!gk){
       // As the leading foot lands towards the camera, carry the pelvis with
       // it. Without this shift the ankle can reach the ball only by stretching.
@@ -390,28 +439,40 @@
     const legs=[],arms=[];
     // Counter-rotation of the shoulders. The shoulders open towards the
     // camera when waiting for a pass, then square up into a sprint.
-    const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)+.38*stride-.36*windup+.44*swing+.18*turn;
-    const pelvis=heading+dx*.34*(1-run)-.24*stride+.3*windup-.35*swing;
+    const opening=clamp(Math.sin(view)*meet,-1,1);
+    const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)+.38*stride-.36*windup+
+      .53*footSide*swing+.18*turn+.54*opening;
+    const pelvis=heading+dx*.34*(1-run)-.24*stride+.3*windup-.35*footSide*swing+.56*turn+.18*opening;
+    const trapSide=(p.touchY||0)*dx-(p.touchX||0)*dy<0?-1:1;
     const front=Math.sin(yaw),across=Math.cos(yaw);
     for(const side of [-1,1]){
       const step=side*wave,foot=footfall(phase,side,speed,eleven);
       const shuffle=gk&&pose.shuffle;
-      const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1);
-      const lift=run*foot.lift*(shuffle?.24:1)+
-        (side>0?follow*9+windup*12+3*swing+trap*2+lunge*1.3:0);
+      const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1-.78*brake);
+      const hitting=side===footSide;
+      const lift=jump+run*foot.lift*(shuffle?.24:1-.62*brake)+(side===trapSide?trap*2:0)+
+        (hitting?strikeLift+windup*12+lunge*1.3:0);
       const stagger=(num%5-2)*.5;
       const spread=5.5+stance*4.8-(shuffle?.4:2.6)*run+stagger*.51*(1-run)+overhead*1.1;
-      let travel=run*foot.travel+(side>0?20*swing-16*windup+24*lunge:1.7*windup-2*swing-15*lunge);
-      if(shuffle)travel=run*step*4;
-      let lateral=side*spread+turn*4.9;
-      if(shuffle)lateral+=clamp(foot.travel*.27,-5,5)*Math.sign(p.vy||1)*dx;
+      let travel=run*foot.travel*along+side*Math.abs(turn)*5+
+        (hitting?-16*windup+24*lunge:1.7*windup-15*lunge);
+      let lateral=side*spread+turn*foot.travel;
+      if(action&&!action.header){
+        travel+=strike*(hitting?action.forward:action.plant);
+        lateral+=strike*(hitting?action.across-side*spread:action.brace);
+      }else travel+=hitting?20*swing:-2*swing;
+      if(shuffle&&!action){
+        travel=run*step*4;
+        lateral=side*spread+clamp(foot.travel*.27,-5,5)*Math.sign(p.vy||1)*dx;
+      }
       // Feet stagger in the ready pose, square to the run at speed.
-      travel-=dx*side*(1-run)*(gk?6:4.5+1.4*stagger)*(1-swing)*(1-windup)*(1-lunge)*(1-overhead);
+      travel-=dx*side*(1-run)*(gk?6:4.5+1.4*stagger)*(action?1-strike:1-swing)*(1-windup)*(1-lunge)*(1-overhead);
       // Both heels stay on or behind the touchline through release.
       travel-=overhead*(5.5+side*2.6);
       const ha=offset(hip,-Math.sin(pelvis)*side*3.1,Math.cos(pelvis)*side*1.4);
-      let ankle=ground(travel+roll*1.7,lateral,3+lift+hop*7+roll*3.8);
-      let toe=ground(travel+5.6,lateral+side*(1-.75*run),1.7+lift+hop*7);
+      let ankle=ground(travel+roll*1.7,lateral,3+lift+roll*3.8);
+      const open=action?.pass&&hitting&&!action.header?strike:0;
+      let toe=ground(travel+5.6-2.1*open,lateral+side*(1-.75*run+3.4*open),1.7+lift);
       let knee;
       if(dive&&ball){
         const back=side*dx<0;
@@ -436,14 +497,14 @@
       }else{
         // The knee is the forward solution for two equal-length bones.
         // Solve before projecting so a lifted heel folds naturally.
-        const h=hipHeight-(3+lift+hop*7+roll*3.8),w=lateral-side*3.1-shift;
+        const h=hipHeight-(3+lift+roll*3.8),w=lateral-side*3.1-shift;
         const forwardFoot=travel+roll*1.7;
         const distance=Math.hypot(forwardFoot,h,w)||1;
         const bend=Math.sqrt(Math.max(0,16.7*16.7-.25*distance*distance));
         const slope=Math.hypot(h,w)||1;
         const forward=bend*slope/distance,up=bend*forwardFoot*h/(distance*slope);
         knee=offset(mid(ha,ankle),dx*forward,.56*dy*forward-up);
-        const touch=Math.max(clamp((step-.68)*3)*run,side>0?trap:0);
+        const touch=Math.max(clamp((step-.68)*3)*run*(1-trap),side===trapSide?trap:0);
         if(ball&&(!gk||p.feetOnly)&&!tossing&&touch&&height<21&&Math.hypot(bx,by)<36){
           const norm=Math.hypot(bx,by)||1;
           const near={x:bx-(r+1.8)*bx/norm,y:by-(r+1.8)*by/norm};
@@ -467,8 +528,8 @@
       const shoulder=offset(neck,-side*front*6.7,3.2+side*across*3.3);
       const armStep=-stride*side;
       const guard=gk ? (.46+.54*ready)*(1-reaction) : 0;
-      const balance=(side<0?windup+swing:lunge)+.48*meet;
-      const backswing=side>0?swing+windup:lunge;
+      const balance=(hitting?lunge:windup+swing)+.48*meet+.64*stumble+.55*nod+.32*brake;
+      const backswing=hitting?swing+windup:lunge;
       const shoulderAngle=-.18+armStep*.94-run*.29+side*.17*rest+.48*balance-.7*backswing;
       const elbowAngle=.53+run*(.72+.38*speed)+armStep*.91+.19*rest+.53*balance-.57*backswing;
       const upper=project(Math.sin(shoulderAngle)*11+guard*3,

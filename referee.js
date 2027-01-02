@@ -370,5 +370,5 @@ window.Referee=(()=>{
     }
     return {kind:'indirect',team,x,y,victim,reason:'offside',offender:who};
   }
-  return {contacts,check,benefit,outcome,setup,choose,boundary,isOffside,snapshot,offence};
+  return {contacts,check,benefit,outcome,setup,choose,boundary,offsideLine,isOffside,snapshot,offence};
 })();

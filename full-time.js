@@ -20,7 +20,7 @@ window.FullTime=(()=>{
     }
     return rows;
   }
-  function markup({s,kid,result,badge,tip,training,gamesLink,format}){
+  function markup({s,kid,result,badge,tip,training,gamesLink,format,replay}){
     const icon=window.Match.icon,txt=(a,b)=>kid?b:a;
     const title=(kid?['かった！','ひきわけ','まけたね']:['勝利','引き分け','敗戦'])[result];
     const names=['マリノス','ベイシティ'];
@@ -31,13 +31,18 @@ window.FullTime=(()=>{
       return '<div><b>'+home+'</b>'+bar(a)+'<span>'+label+'</span>'+bar(b)+'<b>'+away+'</b></div>';
     }).join('');
     const running=[0,0];
-    const goals=s.goals.map(g=>{
+    const goals=s.goals.map((g,i)=>{
       running[g.team]++;
       const time=Math.floor(g.clock/60)+':'+String(Math.floor(g.clock%60)).padStart(2,'0')+
         (g.added?' +'+g.added+txt('秒','びょう'):'');
       const member=!g.team&&window.Squad.byNum.get(g.num);
       const scorer=g.own?'オウンゴール':member?window.Squad.tag(member,kid):names[g.team]+' '+g.num+txt('番','ばん');
-      return '<li class="'+(g.team?'ft-away':'ft-home')+'">'+icon('football',14)+'<time>'+time+'</time><strong>'+running.join(' – ')+'</strong><b>'+scorer+'</b></li>';
+      const detail='<time>'+time+'</time><strong>'+running.join(' – ')+'</strong><b>'+scorer+'</b>';
+      const watch=replay?.clips.has(i)&&window.MatchReplay?.player;
+      const row=watch?'<button type="button" data-ft-watch="'+i+'" aria-label="'+
+        txt('リプレイ','もういちど みる')+'　'+time+'　'+running.join(' – ')+'　'+scorer+'">'+
+        icon('resume',16,true)+detail+'<span>'+txt('再生','みる')+'</span></button>':icon('football',14)+detail;
+      return '<li class="'+(g.team?'ft-away':'ft-home')+'">'+row+'</li>';
     }).join('');
     // Keep decorative randomness out of the match and replay generators.
     const confetti=result===0?'<div class="ft-streamers" aria-hidden="true">'+Array.from({length:44},(_,i)=>
@@ -53,7 +58,112 @@ window.FullTime=(()=>{
       (goals?'<ol>'+goals+'</ol>':'<p>'+txt('両チームとも無得点','どちらも 0てん')+'</p>')+
       '<div class="ft-tip"><b>'+txt('次のプレーに向けて','つぎの ヒント')+'</b><p>'+tip+'</p>'+training+'</div></section></div>'+
       '<div class="ft-actions">'+gamesLink+'<button data-five="lobby">'+txt('編成に戻る','チームへ')+'</button>'+
-      '<button data-five="go">'+icon('redo',20)+txt('再戦する','もう いっかい')+'</button></div></div></div>';
+      '<button data-five="go">'+icon('redo',20)+txt('再戦する','もう いっかい')+'</button></div></div></div>'+
+      (replay?.clips.size&&window.MatchReplay?.player?
+        '<section class="ft-review" hidden><div class="ft-review-top">'+
+        '<em>REPLAY</em><h2 id="ft-review-title"></h2>'+
+        '<button type="button" data-ft-return>'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
+        '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('ゴールのリプレイ','ゴールの ばめん')+'"></canvas></div>'+
+        '<div class="ft-review-controls"><button type="button" data-ft-toggle></button>'+
+        '<input type="range" min="0" max="1000" value="0" aria-label="'+txt('再生位置','みたい ところ')+'">'+
+        '<span></span></div></section>':'');
+  }
+  // One player at a time, on explicit selection. Keep the report mounted
+  // so both its scroll position and the scorer list survive each replay.
+  function mountReplay({modal,replay,reduced,signal,kid},report,pad){
+    const view=modal.querySelector('.ft-review'),find=q=>view.querySelector(q);
+    const canvas=find('canvas'),toggle=find('[data-ft-toggle]'),range=find('input');
+    const clock=find('.ft-review-controls span'),title=find('#ft-review-title');
+    let player,trigger,t,playing,last,raf,axis=0;
+    function resize(){
+      if(!player)return false;
+      player.resize();player.draw(t,reduced.matches);return true;
+    }
+    function controls(){
+      toggle.innerHTML=window.Match.icon(playing?'pause':t>=player.duration?'redo':'resume',21);
+      toggle.setAttribute('aria-label',playing?(kid?'とめる':'一時停止'):t>=player.duration?
+        (kid?'もう いっかい':'最初から再生'):(kid?'みる':'再生'));
+    }
+    function draw(){
+      player.draw(t,reduced.matches);
+      range.value=String(Math.round(1000*t/player.duration));
+      const time=t.toFixed(1)+' / '+player.duration.toFixed(1)+' s';
+      if(clock.textContent!==time){clock.textContent=time;range.setAttribute('aria-valuetext',time)}
+    }
+    function close(){
+      if(!trigger)return;
+      cancelAnimationFrame(raf);raf=null;player=null;
+      view.hidden=true;report.inert=false;
+      modal.classList.remove('ft-reviewing');
+      modal.setAttribute('aria-labelledby','five-status');
+      trigger.focus({preventScroll:true});trigger=null;
+    }
+    function schedule(){
+      if(player&&raf==null&&!signal.aborted)raf=requestAnimationFrame(frame);
+    }
+    function playPause(){
+      if(t>=player.duration)t=0;
+      playing=!playing;last=performance.now();
+      controls();draw();schedule();
+    }
+    function seek(time){
+      playing=false;t=Math.max(0,Math.min(player.duration,time));
+      controls();draw();
+    }
+    function frame(ms){
+      raf=null;
+      if(!player||signal.aborted)return;
+      const g=pad.poll();
+      if(g.down.includes('cancel')||g.down.includes('loft')){close();return}
+      const dir=Math.abs(g.x)>.5?Math.sign(g.x):0;
+      if(dir&&dir!==axis)seek(t+dir*.3);
+      else if(g.down.includes('pass')||g.down.includes('pause'))playPause();
+      else if(playing){
+        t=Math.min(player.duration,t+Math.max(0,(ms-last)/1000));
+        if(t>=player.duration){playing=false;controls()}
+        draw();
+      }
+      axis=dir;last=ms;
+      if(playing||g.connected)schedule();
+    }
+    report.addEventListener('click',e=>{
+      const button=e.target.closest('[data-ft-watch]');
+      if(!button||player)return;
+      const clip=replay.clips.get(+button.dataset.ftWatch);
+      if(!clip)return;
+      trigger=button;report.inert=true;view.hidden=false;
+      modal.classList.add('ft-reviewing');
+      title.textContent=button.getAttribute('aria-label');
+      modal.setAttribute('aria-labelledby','ft-review-title');
+      try{
+        player=window.MatchReplay.player(canvas,clip);
+        t=axis=0;playing=true;last=performance.now();
+        player.resize();controls();draw();schedule();
+        toggle.focus({preventScroll:true});
+      }catch{
+        // A device unable to allocate another canvas can still leave the report.
+        const error=kid?'みられないよ':'再生できません';
+        button.querySelector('span').textContent=error;
+        button.setAttribute('aria-label',error);
+        close();
+      }
+    },{signal});
+    find('[data-ft-return]').addEventListener('click',close,{signal});
+    toggle.addEventListener('click',playPause,{signal});
+    range.addEventListener('input',()=>seek(+range.value/1000*player.duration),{signal});
+    view.addEventListener('keydown',e=>{
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        e.preventDefault();seek(t+(e.key==='ArrowLeft'?-.25:.25));
+      }else if(e.key===' '&&e.target===range){
+        e.preventDefault();if(!e.repeat)playPause();
+      }
+    },{signal});
+    modal.addEventListener('cancel',e=>{if(player){e.preventDefault();close()}},{signal});
+    window.addEventListener('resize',resize,{signal});
+    window.addEventListener('gamepadconnected',schedule,{signal});
+    window.addEventListener('blur',()=>{if(player&&playing)playPause()},{signal});
+    signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);player=null},{once:true});
+    return resize;
   }
   function start(options){
     const {root,modal,s,result,draw,reduced,signal,kid}=options;
@@ -68,7 +178,8 @@ window.FullTime=(()=>{
     const label=kid?'しあい おわり':'試合終了';
     modal.removeAttribute('aria-labelledby');
     modal.setAttribute('aria-label',label+'　マリノス '+s.score[0]+' 対 '+s.score[1]+' ベイシティ');
-    function redraw(){draw.finish(s,elapsed,reduced.matches)}
+    const resize=options.replay?.clips.size&&window.MatchReplay?.player?mountReplay(options,report,pad):null;
+    function redraw(){if(!resize?.())draw.finish(s,elapsed,reduced.matches)}
     function reveal(){
       if(done||signal.aborted)return;
       done=true;

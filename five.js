@@ -13,6 +13,77 @@ window.Five=(()=>{
   }
   const pitch=window.PitchScale;
   const pace=mps=>mps*pitch.unit;
+  // These are adjustments to the ordinary 4-3-3, applied to off-ball
+  // destinations. No teleportation, movement or ball physics bonuses.
+  const plans=Object.freeze([0,1,2]);
+  function setPlan(s,plan){
+    s.gamePlan=s.eleven&&!s.drill&&plans.includes(plan)?plan:0;
+  }
+  function position(s,p,t,own){
+    if(!s.eleven||s.drill||!s.gamePlan||p.team||p.gk||p===s.owner||
+        s.setPiece||s.kickoffTaker||s.flight?.restart||s.ballControl?.corner)return t;
+    const {x,y}=s.ball,m=pitch.unit,side=Math.sign(p.home.y-mid);
+    const wide=p.slot===8||p.slot===10,back=p.slot===1||p.slot===4;
+    const interior=p.slot===6||p.slot===7;
+    const flank=side*(y-mid)/m;
+    const near=clamp((flank+5)/10,0,1);
+    const keep=s.gamePlan===1;
+    if(!own){
+      // Protect the middle after losing it. In a counter block both
+      // wings recover alongside the interiors. Leave the 9 as an outlet.
+      // Pressure and cover take priority in FiveAI.target.
+      const room=clamp((x-left-16*m)/(22*m),0,1);
+      if(keep){
+        t.x+=room*m*(p.slot<5?3:1);
+        if(interior||wide)t.y-=side*room*2*m;
+      }else{
+        t.x-=room*m*(wide?13:p.slot===9?1:p.slot>4?6:4);
+        if(back||interior)t.y-=side*room*2.4*m;
+      }
+      return t;
+    }
+    // Fade the build-up shape into the normal box runs and cutbacks.
+    // Use the same offside line as the referee, before the pass leaves.
+    const blend=clamp((right-x-18*m)/(14*m),0,1);
+    let u=t.x,v=t.y,rate=t.speed;
+    if(keep){
+      // A near triangle and a free player on the opposite side.
+      if(back){
+        u+=m*near*4;v=mid+side*m*(21+near*4);
+      }else if(p.slot===5){
+        u=clamp(x-10*m,245,510);v=mid+.46*(y-mid);
+      }else if(interior){
+        u=clamp(x+m*(9-6*near),302,688);
+        v=mid+side*m*(10+3*near)+.28*(y-mid);
+        if(flank>11)v=y-side*10*m;
+      }else if(wide){
+        u-=near*6*m;v=mid+side*26*m;
+      }else if(p.slot===9){
+        u-=5*m;v=mid+.12*(y-mid);
+      }
+    }else{
+      // One midfielder joins the break, the other protects the pivot.
+      // Run into the channels between fullbacks and centre backs.
+      if(wide){
+        u+=m*(8+4*near);v=mid+side*m*(15+5*near);
+        rate=205;
+      }else if(p.slot===9){
+        u+=10*m;v=mid-clamp((y-mid)*.36,-6*m,6*m);
+        rate=215;
+      }else if(interior){
+        u+=m*(near*14-4);rate+=near*45;
+      }else if(back)u-=5*m;
+    }
+    if(Math.abs(u-x)<6*m&&Math.abs(v-y)<6*m){
+      // Never call a supporting player into the dribbler's path.
+      v+=Math.sign(v-y||side||1)*7*m;
+    }
+    t.x+=blend*(clamp(u,left+2,right-2)-t.x);
+    if(!s.flight&&p.slot>=6)t.x=Math.min(t.x,window.Referee.offsideLine(s,0)-1.4*m);
+    t.y+=blend*(clamp(v,pitch.top+2,pitch.bottom-2)-t.y);
+    t.speed+=blend*(rate-t.speed);
+    return t;
+  }
   const gravity=9.81,airDrag=.072,shotDrag=.065;
   // Players on the short pitch are drawn about 63 units tall (1.8 m).
   const smallGravity=35*gravity;
@@ -47,7 +118,7 @@ window.Five=(()=>{
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
       goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
-      input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
+      gamePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     kickoff(s,0);return s;
   }
   function message(s,kind){
@@ -506,6 +577,11 @@ window.Five=(()=>{
     s.kickoffWing=s.kickoffTaker=null;
     const dx=shot?sign(p)*Math.max(6,sign(p)*(a.x-b.x)):a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1;
     const power=kickPower(s,p,shot,a.power),loft=a.kind==='loft';
+    // Hold the point of contact (in metres from the planted player's
+    // origin) for the follow-through, even if possession changes.
+    const unit=s.eleven?pitch.unit:35;
+    p.strike={kind:a.kind,power:a.power||0,height:(b.z||0)/unit,ox:p.x,oy:p.y,
+      x:(b.x-p.x)/unit,y:(b.y-p.y)/unit,side:Math.sign(dx*(b.y-p.y)-dy*(b.x-p.x))||1};
     // Grass slows a ground pass perceptibly. Compensate at release so the
     // intended arrival time and the existing keeper reaction window hold.
     const drag=loft?airDrag:shot?shotDrag:.29;
@@ -909,7 +985,7 @@ window.Five=(()=>{
     s.goals.push(goal);
     const b=s.ball,v=s.flight||(s.eleven?b:s.lastTouch);
     s.net={x:b.x,y:b.y,z:b.z,vx:v.vx,vy:v.vy,vz:v.vz||0};
-    for(const p of s.players){
+    if(!s.eleven)for(const p of s.players){
       p.celebrate=p.team===team&&!p.gk;p.kick=p.trap=p.speed=p.dive=0;
     }
     phase(s,'goal');message(s,'goal');
@@ -980,7 +1056,24 @@ window.Five=(()=>{
     if(s.trail.length)s.trail.shift();
   }
   function net(s,dt){
-    if(s.eleven)return window.NetPhysics.step(s,dt);
+    if(s.eleven){
+      // The goal freezes the score and clock, but players still need a
+      // few strides to stop. The keeper lands before looking back up.
+      for(const p of s.players){
+        const speed=Math.hypot(p.vx,p.vy);
+        if(speed){
+          const k=Math.max(0,1-pace(p.gk?8:10.5)*dt/speed);
+          p.vx*=k;p.vy*=k;p.speed*=k;
+          p.step+=Math.PI*speed*k*dt/(pitch.unit*(.72+1.28*p.speed));
+          p.x=clamp(p.x+p.vx*dt,left+1,right-1);
+          p.y=clamp(p.y+p.vy*dt,pitch.top+1,pitch.bottom-1);
+        }
+        p.kick=Math.max(0,p.kick-4*dt);p.trap=Math.max(0,p.trap-dt/.22);
+        p.tackle=Math.max(0,p.tackle-dt);p.recover=Math.max(0,p.recover-dt);
+        if(s.phaseTime>.23)p.dive=Math.max(0,p.dive-2.1*dt);
+      }
+      return window.NetPhysics.step(s,dt);
+    }
     const b=s.ball,n=s.net;
     if(!n||s.phaseTime>.7)return;
     // A damped rebound inside the net starts only after the whole ball
@@ -1159,7 +1252,7 @@ window.Five=(()=>{
     if(s.setPiece&&!s.setPiece.boundary)return;
     if(s.clock>=until&&s.phase!=='goal'&&!liveShot&&(s.drill||!playOn(s)))interval(s);
   }
-  function advance(s,dt,onPassEnd){
+  function advance(s,dt,onPassEnd,record){
     if(!Number.isFinite(dt)||dt<=0)return;
     s.acc+=dt;
     while(true){
@@ -1169,11 +1262,12 @@ window.Five=(()=>{
       const elapsed=live?tick/s.tempo:tick;
       if(s.acc+1e-10<elapsed)return;
       const pass=onPassEnd&&s.flight?.kind==='pass'?s.flight:null;
+      if(record)record();
       s.acc-=elapsed;step(s,tick,elapsed);
       // Resolve buffered one-touch input at contact, even when several
       // physics steps fit between successive frames on a slower screen.
       if(pass&&s.flight!==pass)onPassEnd();
     }
   }
-  return {make,start,advance,tempos,setTempo,select,change,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice};
+  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select,change,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice};
 })();

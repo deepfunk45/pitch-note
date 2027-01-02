@@ -112,6 +112,16 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       box(36+rand()*928,30+rand()*630,.2+rand()*1.25,.2+rand()*.57,
         pick(['#7d8b2939','#143b1c57','#dfdf8534']));
     }
+    // Broken divots, including the short streaks left by a sliding boot.
+    // Concentrate them in front of goal rather than graining all the grass.
+    both(()=>{
+      for(let i=0;i<250;i++){
+        const x=goal-u*(.3+rand()**2*9),y=mid+(rand()-.5)*u*12;
+        const dx=rand()*2+.3,dy=(rand()-.5)*1.7;
+        stroke([x,y,x+dx,y+dy],pick(['#61442b59','#3444285c','#bdad604f']),.23+rand()*.42);
+        stroke([x,y-.36,x+dx*.7,y+dy*.73-.36],'#dbdb872d',.35);
+      }
+    });
   }
   // IFAB Law 1. The physical goal frame is projected separately with the
   // players; the ground painter only owns the white markings.
@@ -231,10 +241,140 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     stroke([left,416,230,618,820,618,1150,499],'#0e20372b',5);
     box(left,67,width,10,gradient(0,67,0,77,'#03131c66','#00000000'));
   }
+  // Roof, posts and side netting catch the same light as the players.
+  // Keep the sunlight pointing the same way at both ends of the pitch.
+  function goalShadow(reverse){
+    const a=mid-pitch.halfGoal,b=mid+pitch.halfGoal,d=pitch.netDepth;
+    const sx=pitch.goalHeight*.41*(reverse?-1:1),sy=pitch.goalHeight*.21;
+    const x=goal+sx,rear=x+.78*d;
+    plane([goal,a,x,a+sy,rear,a+sy,rear,b+sy,x,b+sy,goal,b],'#12232129');
+    box(goal,a,d,b-a,gradient(goal,0,goal+d,0,'#23352006','#192e2845'));
+    for(let i=0;i<=20;i++){
+      const y=a+(b-a)*i/20;
+      stroke([x,y+sy,rear,y+sy,goal+d,y],'#07222b3d',.22);
+    }
+    for(const y of [a,b]){
+      stroke([goal,y,x,y+sy,rear,y+sy,goal+d,y],'#05182765',.87);
+      spot(goal,y,1.25,'#0d1b2760');
+    }
+    stroke([x,a+sy,x,b+sy],'#07152867',1.1);
+    stroke([goal+d,a,goal+d,b],'#0617235e',.72);
+  }
+  function sidelineCrew(x,y,reverse,angle){
+    const tint=pick(['#48537f','#80485a','#69516b']),sun=reverse?-1:1;
+    // A kneeling photographer with a padded equipment case, bib and a
+    // long lens braced on a monopod. Seat and shadow stay below the boards.
+    plane([x-3,y+1,x+3,y+1,x+sun*5,y+2.7,x+sun*4,y+3,x,y+2.6],'#0c192873');
+    box(x+1.8,y+2,3.7,2.1,'#131e2c');box(x+2,y+2,3.2,.4,'#677682');
+    stroke([x-3.4,y+.6,x-1.7,y-1.7,x+.9,y+.3,x+1.8,y+.2],'#131928',1.65);
+    plane([x-1.4,y-1,x-2.3,y-5.7,x-1.6,y-6.6,x+1.1,y-6.2,x+2.1,y-.5],tint);
+    stroke([x-.4,y-6.3,x+.8,y-4,x+.2,y-1.8],'#c1d0e1',.64);
+    spot(x-.9,y-7.3,1.23,'#b67d59');
+    spot(x-.6,y-7.9,1.12,'#1b1b23');
+    stroke([x-1.3,y-5.6,x-2,y-4.1,x-4.9,y-6.5],'#ac775c',1.05);
+    stroke([x-4.7,y-6.3,x-4.4,y+.4],'#222732',.45);
+    box(x-3.5,y-7.9,2.2,2,'#0b1726');
+    stroke([x-3.2,y-7,x-7.4,y-7+angle],'#c5cbd2',1.58);
+    stroke([x-5.5,y-7+angle*.55,x-6.1,y-7+angle*.7],'#293141',1.71);
+    stroke([x-7.3,y-7+angle,x-8.5,y-7+angle*1.14],'#19212e',2.12);
+  }
+  function touchline(rail){
+    const u=pitch.unit,near=bottom+5*u;
+    box(left,near,width,85,'#1b3453');
+    box(left,near,width,1,'#778798');
+    for(const y of [rail,near])for(let x=120;x<=880;x+=95){
+      // Low, grey windshields stand clear of the white markings.
+      const side=y===rail?1:-1,base=y+side*4;
+      stroke([x-1.4,base,x+2.6,base+.6],'#10263977',1.4);
+      stroke([x-1.1,base,x,base-2,x+1.1,base],'#0f1e2d',.54);
+      stroke([x-.5,base-2,x+.45,base-2+side*.85],'#adb0aa',1.45);
+    }
+    for(const x of [163,318,427,611,711,846]){
+      const y=rail+9;
+      stroke([x-1,y,x+4.5,y+1.4],'#0c1b2761',1.9);
+      stroke([x-1.4,y,x,y-5,x+1.3,y],'#162437',1.36);
+      plane([x-1.2,y-4.3,x-2.1,y-9,x+2.1,y-9,x+1.3,y-4.3],'#b1be48');
+      box(x-1.6,y-6.8,3.2,.8,'#ebf4b6');
+      spot(x,y-10,1.2,'#bd8059');spot(x,y-10.55,1.12,'#1b2430');
+    }
+  }
+  function endStand(back,rail,reverse){
+    const front=back+15;
+    const kits=reverse?['#124494','#1667b4','#2358a3','#0e2a64','#3887da']:
+      ['#c14e1c','#a84529','#cf632c','#982d21','#e28427'];
+    const skin=['#cf986f','#9e6849','#e0ac7e','#93553a'];
+    const neutral=['#aabac3','#445b79','#bec8d4','#556779','#111e2f','#1f2d43'];
+    box(back,rail,175,690,'#11253d');
+    // Only the first few banks are visible through the perspective crop.
+    for(let row=0;row<21;row++){
+      const x=front+row*5.35;
+      box(x,rail,4.8,690,'#213956');
+      box(x+.8,rail,.45,690,'#60768d');
+      for(let i=0;i<138;i++){
+        const y=rail+i*4.6+2.3;
+        if(window.Broadcast&&window.Broadcast.project({x:x-5,y:y-7}).x>1005)break;
+        if(i%27<3){
+          box(x,y-2.3,4.8,4.6,'#415165');
+          box(x+.4,y-2.3,.6,4.6,'#8894a0');
+          continue;
+        }
+        if(rand()<.044)continue;
+        const px=x+2+rand()*1.9,py=y+rand()*1.7-1;
+        const color=pick(rand()<(i>54&&i<82?.76:.53)?kits:neutral),face=pick(skin);
+        // Sloping shoulders, lit sleeve and staggered heads break up the
+        // seat grid. Occasional raised hands and scarves fill the rows.
+        plane([px-2.8,py+2.5,px-2.4,py-1,px+.5,py-2,px+2.2,py-.6,px+1.9,py+2.2],color);
+        stroke([px+.9,py-.2,px+1.6,py+1.6],'#0816287f',.87);
+        if(rand()<.2){
+          stroke([px-1,py,px-2.8,py-2,px-2,py-4],color,1.2);
+          spot(px-2,py-4,.66,face);
+        }
+        spot(px-.9,py-1.7,1.25,face);
+        spot(px-.45,py-2.2,1.16,pick(['#0d1727','#2a2022','#422f2d','#916440',color]));
+        if(rand()<.16)stroke([px-2,py-1,px-.27,py+.08,px+1,py-.82],'#eff6ffe0',.63);
+      }
+    }
+    box(front,rail,150,690,gradient(front,0,front+100,0,'#0a172741','#061226af'));
+    // The low steel rail fronts a concrete service aisle. Keep stewards
+    // and camera equipment on the apron, clear of the live goal area.
+    box(back+5,rail,9.5,690,gradient(back+5,0,front,0,'#202c3d','#516072','#273847'));
+    box(front-.5,rail,.7,690,'#b0bcca');
+    for(let y=rail;y<650;y+=14){
+      stroke([front-1.8,y+5,front,y],'#8894a4',.76);
+      if(Math.round((y-rail)/14)%6===2){
+        const x=front-6;
+        stroke([x-1.5,y+4,x+.3,y,x+1.6,y+4],'#0a1827',1.42);
+        plane([x-1,y+.6,x-1.6,y-3.8,x+2.6,y-4,x+2,y+.6],'#abc446');
+        stroke([x-1,y-3,x-2.4,y-.6,x-.9,y],'#233346',.95);
+        box(x-1.4,y-1.6,3.7,.8,'#fbffe4');
+        spot(x,y-4.8,1.32,'#ad7952');spot(x+.1,y-5.3,1.2,'#182333');
+      }
+    }
+    // Striped fabric hanging over the front rail.
+    for(let y=rail+19;y<625;y+=124){
+      for(let j=0;j<3;j++){
+        const x=front-2.6+j*1.46;
+        plane([x,y,x+1.6,y,x+.9,y+17,x+1.6,y+30,x,y+30,x-.7,y+17],
+          [kits[0],'#ccd5dc',kits[2]][j]);
+      }
+      for(let k=3;k<30;k+=5)box(front-3.2,y+k,5,.8,'#1525364d');
+    }
+    box(back-6,rail,6,690,gradient(back-6,0,back,0,'#03112600','#03112680'));
+    box(back,rail,.9,690,'#8c9dac');
+    for(let y=rail;y<700;y+=47){
+      box(back+1,y,3.8,46.6,gradient(0,y,0,y+47,'#102858','#0d57ae','#063678'));
+      for(let k=0;k<3;k++)plane([back+1,y+5+k*4,back+4.8,y+10+k*4,
+        back+4.8,y+12+k*4,back+1,y+7+k*4],['#4086e1','#e4f4ff','#e5454b'][k]);
+      box(back+3,y,.4,46,'#94b9ef58');
+    }
+    box(back-12,rail,12,664,gradient(back-12,0,back,0,'#10273605','#10273642'));
+    for(const off of [-192,-86,-64,56,129,150]){
+      sidelineCrew(back-5-rand()*2,mid+off,reverse,-Math.sign(off)*(1+rand()));
+    }
+  }
   function matchPerimeter(){
     const u=pitch.unit,rail=top-u*5,back=goal+u*7;
-    // The roof leaves the central play in the sun. Goal frame and player
-    // shadows are painted with the live objects, not baked into the grass.
+    // The roof leaves the central play in the sun.
     box(left,rail,width,117,gradient(0,rail,0,rail+117,'#0c254975','#0b284115','#10344e00'));
     box(left,480,width,245,gradient(0,480,0,680,'#0b355000','#0c244928','#0a214b7f'));
     plane([left,rail,1150,rail,1150,140,821,77,645,61,311,65,left,176],'#102e4340');
@@ -242,38 +382,15 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     stroke([left,444,219,616,808,616,1150,504],'#0b233b30',2.3);
     box(left,rail,width,8,gradient(0,rail,0,rail+8,'#03131c72','#00122400'));
     // End-line run-off, low LED boards and stepped banks of seats.
-    both(()=>{
-      const beyond=back+u*2;
-      box(back,rail,170,690,'#102239');
-      box(back-4,rail,5,690,'#07213364');
-      box(back,rail,.9,690,'#8c9dac');
-      box(back+5,rail,9.5,690,'#3a4c5d');
-      for(let y=rail;y<700;y+=47){
-        box(back+1,y,3.8,46.6,gradient(0,y,0,y+47,'#102858','#0d57ae','#063678'));
-        for(let k=0;k<3;k++)plane([back+1,y+5+k*4,back+4.8,y+10+k*4,
-          back+4.8,y+12+k*4,back+1,y+7+k*4],['#4086e1','#e4f4ff','#e5454b'][k]);
-      }
-      for(let x=beyond;x<1100;x+=6.6){
-        box(x,rail,5.5,690,'#19304c');
-        for(let y=rail;y<680;y+=4.2){
-          if((y-rail)%121<9){box(x, y,5,4.2,'#475566');continue}
-          if(rand()<.08)continue;
-          const shirt=pick(['#14427a','#1260ad','#103161','#c0cbd5','#0a1c32','#89364a']);
-          const cx=x+rand()*1.5,cy=y+rand()*1.7;
-          box(cx,cy,4,3.3,shirt);
-          spot(cx+2,cy+.2,1.15,pick(['#0a142a','#492d25','#0c192d','#936847']));
-        }
-      }
-      box(beyond,rail,150,690,gradient(beyond,0,beyond+120,0,'#0613314c','#0717279e'));
-    });
+    both(goalShadow);
+    both(reverse=>endStand(back,rail,reverse));
     // Keep the stands at human scale. A metre-wide board and a clear apron
     // separate the crowd from the touchline, including at full camera zoom.
     const scale=.5;
     box(left,-100,width,rail+100,'#0b1930');
     c.save();c.translate(left*(1-scale),rail-67*scale);c.scale(scale,scale);
     grandstand();c.translate(width,0);grandstand();c.restore();
-    box(left,bottom+5*u,width,85,'#1b3453');
-    box(left,bottom+5*u,width,1,'#778798');
+    touchline(rail);
   }
   function matchFlags(){
     const u=pitch.unit,h=1.5*u;

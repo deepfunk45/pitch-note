@@ -35,9 +35,14 @@ window.Match=(()=>{
   };
   let whistleBuffer,crowdBuffer,playing,crowd,sequence=0;
   function stopWhistle(){
+    quietStand();
+    stopCues();
+  }
+  function stopCues(){
     sequence++; // Also invalidate a pending load on mute, replay or navigation.
     for(const sound of [playing,crowd]){
       if(!sound)continue;
+      sound.gain.gain.cancelScheduledValues?.(audio.currentTime);
       sound.gain.gain.setTargetAtTime(0,audio.currentTime,.004);
       sound.source.stop(audio.currentTime+.025);
     }
@@ -53,7 +58,7 @@ window.Match=(()=>{
     return whistleBuffer??=loadWhistle().catch(()=>{whistleBuffer=null;return null});
   }
   async function whistle(rec,cue){
-    stopWhistle();
+    stopCues(); // Keep the stands audible across a free kick.
     const id=sequence,requested=audio.currentTime;
     try{
       const buffer=await prepareWhistle();
@@ -115,35 +120,129 @@ window.Match=(()=>{
       return crowdBuffer=buffer;
     }catch{return null}
   }
-  function finalCrowd(rec,result){
+  function applause(rec,level,goal=false){
     if(!rec.sound||!audio||audio.state!=='running'||crowd)return;
     try{
       const buffer=prepareCrowd();
       if(!buffer)return;
       const source=audio.createBufferSource(),gain=audio.createGain();
       source.buffer=buffer;
-      gain.gain.value=[.14,.09,.055][result]; // Win, draw, defeat.
+      gain.gain.value=level;
+      if(goal){
+        // At a goal, go straight to the clapping part of the cue.
+        gain.gain.setValueAtTime(0,audio.currentTime);
+        gain.gain.linearRampToValueAtTime(level,audio.currentTime+.19);
+      }
       source.connect(gain);gain.connect(audio.destination);
       source.onended=()=>{
         source.disconnect();gain.disconnect();
         if(crowd?.source===source)crowd=null;
       };
-      source.start();
+      source.start(audio.currentTime,goal?1.68:0);
       crowd={source,gain};
     }catch{ /* The referee's recording can play without the crowd. */ }
   }
+  function finalCrowd(rec,result){
+    applause(rec,[.14,.09,.055][result]); // Win, draw, defeat.
+  }
+  // One looping stereo bed. Lower, darker vowel bands than the applause,
+  // with an overlap at the seam so a long spell in midfield has no clicks.
+  let murmur,stands,noStand=false;
+  function prepareStand(){
+    if(murmur)return murmur;
+    const rate=12000,overlap=rate/4,period=rate*6;
+    const buffer=audio.createBuffer(2,period+overlap,rate);
+    for(let side=0;side<2;side++){
+      const data=buffer.getChannelData(side);
+      for(const [hz,level] of [[165,.19],[310,.16],[455,.12],[840,.052]]){
+        const k=2*Math.sin(Math.PI*hz/rate);
+        crowdBand(data,0,data.length,k,level,0,1);
+      }
+      for(let i=0;i<overlap;i++){
+        const a=i/overlap;
+        data[i]=(data[i]*a+data[period+i]*(1-a))/Math.hypot(a,1-a);
+      }
+    }
+    return murmur=buffer;
+  }
+  function quietStand(){
+    if(!stands)return;
+    const {gain,effects,source}=stands,now=audio.currentTime;
+    stands=null;
+    gain.gain.setTargetAtTime(0,now,.006);
+    effects.gain.setTargetAtTime(0,now,.006);
+    source.stop(now+.04);
+  }
+  function openStand(now){
+    const source=audio.createBufferSource(),gain=audio.createGain(),effects=audio.createGain();
+    source.buffer=prepareStand();
+    source.loop=true;source.loopEnd=source.buffer.duration-.25;
+    gain.gain.value=0;
+    source.connect(gain);gain.connect(audio.destination);effects.connect(audio.destination);
+    source.onended=()=>{
+      source.disconnect();gain.disconnect();effects.disconnect();
+      if(stands?.source===source)stands=null;
+    };
+    source.start(now);
+    return {source,gain,effects,next:0,peak:0,until:0,lastTap:now};
+  }
+  const reactions={shot:.13,save:.18,parry:.21,block:.14,post:.24,bar:.24,goal:.27,against:.16};
+  function liveCrowd(rec,s){
+    if(noStand||!rec.sound||!audio||audio.state!=='running'||s.drill||s.phase==='half'||s.phase==='end'){
+      quietStand();return;
+    }
+    try{
+      const now=audio.currentTime,a=stands??=openStand(now);
+      // Use actual changes of the dribbler's striking foot. A sprint can
+      // carry the ball for several strides without another contact.
+      const c=s.ballControl,p=s.owner;
+      if(c&&p&&p===s.user&&p===c.player&&!c.trapping&&c===a.control&&c.step!==a.step&&
+        p.speed>.2&&now-a.lastTap>.17&&!s.events.length){
+        ping(rec,'tap',s);a.lastTap=now;
+      }
+      a.control=c;a.step=c?.step;
+      if(now<a.next&&!s.events.length)return;
+      a.next=now+.12;
+      if(now>=a.until)a.peak=0;
+      // A parry, post and goal can all happen on a single animation frame.
+      // Let only the largest reaction through, without stacking voices.
+      for(const evt of s.events){
+        const level=reactions[evt==='goal'&&s.scorer?'against':evt];
+        if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:.34)}
+      }
+      const distance=(s.possession?s.ball.x-85:915-s.ball.x)+.55*Math.abs(s.ball.y-344);
+      const threat=s.phase==='play'?Math.max(0,Math.min(1,1-distance/280)):0;
+      const target=Math.max(a.peak,.048+.065*threat);
+      if(Math.abs(target-(a.target||0))<.002)return;
+      const rise=target>a.target;
+      a.target=target;
+      a.gain.gain.setTargetAtTime(target,now,rise?(a.peak ? .085:.24):.47);
+      a.source.playbackRate.setTargetAtTime(.91+target*1.25,now,.36);
+    }catch{
+      // An optional audio layer must never stop the match or retry per frame.
+      noStand=true;quietStand();
+    }
+  }
   // Short synthesized impacts. Create the audio context only after a gesture.
   let noise;
-  function ping(rec,what){
+  function ping(rec,what,s){
     if(!rec.sound||!audio||audio.state!=='running')return;
     if(Object.hasOwn(whistles,what)){whistle(rec,whistles[what]);return}
     const now=audio.currentTime;
+    let output=stands?.effects||audio.destination;
+    // The pitch runs left to right in both cameras. Preserve mono playback
+    // on older browsers without a stereo panner.
+    if(s?.ball&&audio.createStereoPanner){
+      const pan=audio.createStereoPanner();
+      pan.pan.value=Math.max(-.42,Math.min(.42,(s.ball.x-500)/1000));
+      pan.connect(output);output=pan;
+    }
     function sound(source,level,delay,length,attack=.006){
       const env=audio.createGain(),start=now+delay;
       env.gain.setValueAtTime(.0001,start);
       env.gain.linearRampToValueAtTime(level,start+attack);
       env.gain.exponentialRampToValueAtTime(.0001,start+length);
-      source.connect(env);env.connect(audio.destination);
+      source.connect(env);env.connect(output);
       return start;
     }
     function pitch(from,to,level,length,delay=0){
@@ -163,7 +262,40 @@ window.Match=(()=>{
       src.buffer=noise;eq.type='bandpass';eq.frequency.value=hz;eq.Q.value=.72;
       src.connect(eq);
       const start=sound(eq,level,0,length,attack);
-      src.start(start);src.stop(start+length);
+      src.start(start,Math.random()*(1.2-length));src.stop(start+length);
+    }
+    if(s){
+      // A glove catches and deadens the ball. A punch or body block has
+      // a second, sharper attack. Vary the shell resonance slightly.
+      const tint=.955+.09*Math.random();
+      if(what==='save'||what==='parry'||what==='block'){
+        const caught=what==='save',punch=what==='parry';
+        pitch((caught?125:punch?215:155)*tint,62,caught ? .11:.17,.135);
+        rustle(caught?670:punch?1760:1080,caught ? .19:.29,caught ? .16:.09);
+        if(!caught)pitch(punch?405:260,140,.064,.08,.008);
+        return;
+      }
+      if(what==='tackle'){rustle(770,.22,.24,.022);return}
+      if(what==='bar'){
+        pitch(614,603,.104,.58);pitch(1262,1240,.049,.4);rustle(2200,.19,.06);
+        return;
+      }
+      if(what==='pass'||what==='shot'||what==='receive'||what==='tap'){
+        const f=s.flight;
+        if(what==='pass'&&f?.restart==='throwIn'){rustle(610,.105,.18);return}
+        const hard=what==='shot',tap=what==='tap';
+        const force=hard?Math.max(.65,Math.min(1,(s.lastShotKmh||90)/105)):
+          tap ? .16:what==='receive' ? .32:f?.loft ? .8:.62;
+        pitch((140+force*80)*tint,64,.23*force,hard ? .2:.14);
+        rustle((690+force*840)*tint,.29*force,hard ? .105:.07);
+        if(!tap)pitch((250+force*130)*tint,145,.073*force,.072,.003);
+        return;
+      }
+      if(!s.drill&&(what==='goal'||what==='against')){
+        rustle(780,.15,.43,.04);
+        applause(rec,what==='goal' ? .22:.105,true);
+        return;
+      }
     }
     if(['pass','shot','receive','against','block','cut','tackle','save'].includes(what)){
       const hard=what==='shot'||what==='against',soft=what==='receive';
@@ -186,7 +318,7 @@ window.Match=(()=>{
       audio=audio||new Audio();
       if(audio.state==='suspended')audio.resume().catch(()=>{});
       // Build the stadium cue once, before play, not on the final frame.
-      if(inMatch){prepareWhistle();prepareCrowd()}
+      if(inMatch){noStand=false;prepareWhistle();prepareCrowd()}
       return true;
     }catch{return false}
   }
@@ -911,5 +1043,5 @@ window.Match=(()=>{
     raf=requestAnimationFrame(frame);
     if(action==='demo')showDemo();
   }
-  return {icon,guide,start,menu,enableAudio,ping,finalCrowd,stopWhistle,dispose(){active?.dispose()}};
+  return {icon,guide,start,menu,enableAudio,ping,liveCrowd,finalCrowd,stopWhistle,dispose(){active?.dispose()}};
 })();

@@ -191,6 +191,11 @@
       }
       cam.players(s,t,p,live,q=>{
         if(closing)return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive};
+        if(s.eleven&&s.phase==='goal'){
+          const delay=(q.gk?.58:.12)+.04*((q.slot*3+q.team)%6);
+          return {reaction:clamp((s.phaseTime-delay)/.48,0,1),outcome:q.team===s.scorer?1:-1,
+            dive:q.dive,trap:q.trap,age:q.saveAge};
+        }
         const shot=q.gk&&f?.kind==='shot'&&f.from.team!==q.team;
         const ready=shot||q.gk&&penalty&&s.setPiece.team!==q.team;
         // Time the weight shift to the ball, including the descent of a lob.

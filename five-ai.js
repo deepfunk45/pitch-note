@@ -240,7 +240,8 @@ window.FiveAI=(()=>{
           u=back+241;v=y*.21;
       }
     }
-    return move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
+    const t=move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
+    return s.gamePlan&&!p.team?window.Five.position(s,p,t,own):t;
   }
   // XI pressure and cover. Rank runners against a short extrapolation of
   // the carrier, once per decision. Never inspect the stick or planned kick.
@@ -356,11 +357,74 @@ window.FiveAI=(()=>{
     const k=Math.min(.6,metres*pitch.unit/(Math.hypot(dx,dy)||1));
     return move(p,x+k*dx,at.y+k*dy+lateral*pitch.unit,rateFor(speed));
   }
+  // A wide attack needs staggered runs, not a row of players waiting
+  // across the box. Read the same picture for all runners before anyone
+  // moves. Keep the chosen runs through the delivery, never a restart.
+  function wideRuns(s,old){
+    const a=s.owner,f=s.flight,b=s.ball,m=pitch.unit;
+    if(s.drill||s.setPiece||s.kickoffTaker||s.ballControl?.corner)return null;
+    if(!a)return f?.kind==='pass'&&!f.restart&&f.from===old?.carrier?old:null;
+    const flank=Math.sign(b.y-mid),width=Math.abs(b.y-mid)/m;
+    const depth=(pitch.right-local(a,b.x))/m;
+    const same=old?.carrier===a&&old.flank===flank;
+    // Outside the width of the penalty area, with a metre of hysteresis
+    // so a winger cutting inside frees the middle for the dribble.
+    const edge=16.5+pitch.halfGoal/m;
+    if(a.gk||width<edge+(same?-1:1)||depth>(same?43:40))return null;
+    if(same&&old.next>s.motionTime)return old;
+
+    // Judge the second-last opponent and leave half a stride onside.
+    // The referee still checks actual positions at the moment of release.
+    const opponents=s.teams[1-a.team];
+    const limit=(a.team?1000:0)+window.Referee.offsideLine(s,a.team)-.85*m;
+    const runs=[],left=(s.teams[a.team][8].home.y-mid)*flank>0;
+    // Preserve a beginner's recovery window even when all three forwards
+    // break at once. Team-mates on the human side always make the run.
+    const effort=a.team?[s.kid?.63:.7,.86,1][level(s)]:1;
+    // Compare adjacent pockets within one assigned lane. A marker beside
+    // the target matters more than a player screening a possible loft.
+    function send(slot,d,across,pace){
+      const p=s.teams[a.team][slot];
+      if(p===a)return;
+      let best=-Infinity,targetX,targetY;
+      const prev=same&&old.runs[slot];
+      for(const [back,shift] of pockets){
+        const u=Math.min(limit,pitch.right-(d+back)*m);
+        const x=local(p,u),y=mid+flank*(across+shift)*m;
+        const dx=x-b.x,dy=y-b.y,len2=dx*dx+dy*dy||1;
+        let room=4.5*m,lane=2.1*m;
+        for(const q of opponents){
+          const qx=q.x+q.vx*.24-b.x,qy=q.y+q.vy*.24-b.y;
+          room=Math.min(room,Math.hypot(qx-dx,qy-dy));
+          const t=(qx*dx+qy*dy)/len2;
+          if(t>.1&&t<1)lane=Math.min(lane,Math.hypot(qx-t*dx,qy-t*dy));
+        }
+        // If the defence steps up, two staggered runs can wind up level.
+        // Keep a few metres between runners even on a high line.
+        let spacing=4;
+        for(const t of runs)if(t)spacing=Math.min(spacing,Math.hypot(x-t.x,y-t.y)/m);
+        const score=(room+lane*.85)/m-.44*(Math.abs(shift)+Math.abs(back))-2*(4-spacing)
+          -(prev?Math.min(.9,Math.hypot(x-prev.x,y-prev.y)/m*.22):0);
+        if(score>best){best=score;targetX=u;targetY=y}
+      }
+      runs[slot]=move(p,targetX,targetY,rateFor(pace*effort));
+    }
+    // The nine attacks the near side. The far winger starts wider and
+    // arrives later. Keep one midfielder behind both for the cutback.
+    const build=clamp((depth-16)/23,0,1);
+    send(9,Math.max(7,depth-11),3.3,6.75);
+    send(left?10:8,Math.max(9,depth-7),-6.6-build*11,6.25);
+    send(left?6:7,Math.max(14,depth-4),7.6+build*2,5.7);
+    send(left?7:6,Math.max(19,depth+3),-2.5-build*6,4.75);
+    return {carrier:a,flank,runs,next:s.motionTime+.22};
+  }
+  const pockets=[[0,0],[0,2.2],[0,-2.2],[2.4,0],[-2.4,0]];
   function mark(s){
     const f=s.flight;
     if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
       !f.contest&&f.elapsed>.22)readCorner(s,f);
     s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
+    s.wideRuns=wideRuns(s,s.wideRuns);
     const team=1-s.possession;
     s.defence=organise(s,team,s.defence);
     if(s.defence)s.challengers[team]=s.defence.press;
@@ -368,11 +432,12 @@ window.FiveAI=(()=>{
   // Step out of a teammate's passing lane. For example, the holding
   // midfielder should let a deliberate return to the keeper through.
   function offer(s,p,rate){
-    const t=shape(s,p,rate,true),f=s.flight;
+    const run=s.wideRuns?.runs[p.slot];
+    const t=run||shape(s,p,rate,true),f=s.flight;
     // After releasing a pass keep running into the adjacent channel.
     // Keep the pivot and back four available as safer return options.
     const giveAndGo=f?.kind==='pass'?f.from===p:s.owner&&s.held<1.8&&s.previousPass===p;
-    if(giveAndGo&&p.slot>=6){
+    if(giveAndGo&&!run&&p.slot>=6){
       const runner=local(p,p.x),ball=local(p,s.ball.x),wide=p.roleId==='lw'||p.roleId==='rw';
       if(runner>ball-140&&runner<804){
         const flank=Math.sign(p.home.y-mid)||Math.sign(mid-s.ball.y)||1;
