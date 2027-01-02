@@ -132,6 +132,7 @@ window.Broadcast=(()=>{
     let padX=W,padY=H,fitPad=1;
     let passZoom,hold=0,flight,celebration;
     const focus={};
+    let outlet,guided,fromZoom,stable=0,outletHold=0,outletZoom=1;
     // Keep the horizontal field of view and vary the vertical one. The
     // camera, touch inverse and radar all use the same logical viewport.
     function viewport(width,h){
@@ -191,8 +192,7 @@ window.Broadcast=(()=>{
         left=Math.min(left,a.x-10);right=Math.max(right,a.x+10);
         top=Math.min(top,a.y-21*a.k);bottom=Math.max(bottom,a.y+7);
       };
-      // An optional passing hint can switch wings twice in one stride.
-      // Only deliberate aims and real passes should steer the camera.
+      // Treat a committed pass and a tentative suggestion separately.
       const target=s.aim?.receiver;
       const loft=!pass&&loftTarget(s);
       if(loft){
@@ -224,6 +224,25 @@ window.Broadcast=(()=>{
         }
       }
       let wanted=Math.min(close,880/(right-left),(height-147)/(bottom-top));
+      // A hint can change wings twice in one stride. Only widen for a
+      // settled option. Keep the existing limits for the ball and goal.
+      const option=attacking&&s.owner===s.user&&!shot&&!pass&&!s.kickoffTaker&&
+        !s.setPiece&&!s.drill&&s.phase==='play'&&(target||s.hint?.receiver);
+      if(reset||!pass)guided=null;
+      else if(outlet&&stable>.13&&pass.receiver===outlet)guided=pass;
+      stable=!reset&&option&&option===outlet?stable+dt:0;
+      if(!stable)fromZoom=!reset&&outletHold?outletZoom:close;
+      outlet=option;
+      const ramp=clamp((stable-.13)/.14,0,1),weight=ramp*ramp*(3-2*ramp);
+      const open=weight?project(option):null;
+      let planZoom=close;
+      if(open){
+        planZoom=Math.max((height<350?.69:.74)*close,Math.min(close,
+          W*.60/(Math.abs(open.x-b.x)+10),height*.56/(Math.abs(open.y-b.base)+g.height*open.k)));
+        outletZoom=fromZoom+(planZoom-fromZoom)*weight;
+        outletHold=.32;
+      }else outletHold=!option||reset?0:Math.max(0,outletHold-dt);
+      if(outletHold)wanted=Math.min(wanted,outletZoom);
       let limit=Math.min(934/(locked[1]-locked[0]),(height-85)/(locked[3]-locked[2]));
       if(handover&&pass?.from?.team){
         // The opponent can also switch play and select a new defender.
@@ -273,8 +292,27 @@ window.Broadcast=(()=>{
       // up to 160 ms ahead, fading the lead away before contact.
       const ahead=pass?Math.min(.16*lead,pass.elapsed,Math.hypot(pass.x-s.ball.x,pass.y-s.ball.y)/440):.1;
       const vx=clamp((s.flight?.vx||0)*ahead,-32,32),vy=clamp((s.flight?.vy||0)*ahead,-34,34);
-      const cx=frame(prevX,b.x*.8+u.x*.2+dx+vx,W,W,left,right,locked[0],locked[1],54,'x');
-      const cy=frame(prevY,b.base*.55+b.y*.23+u.y*.22-11+vy,height,H,top,bottom,locked[2],locked[3],62,'y');
+      let aimX=b.x*.8+u.x*.2+dx+vx,aimY=b.base*.55+b.y*.23+u.y*.22-11+vy;
+      if(open){
+        // Compose once at the target scale so easing the zoom cannot
+        // drag the centre back and forth. Very long passes keep edge tags.
+        const px=(open.x-aimX)*planZoom,py=(open.y-aimY)*planZoom;
+        const high=-height*.39+g.height*open.k*planZoom;
+        // Leave time for a forward run to reach the touch buttons.
+        const lower=padX<W?clamp((py+height*.5-padY+70)/95,0,1):0;
+        const edge=420-(W-padX)*lower*lower*(3-2*lower);
+        aimX+=weight*clamp(px-clamp(px,-420,edge),-165,165)/planZoom;
+        aimY+=weight*clamp(py-clamp(py,high,height*.365),-height*.235,height*.235)/planZoom;
+      }
+      // The ball starts behind the preview's centre. Wait for it to catch
+      // up instead of pulling back to the passer the moment they kick.
+      if(guided&&guided===pass&&pass.elapsed<.24){
+        const to=project(pass),x=to.x-b.x,y=to.y-b.base;
+        const gap=((focus.x-aimX)*x+(focus.y-aimY)*y)/Math.max(1,x*x+y*y);
+        if(gap>0){aimX+=gap*x;aimY+=gap*y}
+      }
+      const cx=frame(prevX,aimX,W,W,left,right,locked[0],locked[1],54,'x');
+      const cy=frame(prevY,aimY,height,H,top,bottom,locked[2],locked[3],62,'y');
       tx=W/2-cx*zoom;ty=height/2-cy*zoom;
     }
     function framePlay(s,dt,reset){
@@ -424,16 +462,19 @@ window.Broadcast=(()=>{
       // Keep it independent of the camera pan, including on a quick return pass.
       if(padX===W){fitPad=1;return}
       fitPad=full&&!reset&&mode==='follow'?1-(1-fitPad)*Math.exp(-dt*3):1;
-      function clear(p){
+      function clear(p,post=false){
         const q=project(p),x=q.x*zoom+tx,y=q.y*zoom+ty;
         if(x<=padX||y<=padY)return;
         // Ease the correction out as a post leaves the camera.
-        const outside=clamp(Math.max(x-W,y-height)/120,0,1);
-        const scale=Math.max(padX/x,padY/y);
+        const edge=Math.max(x-W,y-height);
+        const anticipate=post&&s.eleven&&mode==='follow';
+        const a=clamp(edge/330,0,1);
+        const outside=anticipate?a*a*(3-2*a):clamp(edge/120,0,1);
+        const scale=anticipate?Math.max(padX/Math.min(x,W),padY/Math.min(y,height)):Math.max(padX/x,padY/y);
         fitPad=Math.min(fitPad,scale+(1-scale)*outside);
       }
       const g=window.PitchScale;
-      if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423});
+      if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423},true);
       // A fixed view must stay still even when a player takes a corner.
       if(mode!=='wide'){
         clear(s.ball);
