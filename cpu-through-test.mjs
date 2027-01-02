@@ -59,4 +59,37 @@ for(const level of [0,1,2])for(const side of [-1,1]){
   F.advance(off.s,1/120);
   assert.notEqual(off.s.flight?.receiver,off.q);
 }
+// A high line has screened the feet but left a diagonal open. Only
+// moving the marker, not reading a menu choice, should change the pass.
+for(const level of [0,1,2])for(const side of [1,-1]){
+  for(const test of ['open','screen','late','offside']){
+    const {s,cb,q}=setup(level,side),blue=s.teams[0],marker=blue[3];
+    for(const p of blue.slice(1))move(p,76+p.slot,side*(p.slot-5)*3);
+    move(cb,31,side*21);move(s.owner,51,side*14);
+    Object.assign(s.ball,at(50.4,side*14));move(q,35,-side*5);
+    move(marker,35,-side*3.5);
+    if(test==='screen')move(marker,33,.5*side);
+    if(test==='late')move(marker,33,-side*5);
+    if(test==='offside')move(q,30,-side*5);
+    BallControl.acquire(s,s.owner,null,true);
+    const line=-Referee.offsideLine(s,1),before=q.x;
+    if(test==='offside'){
+      FiveAI.mark(s);
+      assert(FiveAI.target(s,q).x>=line+m);
+      assert.equal(q.x,before);
+      assert.notEqual(FiveAI.attack(s).receiver,q);
+      continue;
+    }
+    F.advance(s,1/120);
+    const f=s.flight;
+    assert.equal(f?.receiver,q);
+    if(test==='screen'){
+      assert(!f.through&&f.x>line);
+      assert.equal(receive(s),q);
+    }else{
+      assert(f.through&&f.x<line-m);
+      assert.equal(receive(s),test==='late'?marker:q);
+    }
+  }
+}
 console.log('✓ CPU through balls, moving receivers, manual interceptions, keeper position and offside');

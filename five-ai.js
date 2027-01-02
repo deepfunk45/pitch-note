@@ -700,6 +700,13 @@ window.FiveAI=(()=>{
     }
     return move(p,local(p,x-57),mid+.54*(y-mid),rate*1.14);
   }
+  // Judge the space to attack from the actual line, not from the user's
+  // choice of defensive plan. In a broken field the ball sets the line.
+  function raisedLine(s){
+    if(!s.eleven||s.drill||s.kickoffTaker||s.setPiece||s.flight?.restart||s.ballControl?.corner)return null;
+    const m=pitch.unit,line=-window.Referee.offsideLine(s,1);
+    return line>pitch.left+28*m&&s.ball.x>line+4*m?line:null;
+  }
   function target(s,p){
     if(p.gk)return keeper(s,p);
     const b=s.ball,f=s.flight;
@@ -729,7 +736,17 @@ window.FiveAI=(()=>{
       const lateral=p.y+clamp((focus.y-p.y)*.12,-1.5*m,1.5*m);
       return move(p,target,lateral,rateFor(1.15));
     }
-    if(s.possession===p.team)return s.eleven?offer(s,p,rate):support(s,p,rate);
+    if(s.possession===p.team){
+      if(!s.eleven)return support(s,p,rate);
+      const t=offer(s,p,rate);
+      if(p.team&&p.slot>=8){
+        // Leave braking room before the kick. A released receiver follows
+        // the ball instead of this positioning target.
+        const line=raisedLine(s);
+        if(line!=null)t.x=Math.max(t.x,line+1.6*pitch.unit);
+      }
+      return t;
+    }
     const a=s.owner;
     if(!s.eleven&&p.team&&a&&!a.gk&&a.vx>45&&s.held>(.29-.06*skill))return contain(s,p,rate);
     // Keep the two defenders in the shooting lane while the receiver
@@ -820,14 +837,32 @@ window.FiveAI=(()=>{
   }
   // Read the same lead, weight and runner velocity as the actual kick.
   // A free lane to the receiver's feet says little about the space beyond.
-  function roomBehind(s,q,power,skill){
-    const m=pitch.unit,t=window.Five.throughPoint(s,q,power);
-    if(!t||q.x-t.x<3*m||q.vx>2.5*m)return false;
+  function throughGap(s,q,t,skill){
+    const m=pitch.unit;
+    if(!t||q.x-t.x<3*m||q.vx>2.5*m)return 0;
     // Allow the keeper time to come out, especially on a long diagonal.
     // This is a judgement at release. No change to speed or interception.
     const time=Math.max(dist(t,s.ball)/(17*m),dist(t,q)/(7.4*m));
-    if(dist(t,s.teams[0][0])<(1.4+3.25*time)*m)return false;
-    return gap(s,t.x,t.y,false)>(skill===2?3.2:2)*m;
+    if(dist(t,s.teams[0][0])<(1.4+3.25*time)*m)return 0;
+    const width=gap(s,t.x,t.y,false);
+    return width>(skill===2?3.2:2)*m?width:0;
+  }
+  // The lane to a marked forward's feet may be closed even when a
+  // diagonal into his path is open. Compare those destinations first.
+  function breakLine(s,skill){
+    const line=raisedLine(s),b=s.ball,m=pitch.unit,power=.6;
+    if(line==null||b.x>line+40*m)return null;
+    let runner,best=-Infinity;
+    for(const q of s.teams[1]){
+      if(q===s.owner||q.slot<8||q.recover>0||q.x<line||b.x-q.x<4*m||dist(q,b)>314)continue;
+      const t=window.Five.throughPoint(s,q,power);
+      if(!t||t.x>line-m)continue;
+      const width=throughGap(s,q,t,skill);
+      if(!width)continue;
+      const value=(b.x-t.x)*.55-Math.abs(t.y-mid)*.16-dist(t,b)*.14+width*.6;
+      if(value>best){runner=q;best=value}
+    }
+    return runner?{kind:'pass',receiver:runner,through:true,power}:null;
   }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
@@ -852,6 +887,8 @@ window.FiveAI=(()=>{
       }
     }
     if(ready){
+      const opening=s.eleven&&breakLine(s,skill);
+      if(opening)return opening;
       let pick=null,value=-Infinity;
       // After A → B → A, look for a third player or carry into space.
       // B remains an outlet under close pressure or after a longer hold.
@@ -875,7 +912,7 @@ window.FiveAI=(()=>{
         if(s.eleven){
           const m=pitch.unit,depth=(pick.x-pitch.left)/m;
           const central=depth>15&&depth<34&&Math.abs(pick.y-mid)<13*m&&b.x-pick.x>4*m;
-          through=(long||central)&&roomBehind(s,pick,power,skill);
+          through=(long||central)&&throughGap(s,pick,window.Five.throughPoint(s,pick,power),skill)>0;
         }
         return {kind:'pass',receiver:pick,through,power};
       }

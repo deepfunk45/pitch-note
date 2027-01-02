@@ -7,13 +7,14 @@ for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ba
 const F=Five,P=PitchScale,m=P.unit;
 const depth=p=>(p.x-P.left)/m;
 function measure(plan){
-  let frames=0,deep=0,line=0,regains=0,spot=0,shots=0,goals=0;
+  let frames=0,deep=0,line=0,regains=0,spot=0,shots=0,goals=0,breaks=0,received=0;
+  let beginnerShots=0,beginnerGoals=0;
   for(let i=0;i<12;i++){
     const level=i%3,mode=(i+Math.floor(i/3))%3,wait=.75+i%6*.115;
     const s=F.make(false,level,30,Object.values(Squad.lineup(false)),Math.imul(2654435761,i)+2831);
     F.setTempo(s,1.25);F.setDefense(s,plan);F.start(s);
     const field=s.teams[0].slice(1),backs=field.slice(0,4);
-    let move=null;
+    let move=null,ball=null;
     for(let t=0;t<6600&&s.phase!=='end';t++){
       if(s.phase==='half')F.start(s);
       if(s.phase==='play'){
@@ -25,7 +26,18 @@ function measure(plan){
         s.contain=mode===1&&s.possession===1;
       }
       const before=s.stats[0].steals;
+      const carrier=s.owner?.team===1&&!s.kickoffTaker&&!s.setPiece?s.owner:null;
+      const limit=carrier?-Referee.offsideLine(s,1):0;
+      const origin=depth(s.ball);
       F.advance(s,1/30);
+      // Freeze the line at release, even if the defence retreats on the run.
+      if(carrier&&origin>=34&&origin<=69&&s.flight?.through&&s.flight.x<limit){
+        breaks++;ball=s.flight;
+      }
+      if(ball&&s.flight!==ball){
+        if(s.owner===ball.receiver&&s.previousPass===ball.from)received++;
+        ball=null;
+      }
       if(s.stats[0].steals>before&&s.owner?.team===0&&!s.owner.gk){
         regains++;spot+=depth(s.ball);
       }
@@ -42,9 +54,10 @@ function measure(plan){
     }
     assert.equal(s.phase,'end');
     shots+=s.stats[1].shots;goals+=s.score[1];
+    if(level===0){beginnerShots+=s.stats[1].shots;beginnerGoals+=s.score[1]}
   }
   assert(frames>0&&regains>0);
-  return {plan,frames,deep:deep/frames,line:line/frames,regains,spot:spot/regains,shots,goals};
+  return {plan,frames,deep:deep/frames,line:line/frames,regains,spot:spot/regains,shots,goals,breaks,received,beginnerShots,beginnerGoals};
 }
 const results=F.plans.map(measure);
 console.table(results);

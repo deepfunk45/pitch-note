@@ -427,14 +427,66 @@ window.Broadcast=(()=>{
       c.restore();
     }
   }
+  // The immersive HUD is painted by HTML above the canvas. On layout
+  // changes, map each visible panel through the same letterboxing as touch().
+  // Leave the open space between the score and the toolbar available.
+  function panelBounds(canvas,height){
+    const shell=canvas.closest?.('.xi-match');
+    if(!shell)return [];
+    const box=canvas.getBoundingClientRect(),k=Math.min(box.width/W,box.height/height);
+    if(!k)return [];
+    const panels=[];
+    for(const panel of shell.querySelectorAll('.five-bar > *, .five-strip, .five-radar')){
+      const r=panel.getBoundingClientRect();
+      if(!r.width||!r.height)continue;
+      panels.push({x:W/2+(r.left-box.left+(r.width-box.width)/2)/k,
+        y:height/2+(r.top-box.top+(r.height-box.height)/2)/k,w:r.width/k,h:r.height/k});
+    }
+    return panels;
+  }
   // Lay out the XI in screen coordinates. Keep the labels upright, large enough
   // to tap, and attached to players even in traffic or under a moving camera.
-  function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H,next){
+  function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H,next,panels){
     const roles=s.showRoles!==false,receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
     const priority=a=>a===selected?-2:a.source===receiver||a.source===next?-1:a.slot;
-    const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
+    const home=actors.filter(a=>!a.team&&(
+      a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H||
+      // Keep a priority tag until the visible part of the player leaves
+      // the frame, not just until the centre of the boots crosses its edge.
+      panels.length&&priority(a)<0&&a.x>=-8*a.k&&a.x<=W+8*a.k&&a.y>=-4*a.k&&a.y<H+55*a.k))
       .sort((a,b)=>priority(a)-priority(b));
     const blocks=actors.map(a=>({x:a.x,y:a.y-29*a.k,w:32*a.k,h:74*a.k}));
+    blocks.push(...panels);
+    // A player can be directly behind the score or instructions. Follow the
+    // nearest exposed edge before looking farther away or dropping the number.
+    function besidePanel(x,y,w,h,pad,fits){
+      if(!panels.some(b=>Math.abs(b.x-x)<(b.w+w)/2+pad&&Math.abs(b.y-y)<(b.h+h)/2+pad))return;
+      let nearest,best=Infinity;
+      function tryAt(u,v){
+        const d=(u-x)**2+(v-y)**2;
+        if(d<best&&fits(u,v,4)){nearest={x:u,y:v};best=d}
+      }
+      for(const b of panels){
+        const dx=(b.w+w)/2+pad,dy=(b.h+h)/2+pad;
+        // Include the adjacent row of instructions, but never jump
+        // across the field to a distant toolbar or the opposite corner.
+        if(Math.abs(b.x-x)>dx+w||Math.abs(b.y-y)>dy+4*h)continue;
+        for(const side of [-1,1]){
+          if(Math.abs(b.x-x)<dx){
+            // When two players are almost level, stack the tags next
+            // to the panel instead of sending one to its far end.
+            for(let row=0;row<3;row++){
+              const v=b.y+side*(dy+row*(h+7));
+              tryAt(x,v);
+              tryAt(x-w-7,v);tryAt(x+w+7,v);
+            }
+          }
+          const u=b.x+side*dx;
+          if(Math.abs(b.y-y)<dy&&Math.abs(u-x)<w*1.5)tryAt(u,y);
+        }
+      }
+      return nearest;
+    }
     const gap=Math.max(13,7*ball.k,size*.65);
     blocks.push({x:ball.x,y:ball.y,w:gap,h:gap});
     if(ball.base-ball.y>gap)blocks.push({x:ball.x,y:ball.base,w:gap,h:gap*.6});
@@ -477,11 +529,17 @@ window.Broadcast=(()=>{
           const x=clamp(a.x+positions[i][0],w/2+4,W-w/2-4),y=positions[i][1];
           const same=prev?.index===i;
           if(!fits(x,y,same?2:5))continue;
-          const mark={x,y,w,h,player:a.source,index:i};
+          const mark={x,y,w,h,player:a.source,index:!i&&Math.abs(x-a.x)>w*.25?-3:i};
           if(!first)first=mark;
           if(i===0||same||!prev)return mark;
         }
-        if(first||!extend)return first;
+        if(first)return first;
+        if(panels.length){
+          const x=clamp(a.x,w/2+4,W-w/2-4),y=clamp(a.y-31*a.k,h/2+4,H-h/2-4);
+          const edge=besidePanel(x,y,w,h,7,fits);
+          if(edge)return {...edge,w,h,player:a.source,index:-3};
+        }
+        if(!extend)return;
         // In a dense group, look in widening rings for the nearest free
         // space. The leader line connects an offset tag to its player.
         for(let d=48;d<=208;d+=12){
@@ -557,10 +615,14 @@ window.Broadcast=(()=>{
         const ty=dy?((dy>0?H-ey:ey)-origin.y)/dy:Infinity;
         const k=Math.max(0,Math.min(tx,ty)),vertical=ty<tx;
         const cx=origin.x+dx*k,cy=origin.y+dy*k;
+        const clear=(x,y)=>x>=ex&&x<=W-ex&&y>=ey&&y<=H-ey&&
+          !blocks.some(b=>Math.abs(b.x-x)<(b.w+w)/2+6&&Math.abs(b.y-y)<(b.h+h)/2+6);
         for(const shift of [0,1,-1,2,-2]){
-          const x=clamp(cx+(vertical?shift*(w+10):0),ex,W-ex);
-          const y=clamp(cy+(vertical?0:shift*(h+12)),ey,H-ey);
-          if(blocks.some(b=>Math.abs(b.x-x)<(b.w+w)/2+6&&Math.abs(b.y-y)<(b.h+h)/2+6))continue;
+          let x=clamp(cx+(vertical?shift*(w+10):0),ex,W-ex);
+          let y=clamp(cy+(vertical?0:shift*(h+12)),ey,H-ey);
+          const edge=panels.length&&besidePanel(x,y,w,h,margin,clear);
+          if(edge){x=edge.x;y=edge.y}
+          else if(!clear(x,y))continue;
           const tag={x,y,w,h,player:a.source,index:-2};
           tags.push(tag);blocks.push(tag);options++;
           const tint=receiving?'#ffed5b':suggested?'#9bffe4':'#e3f1ff';
@@ -581,7 +643,7 @@ window.Broadcast=(()=>{
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next,panels){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     // Separate the shadow from the rising ball. A soft rim marks the
@@ -639,7 +701,7 @@ window.Broadcast=(()=>{
       c.globalAlpha=1;
     }
     const selected=order.find(q=>q.source===focus);
-    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H,next);
+    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H,next,panels);
     else{
       badges.delete(canvas);
       if(show)labels(c,order,selected,ball,kid);
@@ -666,7 +728,7 @@ window.Broadcast=(()=>{
     let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:false});
-    let field,wasEleven,immersive,backdrop;
+    let field,wasEleven,immersive,backdrop,panels=[];
     function resize(scale){
       res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
@@ -721,6 +783,7 @@ window.Broadcast=(()=>{
         const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):H;
         lens.viewport(w,height);
         if(canvas.height!==Math.round(height*res))resize(res);
+        panels=immersive&&s.eleven?panelBounds(canvas,height):[];
         needsSize=false;nextSize=0;
       }
       adapt(s,t);
@@ -761,7 +824,7 @@ window.Broadcast=(()=>{
         pixelRatio=w/W;nextSize=t+.5;
       }
       drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
-        res<initial&&s.phase==='play'&&!s.drill?distant:null,next);
+        res<initial&&s.phase==='play'&&!s.drill?distant:null,next,panels);
     }
     return {lens,pt,begin,players,resize:()=>{needsSize=true}};
   }

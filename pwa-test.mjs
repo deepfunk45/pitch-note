@@ -94,3 +94,72 @@ unavailable = true;
 page = html;
 assert.equal(await (await navigate('')).text(), html);
 console.log('✓ PWA icons, scoped offline routes, whistle, atomic shell updates and storage fallback');
+
+// An installed app left in the background can check without a reload.
+// Use the same service worker routing as above, including its offline cache.
+const release = Number(html.match(/data-release="(\d+)"/)?.[1]);
+assert(Number.isSafeInteger(release));
+assert(release >= Math.max(...[...html.matchAll(/\?v=(\d+)"/g)].map(m=>Number(m[1]))));
+const app = read('pwa.js').toString();
+const window = {}, navigation = [];
+let playing = false, forcedPage;
+const location = {
+  protocol:'https:', href:scope+'?v='+release+'&source=home#match/intro',
+  replace:href=>navigation.push(href)
+};
+const document = {
+  body:{classList:{contains:()=>playing}},documentElement:{dataset:{release}},
+  createElement(tag){
+    return {tag,isConnected:true,append(...children){this.children=children},setAttribute(k,v){this[k]=v}};
+  }
+};
+runInNewContext(app,{window,document,location,URL,setTimeout,clearTimeout,AbortController,
+  async fetch(url,options){
+    assert.equal(url.pathname,'/pitch-note/index.html');
+    assert(url.searchParams.has('check'));
+    assert.equal(options.cache,'no-store');
+    if(forcedPage)return forcedPage;
+    return dispatch('fetch', new Request(url,options));
+  }
+});
+function footer(kid){
+  const root=document.createElement('footer');
+  window.PitchUpdate(root,kid);
+  const [row]=root.children,[label,button,status]=row.children;
+  assert(label.textContent.endsWith('v'+release));
+  assert.equal(status.role,'status');
+  return {row,button,status};
+}
+unavailable=false;
+for(const kid of [false,true]){
+  const {button,status,row}=footer(kid);
+  const count=navigation.length;
+  page=html;online=true;
+  await button.onclick();
+  assert.match(status.textContent,kid?/いちばん/:/最新版/);
+  assert.equal(navigation.length,count);
+  online=false;
+  await button.onclick();
+  assert.match(status.textContent,kid?/ネット/:/通信状況/);
+  assert(!button.disabled);
+  online=true;
+  for(const bad of [new Response('',{status:503}),new Response('<html></html>'),
+      new Response(html.replace('data-release="'+release+'"','data-release="0"'))]){
+    forcedPage=bad;
+    await button.onclick();
+    assert.match(status.textContent,kid?/ネット/:/通信状況/);
+    assert.equal(navigation.length,count);
+  }
+  forcedPage=null;
+  page=html.replace('data-release="'+release+'"','data-release="'+(release+1)+'"');
+  await button.onclick();
+  assert.match(button.textContent,kid?/あたらしい ばんに する/:/に更新/);
+  assert.equal(navigation.length,count);
+  playing=true;await button.onclick();playing=false;
+  row.isConnected=false;await button.onclick();
+  assert.equal(navigation.length,count);
+  row.isConnected=true;await button.onclick();
+  assert.equal(navigation.length,count+1);
+  assert.equal(navigation.at(-1),scope+'?v='+(release+1)+'&source=home#match/intro');
+}
+console.log('✓ In-app version checks, offline recovery, newer releases, explicit reload and active-match guard');

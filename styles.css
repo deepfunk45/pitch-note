@@ -113,6 +113,10 @@ details[open] summary svg:last-of-type{transform:rotate(180deg)}
 .primary,.retry-btn{background:var(--blue);color:white;font-size:15px;border-radius:12px;min-height:48px;gap:15px;padding:10px 24px;font-weight:700;flex-shrink:0}
 .quiet{color:var(--muted);font-weight:650;font-size:14px;min-height:46px;margin-top:16px}
 footer{color:#728097;font-size:11px;line-height:1.8;margin-top:32px;text-align:center}
+.pitch-update{display:flex;align-items:center;justify-content:center;gap:0 12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.pitch-update button{min-height:44px;color:var(--blue);padding:0 6px}
+.pitch-update button:disabled{color:var(--muted)}
+.pitch-update [role=status]:empty{display:none}
 .question{margin:10px 0 20px}
 .question h1{font-size:clamp(21px,2vw,28px);line-height:1.55}
 .quiz-grid{display:grid;gap:20px;align-items:start}

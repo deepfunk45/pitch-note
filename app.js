@@ -426,6 +426,7 @@
     if(page==='match')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式のミニゲーム。編成と対戦相手はゲーム用です。','あおが マリノス。みぎに せめよう！');
     if(page==='play')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式の練習ゲーム。配置・対戦相手は練習用です。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
+    if(!volatile&&['home','games','match'].includes(page))window.PitchUpdate?.($('footer'),kid);
     if(page!=='play')main.focus({preventScroll:true});
     window.scrollTo(0,0);
     if(action==='shirts'&&page==='learn'&&!idx&&!lesson.focus&&course!=='advanced')openShirts();

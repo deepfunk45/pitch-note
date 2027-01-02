@@ -194,6 +194,12 @@ window.PadUI=(()=>{
       const observer=new ResizeObserver(measure);
       observer.observe(canvas);
       observer.observe(actions);
+      // XI labels also need the panels' new footprint when the clock,
+      // instructions or touch toolbar change width without a window resize.
+      if(shell.classList.contains('xi-match')){
+        for(const panel of shell.querySelectorAll('.five-bar > *, .five-strip, .five-radar'))
+          observer.observe(panel);
+      }
       signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
     }else window.addEventListener('resize',measure,{signal});
     // A dedicated button lets touch users reveal the menu without kicking.
@@ -205,9 +211,10 @@ window.PadUI=(()=>{
       if(current.expanded&&e.pointerType==='mouse'&&!reveal.contains(e.target))wake();
     },{signal});
     tools.addEventListener('click',wake,{signal});
+    let requestId=0,requesting=false;
     function sync(enable){
       if(signal.aborted)return;
-      if(!enable)shell.querySelector('.pad-tip')?.remove();
+      if(!enable){requestId++;shell.querySelector('.pad-tip')?.remove()}
       const changed=current.expanded!==enable;
       current.expanded=enable;
       shell.classList.toggle('pitch-expanded',enable);
@@ -223,16 +230,20 @@ window.PadUI=(()=>{
     }
     function change(){
       // Navigation or a second tap can beat the browser's asynchronous request.
-      if(native()===document.documentElement&&!current.expanded)leave();
+      if(native()===document.documentElement){
+        shell.querySelector('.pad-tip')?.remove();
+        if(!current.expanded&&!requesting)leave();
+      }
       else if(!native())sync(false);
     }
-    function explain(){
-      if(signal.aborted||!current.expanded||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
+    function explain(id,reason){
+      if(signal.aborted||id!==requestId||native()||!current.expanded||navigator.standalone||
+          matchMedia('(display-mode: standalone)').matches)return;
       const hint=document.createElement('span');
       hint.className='pad-tip';hint.setAttribute('role','status');
       hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?
         txt('「共有」→「ホーム画面に追加」で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
-        txt('ブラウザ内で最大表示しています。','がめんを ひろげたよ。');
+        txt(reason+'ブラウザ内で最大表示しています。','がめんを ひろげたよ。');
       shell.append(hint);
       setTimeout(()=>hint.remove(),3800);
     }
@@ -240,12 +251,22 @@ window.PadUI=(()=>{
     btn.addEventListener('click',async()=>{
       if(current.expanded){leave();sync(false);return}
       const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
-      sync(true);
+      const id=++requestId;
+      const disabled=(root.requestFullscreen?document.fullscreenEnabled:document.webkitFullscreenEnabled)===false;
+      // Request while the click is active, before resizing or focusing
+      // the canvas. Older engines may fire fullscreenchange synchronously.
+      let result,failed=false;
+      requesting=true;
       try{
-        if(root.requestFullscreen)await root.requestFullscreen({navigationUI:'hide'});
-        else if(request)await request.call(root);
-        else explain();
-      }catch{explain()}
+        if(request)result=root.requestFullscreen?root.requestFullscreen({navigationUI:'hide'}):request.call(root);
+      }catch{failed=true}
+      finally{requesting=false}
+      sync(true);
+      if(!request)explain(id,'この環境は全画面に未対応です。');
+      else{
+        try{await result}catch{failed=true}
+        if(failed)explain(id,disabled?'このページでは全画面が無効です。':'全画面に切り替えられませんでした。');
+      }
       if(signal.aborted&&!session?.expanded)leave();
     },{signal});
     window.addEventListener('keydown',e=>{

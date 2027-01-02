@@ -32,7 +32,10 @@ const context={window,document,navigator:{getGamepads:()=>[device],userAgent:'iP
   clearTimeout(key){timers.delete(key)}};
 for(const file of ['pad','pad-ui'])runInNewContext(readFileSync(new URL('./'+file+'.js',import.meta.url),'utf8'),context);
 const UI=window.PadUI;
-for(const mode of ['native','rejected','missing','standalone']){
+for(const mode of ['native','rejected','missing','standalone','race','disabled','throw','unsupported','webkit']){
+  const desktop=['race','disabled','throw','unsupported','webkit'].includes(mode);
+  context.navigator.userAgent=desktop?'Chrome':'iPhone';
+  document.fullscreenEnabled=mode!=='disabled';
   orientation.matches=true;
   context.navigator.standalone=mode==='standalone';
   const shell=new Element(),tools=new Element(),pause=new Element(),controller=new AbortController();
@@ -43,11 +46,25 @@ for(const mode of ['native','rejected','missing','standalone']){
     {width:0}:{width:123,left:674,top:242}};
   tools['[data-pause]']=pause;
   document.exitFullscreen=()=>{document.fullscreenElement=null;document.fire('fullscreenchange')};
-  let navigation;
+  let navigation,rejectFirst;
+  root.webkitRequestFullscreen=undefined;
   root.requestFullscreen=['missing','standalone'].includes(mode)?undefined:async options=>{
     navigation=options.navigationUI;
     if(mode==='rejected')throw Error('NotAllowedError');
     document.fullscreenElement=root;document.fire('fullscreenchange');
+  };
+  if(mode==='race')root.requestFullscreen=options=>{
+    assert(!UI.expanded(),'request made directly on click');
+    navigation=options.navigationUI;
+    if(!rejectFirst)return new Promise((resolve,reject)=>{rejectFirst=reject});
+    document.fullscreenElement=root;document.fire('fullscreenchange');
+  };
+  if(mode==='disabled'||mode==='throw')root.requestFullscreen=options=>{
+    navigation=options.navigationUI;throw Error('unavailable');
+  };
+  if(mode==='unsupported'||mode==='webkit')root.requestFullscreen=undefined;
+  if(mode==='webkit')root.webkitRequestFullscreen=function(){
+    assert.equal(this,root);document.fullscreenElement=this;document.fire('webkitfullscreenchange');
   };
   let focus=false,resizes=0;
   UI.mount(shell,controller.signal,{focusView:value=>{focus=value},resize:()=>resizes++});
@@ -81,7 +98,20 @@ for(const mode of ['native','rejected','missing','standalone']){
   device=null;window.fire('gamepaddisconnected');
   assert.equal(canvas.dataset.padRight,'184');
   assert.equal(btn.attrs['aria-pressed'],'true');
-  if(mode==='native')document.exitFullscreen();
+  if(mode==='race'){
+    btn.fire('click');btn.fire('click');
+    rejectFirst(Error('late refusal'));await new Promise(setImmediate);
+    assert.equal(document.fullscreenElement,root);
+    assert.equal(shell.children.length,0);
+    assert(UI.expanded());
+    document.exitFullscreen();
+  }else if(mode==='native'||mode==='webkit')document.exitFullscreen();
+  else if(desktop){
+    const text=shell.children.at(-1).textContent;
+    assert(text.includes('ブラウザ内で最大表示'));
+    assert(text.includes(mode==='disabled'?'無効':mode==='unsupported'?'未対応':'切り替えられません'));
+    btn.fire('click');
+  }
   else if(mode==='standalone'){
     assert.equal(shell.children.length,0);
     document['dialog[open]']=true;
