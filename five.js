@@ -126,6 +126,13 @@ window.Five=(()=>{
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
       goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
       gamePlan:0,defensePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
+    if(eleven&&level){
+      // Use the match seed once for the opponent's starting shape. Replays,
+      // previews and repeated pauses must not advance the random stream.
+      s.rivalBlock=['balance','screen','press'][Math.floor(n*3/4294967296)];
+      s.rivalSide=(n&0x08000000)?-1:1;
+      s.centralShots=0;
+    }
     kickoff(s,0);return s;
   }
   function message(s,kind){
@@ -286,6 +293,7 @@ window.Five=(()=>{
     // to a tapped point until the next pass, even on a long diagonal.
     const keep=s.eleven&&p.team&&old===1&&!restart&&f?.kind==='pass'&&f.markedBy===s.user;
     if(old!==p.team||restart){s.marking=null;s.overlap=null}
+    if(s.rivalBlock&&!p.team&&(old!==p.team||restart))s.blockSince=s.motionTime;
     s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=null;
     if(!keep){s.target=null;s.switchChoice=null}
     s.think=0;s.choice=null;s.shield=p.feetOnly?.12:restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
@@ -299,6 +307,16 @@ window.Five=(()=>{
     s.lastTouch=p;
     if(s.eleven){
       window.BallControl.acquire(s,p,f,restart);
+      if(s.level===2&&!p.team&&!p.gk&&!s.drill&&s.previousPass&&!f.loft&&
+          (!f.restart||f.restart==='kickoff')&&!f.through)
+        s.ballControl.shortReception=true;
+      // After a square pass in the final third a stationary receiver
+      // can open up to goal on the next touch. A directed first touch,
+      // cross, restart, or control input always belongs to the player.
+      if(s.level&&!p.team&&!p.gk&&!s.drill&&!restart&&s.previousPass&&
+          !f.loft&&!f.restart&&!f.through&&!s.input.x&&!s.input.y&&
+          right-p.x<26*pitch.unit&&Math.abs(p.y-mid)<15*pitch.unit)
+        s.ballControl.turnToGoal=true;
       if(!restart&&f?.kind==='pass'&&f.restart==='corner'&&f.loft&&!f.bounces&&f.cover&&p.team===old){
         s.ballControl.corner={marker:f.marker,cover:f.cover,across:f.across};
         // Still give beginners a chance to control or lay off the cross.
@@ -609,7 +627,20 @@ window.Five=(()=>{
       const distance=Math.hypot(dx,b.y-mid);
       const facing=(s.owner.dx*dx+s.owner.dy*(mid-b.y))/distance;
       const cushion=.38*pitch.unit*clamp((.7-facing)/1.7,0,1)*clamp((21-distance/pitch.unit)/6,0,1);
-      return mid+side*Math.min(reach(side),offset-cushion);
+      // If both posts are equally exposed, keep the side away from the
+      // incoming pass. A tiny shuffle across centre should not flip the aim.
+      if(s.level&&s.previousPass&&Math.abs(cover)<.06*half&&Math.abs(g.y-mid)<.28*pitch.unit)
+        side=s.owner.touchY<0?1:-1;
+      // With time to plant and the keeper out, use a little more of the
+      // far corner. No extra placement on a first-time or pressured shot.
+      const m=pitch.unit;
+      const p=s.owner,plant=((b.x-p.x)*dx+(b.y-p.y)*(mid-b.y))/(distance*m);
+      const set=s.level&&s.previousPass&&s.held>.54?
+        clamp((facing-.85)/.15,0,1)*clamp((s.held-.54)/.28,0,1)*
+        clamp((depth/m-2)/2.5,0,1)*clamp(1-Math.abs(plant-.6)/.32,0,1)*
+        clamp(1-Math.hypot(p.vx,p.vy)/(2*m),0,1)*
+        clamp((Math.min(...s.teams[1].map(q=>dist(q,b)))/m-1.5)/1.2,0,1):0;
+      return mid+side*Math.min(reach(side),offset-cushion+.16*m*set);
     }
     return mid+side*Math.min(reach(side),offset-margin);
   }
@@ -780,6 +811,8 @@ window.Five=(()=>{
       s.setPiece=null;s.shield=0;
     }
     s.stats[p.team][shot?'shots':'passes']++;
+    if(s.rivalBlock&&shot&&!p.team&&!restart&&!s.ballControl?.corner&&
+        right-b.x<22*pitch.unit&&Math.abs(b.y-mid)<9*pitch.unit)s.centralShots++;
     s.lastTouch=p;s.owner=null;s.aim=s.target=null;p.kick=1;s.trail.length=0;
     p.trap=p.dive=0;p.contact=null;
     if(a.throwIn){
@@ -961,6 +994,9 @@ window.Five=(()=>{
     if(target)release(s,target);
   }
   function moveAll(s,dt){
+    if(s.ballControl?.turnToGoal&&(!s.owner||s.held>1.12||s.input.x||s.input.y||s.target||
+        s.teams[1].some(q=>dist(q,s.owner)<2.4*pitch.unit)))
+      s.ballControl.turnToGoal=false;
     if(s.eleven)window.FiveAI.mark(s);
     for(const p of s.players){
       if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
@@ -1005,6 +1041,8 @@ window.Five=(()=>{
         face(p,s.input.x,s.input.y,dt);
       else if(p.gk)face(p,sign(p)*Math.max(60,Math.abs(s.ball.x-p.x)),s.ball.y-p.y,dt);
       else if(p.speed>.08)face(p,p.vx,p.vy,dt);
+      else if(p===s.owner&&p===s.user&&s.ballControl?.turnToGoal&&s.held>.28&&!s.aim)
+        face(p,right-p.x,mid-p.y,dt*.49);
       else if(p!==s.owner)face(p,s.ball.x-p.x,s.ball.y-p.y,dt);
     }
     if(s.eleven)return window.Referee.contacts(s,dt);
@@ -1064,7 +1102,7 @@ window.Five=(()=>{
   // No goals or results from these sessions are written to the match record.
   function practice(s,kind){
     if(!s.eleven||!['loft','fk','pk','corner'].includes(kind))return;
-    s.drill=kind;setTempo(s,1);
+    s.drill=kind;s.rivalBlock=null;setTempo(s,1);
     const [blue,red]=s.teams,flank=s.random()<.5?-1:1;
     if(kind==='corner'){
       s.ball.x=right;s.ball.y=mid+flank*22*pitch.unit;s.lastTouch=red[0];
@@ -1312,6 +1350,12 @@ window.Five=(()=>{
   function interval(s){
     s.setPiece=s.lastPlay=null;
     phase(s,s.half===1&&!s.drill?'half':'end');
+    if(s.phase==='half'&&s.rivalBlock){
+      s.firstBlock=s.rivalBlock;
+      if(s.score[0]>s.score[1])s.rivalBlock='press';
+      else if(s.score[1]>s.score[0]||s.centralShots>=2)s.rivalBlock='screen';
+      else if(!s.stats[1].shots&&s.rivalBlock==='screen')s.rivalBlock='balance';
+    }
     // The final kick (including a late penalty) may outlast the clock.
     message(s,s.drill?'drillEnd':s.phase==='half'?'halfTime':'fullTime');
   }

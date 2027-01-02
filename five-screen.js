@@ -83,6 +83,26 @@ window.FiveScreen=(()=>{
     };
   }
   const clock=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  // Schematic lines of the intended defensive shape. The positions
+  // on the live board still show the actual players, including chasers.
+  function opposition(s){
+    if(!s.rivalBlock||s.drill)return '';
+    const shape={balance:'4-3-3',screen:'4-1-4-1',press:'4-4-2'};
+    const advice={
+      balance:['前の3人を引きつけて、中盤の空いた味方へ。','あいてが きたら、あいた なかまへ。'],
+      screen:['中央が厚い。外から運んで折り返そう。','まんなかは こんでるよ。そとから せめよう。'],
+      press:['前に出る2人の脇から、最終ラインの裏へ。','まえの ふたりを よけて、うらに パス！']
+    };
+    const plan=s.rivalBlock,lines=shape[plan].split('-').map(Number);
+    const half=s.phase==='half',changed=half&&s.firstBlock&&plan!==s.firstBlock;
+    const title=s.kid?(half?'こうはんの あいて':'あいての まもり'):(half?'相手の後半守備':'相手の守備');
+    const dots=lines.map((count,i)=>Array.from({length:count},(_,j)=>
+      '<circle cx="'+(56-47*i/(lines.length-1))+'" cy="'+(22+10*(j-(count-1)/2))+'" r="3"/>').join('')).join('');
+    return '<div class="xi-opposition"><svg viewBox="0 0 66 44" aria-hidden="true">'+
+      '<path d="M1 1H65V43H1Z M33 1V43 M65 12H54V32H65"/><circle cx="33" cy="22" r="6"/>'+
+      '<g>'+dots+'</g></svg><div><b>'+title+'　'+(changed?shape[s.firstBlock]+' → ':'')+
+      shape[plan]+'</b><span>'+advice[plan][+s.kid]+'</span></div></div>';
+  }
   // Opt-in, local display. Measure RAF delivery separately from work done
   // inside the callback. JS timings do not include asynchronous GPU work.
   function frameMeter(canvas){
@@ -566,6 +586,7 @@ window.FiveScreen=(()=>{
         modal.classList.toggle('ft-half',halfTime);
         modal.innerHTML='<div class="five-report"><h2 id="five-status">'+title+'</h2>'+
           '<div class="five-result"><span>マリノス</span><b>'+points()+'</b><span>ベイシティ</span></div>'+
+          opposition(s)+
           (!drill&&(paused||halfTime)?(eleven?tactics():'')+tempo():'')+
           (paused?window.Broadcast.options(kid,eleven)+(eleven?display()+
             '<button class="xi-coach" data-board>'+icon('field',18)+txt('配置と役割を見る','ならびと しごと')+'</button>':'')+'<div class="five-how">'+

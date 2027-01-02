@@ -240,6 +240,42 @@ window.FiveAI=(()=>{
     }
     return best;
   }
+  // Bay City's alternatives off the ball. The first two defenders still
+  // have their normal press and cover priorities. No bonuses to pace or reach.
+  function block(s,p,t){
+    const plan=s.rivalBlock;
+    if(!plan||plan==='balance'||s.drill||s.kickoffTaker||s.setPiece||
+        s.flight?.restart||s.ballControl?.corner)return t;
+    const m=pitch.unit,d=(pitch.right-s.ball.x)/m;
+    // A quick break can beat a block that has not had time to form.
+    const room=clamp((d-13)/18,0,1)*clamp((s.motionTime-s.blockSince)/4,0,1);
+    const back=p.slot<=4,wing=p.slot===8||p.slot===10,side=Math.sign(p.home.y-mid);
+    let depth=0,width=0;
+    if(plan==='screen'){
+      // 4-1-4-1. The wingers drop to the interiors. The six screens
+      // the striker while the centre backs hold the edge of the box.
+      depth=back?1.7:wing?11:p.slot===9?2:1.5;
+      width=back?1.2:wing?-2:2;
+      if(p.slot===5){
+        const nine=s.teams[0][9];
+        t.y+=clamp(nine.y-t.y,-6*m,6*m)*.36*room;
+      }
+    }else{
+      // 4-4-2. One interior steps up alongside the centre forward.
+      // The pivot and the other interior split the central channel.
+      const high=p.slot===(s.rivalSide===1?6:7);
+      // In the first few seconds the wings stay high to threaten the
+      // counter. Keep both lines compact if the opposition keep the ball.
+      const tuck=clamp((s.motionTime-s.blockSince-5)/4,0,1);
+      depth=back?-1.9:wing?3+4.5*tuck:high?-8-2*tuck:
+        p.slot===9?-1+5*tuck:p.slot===5?-1-4*tuck:-1;
+      width=wing?-2:back?-1:5;
+      if(p.slot===5||p.slot===9)t.y+=room*m*s.rivalSide*(p.slot===5?5:-6);
+    }
+    t.x=clamp(t.x+room*depth*m,pitch.left+2,pitch.right-2);
+    t.y=clamp(t.y-room*side*width*m,pitch.top+2,pitch.bottom-2);
+    return t;
+  }
   // A 4-3-3 moves with the ball, with two centre backs behind a single pivot.
   // Use the team-facing X coordinate throughout. When attacking, the near
   // fullback pushes up while the far one covers a possible turnover.
@@ -310,6 +346,7 @@ window.FiveAI=(()=>{
       }
     }
     const t=move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
+    if(p.team&&!own)return block(s,p,t);
     return s.gamePlan&&!p.team?window.Five.position(s,p,t,own):t;
   }
   // Blue's defensive unit. Match runners to distinct markers once for the
@@ -400,7 +437,7 @@ window.FiveAI=(()=>{
     const speed=Math.hypot(a.vx,a.vy)/m;
     // Give a stationary receiver time to scan. Sprinting into a line
     // brings pressure even if there is time left on the beginner assist.
-    if(team&&s.space>0&&speed<3.8)return null;
+    if(team&&(s.space>0||s.regroup)&&speed<3.8)return null;
     const closing=(a.vx*nx+a.vy*ny)/m;
     // A winger advancing along the line can be nearly perpendicular to
     // the goal. Use pitch progress too. Let a receiver settle before
@@ -665,6 +702,21 @@ window.FiveAI=(()=>{
     const f=s.flight;
     if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
       !f.contest&&f.elapsed>.22)readCorner(s,f);
+    // Even a high press needs a moment to read the new direction.
+    // Fix the delay from each defender's line of sight at release,
+    // independent of the pass destination and the subsequent turn.
+    if(s.level===2&&f?.kind==='pass'&&f.from?.team===0&&!s.drill&&!f.restart&&
+        !f.loft&&!f.through&&!f.readTimes){
+      f.readTimes=s.teams[1].map(p=>{
+        const dx=s.ball.x-p.x,dy=s.ball.y-p.y;
+        const facing=(p.dx*dx+p.dy*dy)/(Math.hypot(dx,dy)||1);
+        return .16-.06*facing;
+      });
+    }
+    // A settled receiver can turn as the defensive pair trades roles.
+    // Carrying into the line or running with the pass brings pressure sooner.
+    s.regroup=!!(s.ballControl?.shortReception&&s.owner&&s.held<.42&&
+      Math.hypot(s.owner.vx,s.owner.vy)<3.8*pitch.unit);
     s.rebound=chaseParry(s,s.rebound);
     s.challengers=s.rebound?.runners||s.teams.map(team=>closest(s,team[0],s.ball));
     s.wideRuns=wideRuns(s,s.wideRuns);
@@ -827,7 +879,10 @@ window.FiveAI=(()=>{
     const x=local(p,b.x),y=b.y-mid;
     // Give the receiver room to make a decision. Defenders still block a pass
     // that is played straight at them, and do not retreat through the goal.
-    const holding=p.team&&((a&&s.space>0)||(f?.kind==='pass'&&(skill===0||skill===1&&f.elapsed<.22)));
+    if(p.team&&s.regroup)return shape(s,p,rate,false);
+    const reading=f?.kind==='pass'&&(skill===0||skill===1&&f.elapsed<.22||
+      f.elapsed<(f.readTimes?.[p.slot]||0));
+    const holding=p.team&&(a&&s.space>0||reading);
     if(holding){
       const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
       // A defender can hold a side-on stance, but should never back

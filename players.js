@@ -446,14 +446,31 @@
     const side=a.side===-1?-1:1;
     const shot=a.kind==='shoot',lob=a.kind==='loft';
     const pass=!shot&&!lob,force=clamp(a.power||0);
-    const weight=smooth(kick/.66),arc=smooth((1-kick)/.34);
     const header=a.height>1.22;
+    const driveShot=eleven&&shot&&!header;
+    // The boot is already moving when the ball leaves. Keep its speed
+    // through impact and brake at the top of the follow-through.
+    const weight=smooth(kick/.66),u=clamp((1-kick)/.34);
+    const arc=driveShot?u+u*u*(1-u):smooth(u);
     const z=clamp(a.height||0,0,1.22)*unit;
     // The striking boot arrives behind the ball. The instep sweeps across
     // on a pass, under a chipped ball, or up through a driven shot.
     const x=(a.x||0)*unit,y=(a.y||0)*unit;
-    const reach=clamp(dx*x+dy*y-(pass?8:10),-17,21);
-    const across=clamp(dx*y-dy*x,-13,13);
+    const forward=dx*x+dy*y,wide=dx*y-dy*x;
+    let reach=clamp(forward-(pass?8:10),-17,21),across=clamp(wide,-13,13);
+    let shift=0;
+    if(driveShot){
+      // Open the boot to meet a square pass. Keep the instep behind the
+      // departing ball, even on a volley arriving across the body. Carry
+      // the pelvis over long reaches without moving the support boot.
+      const flank=smooth((Math.abs(wide)-7)/17);
+      reach=forward-10+3.6*flank;
+      across=wide-side*(1+2.3*flank);
+      const distance=Math.hypot(reach,across);
+      const limit=Math.min(1,33/(distance||1));
+      reach*=limit;across*=limit;
+      shift=smooth((distance-15)/15)*(1-arc);
+    }
     const through=a.kind==='through';
     const lift=through?10+4*force:pass?6+4*force:lob?23+4*force:15+9*force;
     const extension=through?25:pass?22:29;
@@ -463,6 +480,8 @@
     const ox=((a.ox??actor.x)-actor.x)*scale,oy=((a.oy??actor.y)-actor.y)*scale;
     const hold=Math.min(1,15/(Math.hypot(ox,oy)||1));
     return {side,weight,arc,header,pass,
+      shiftF:clamp((reach+5)*.5,-12,12)*shift,shiftS:clamp((across-side*5)*.5,-12,12)*shift,
+      dip:shift*(3.8-7*smooth((z-12)/20)),
       drive:through?.68:pass?.5:lob?.85:.8+.2*force,
       lean:header?6+6*arc:lob?-5:pass?2:3-5*arc,
       rise:header?clamp((a.height+.11)*unit-56,-6,13):0,
@@ -494,7 +513,10 @@
     const scan=eleven&&!gk&&pose.watch!=null&&!ball&&!cheer&&!p.throwIn&&!(p.throwTime>0)&&
       !(p.kick>0||p.tackle>0||p.recover>0||pose.reaction>0||pose.receive!=null);
     const mark=scan&&pose.marking!=null?smooth((25-pose.marking)/14)*(1-smooth((speed-.37)/.41)):0;
-    const heading=mark?markHeading(facing,pose.watch,mark,id%2?1:-1):facing;
+    const prep=eleven&&!gk&&!contact&&!p.kick&&pose.windup;
+    const set=prep?smooth(pose.load/.8):0;
+    const heading=prep?markHeading(facing,prep.heading,set,prep.side):
+      mark?markHeading(facing,pose.watch,mark,id%2?1:-1):facing;
     const dx=Math.cos(heading),dy=Math.sin(heading);
     const project=(f,s,h)=>({x:f*dx-s*dy,y:.56*(s*dx+f*dy)-h});
     const ground=(f,s,h)=>{
@@ -530,7 +552,7 @@
     const stance=gk ? (.32+ready*.68)*(1-reaction) : load*.36+meet*.3;
     const strideSpeed=pose.receive!=null ? .18 : .29-.11*meet-.17*mark;
     const action=kick&&p.strike?strikePose(p,kick,eleven,dx,dy):null;
-    const footSide=action?.side||1;
+    const footSide=action?.side||prep?.side||1;
     const strike=action?.weight??kick;
     const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-strike)*(1-overhead)*(1-lunge)*(1-leap);
     const phase=p.step||0,wave=Math.sin(phase);
@@ -577,7 +599,7 @@
     const rest=still*Math.sin(.84*t+num*1.76+team);
     const hipHeight=34+bounce*(1-.29*jog-.33*stop)+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
       1.7*drive-4.3*stop-1.8*bank*bank-4.4*dip-sink-
-      2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*3:0)-2*nod-3.5*mark;
+      2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*(3+action.dip):0)-2*nod-3.5*mark;
     const style=(id%5-2)*.5;
     const lean=1.8+rest*1.1+run*(1.8+(3.3+.73*style)*speed)+stance*3+windup*4.5+(action?action.lean*strike:-5*swing)+
       6.3*pitch+1.5*drive-1.95*jog+.35*sprint-.6*support*support+3.4*dip-1.9*leap+
@@ -585,8 +607,13 @@
     const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing+mark*turn*3.2+.95*quick*run*Math.sin(2*phase)
       +1.65*support+1.45*bank;
     let hip=project(0,shift,hipHeight);
-    let neck=project(lean,shift-footSide*1.8*swing+windup-turn*(4.8-6.6*mark)+5.4*bank-.76*support,
+    let neck=project(lean,shift-footSide*1.8*swing+footSide*windup-turn*(4.8-6.6*mark)+5.4*bank-.76*support,
       hipHeight+22+breath-.026*lean*lean-.7*bank*bank);
+    if(action?.shiftF||action?.shiftS){
+      const move=ground(action.shiftF,action.shiftS,0);
+      hip=offset(hip,move.x,move.y);
+      neck=offset(neck,move.x*.7,move.y*.7);
+    }
     if(eleven&&!gk){
       // As the leading foot lands towards the camera, carry the pelvis with
       // it. Without this shift the ankle can reach the ball only by stretching.
@@ -691,6 +718,11 @@
         travel+=strike*(hitting?action.forward:action.plant);
         lateral+=strike*(hitting?action.across-side*spread:action.brace);
       }else travel+=hitting?20*swing:-2*swing;
+      if(set){
+        // Bring the supporting boot alongside the ball before contact.
+        // Keep the short running adjustment while dribbling onto a shot.
+        travel+=(hitting?-9-travel:5-travel)*set*(1-.66*run);
+      }
       if(shuffle&&!action){
         travel=run*step*4;
         lateral=side*spread+clamp(foot.travel*.27,-5,5)*Math.sign(p.vy||1)*dx;
@@ -759,17 +791,18 @@
       }else{
         // The knee is the forward solution for two equal-length bones.
         // Solve before projecting so a lifted heel folds naturally.
-        const h=hipHeight-ankleHeight,w=lateral-side*3.1-shift;
-        const distance=Math.hypot(forwardFoot,h,w)||1;
+        const h=hipHeight-ankleHeight,w=lateral-side*3.1-shift-(action?.shiftS||0);
+        const relative=forwardFoot-(action?.shiftF||0);
+        const distance=Math.hypot(relative,h,w)||1;
         const bend=Math.sqrt(Math.max(0,16.7*16.7-.25*distance*distance));
         const slope=Math.hypot(h,w)||1;
-        const forward=bend*slope/distance,up=bend*forwardFoot*h/(distance*slope);
+        const forward=bend*slope/distance,up=bend*relative*h/(distance*slope);
         knee=offset(mid(ha,ankle),dx*forward,.56*dy*forward-up);
         const touch=Math.max(clamp((step-.68)*3)*run*(1-trap),side===trapSide?trap:0);
         if(ball&&(!gk||p.feetOnly)&&!tossing&&touch&&height<21&&Math.hypot(bx,by)<36){
           const norm=Math.hypot(bx,by)||1;
           const near={x:bx-(r+1.8)*bx/norm,y:by-(r+1.8)*by/norm};
-          let delta=mid(toe,near,eleven?touch*clamp((36-norm)/10):touch);
+          let delta=mid(toe,near,eleven?touch*clamp((36-norm)/10)*(1-set):touch);
           if(eleven){
             const target=offset(ankle,delta.x-toe.x,delta.y-toe.y);
             const length=Math.hypot(target.x-ha.x,target.y-ha.y);

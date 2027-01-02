@@ -383,7 +383,14 @@
         const marking=s.eleven&&!q.gk&&(s.phase==='play'||s.phase==='replay')&&!s.setPiece&&
           (s.owner?.team??f?.from?.team)===1-q.team?Math.hypot(q.x-b.x,q.y-b.y)/window.PitchScale.unit:undefined;
         const gloves=q.gk&&s.eleven&&!reduceMotion&&!s.drill?gloveAction(q,b,f):null;
-        return {receive,watch,marking,gloves,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
+        // Choose the same instep as the release. The ball can be on
+        // either side of the line of the shot while the player winds up.
+        let windup;
+        if(s.eleven&&q===p&&!q.gk&&aim?.kind==='shoot'&&aim.power){
+          const dir=q.team?-1:1,x=dir*Math.max(6,dir*(aim.x-b.x)),y=aim.y-b.y;
+          windup={heading:Math.atan2(y,x),side:Math.sign(x*(b.y-q.y)-y*(b.x-q.x))||1};
+        }
+        return {receive,watch,marking,gloves,windup,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       },next);
