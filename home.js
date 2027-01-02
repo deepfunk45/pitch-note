@@ -145,8 +145,9 @@ window.Club=(()=>{
       <div class="home-strip"><div class="doors">
         ${door('games',txt('ゲーム','あそぶ'),'PLAY',art.ball(),txt('試合・練習・選手選択','しあいと れんしゅう'))}
         ${door('study',txt('レッスン','まなぶ'),'ACADEMY',boardArt(),txt('動く戦術ボードとクイズ','うごく ずと クイズ'))}
-        <a class="match-log" href="#records/${course}">${form(size)}</a>
+        <a class="match-log" href="#records/${course}/${size}">${form(size)}</a>
       </div>${highlights(kid,state,icon)}</div>`;
+    let shirtNumber=star.num;
     const buttons=main.querySelectorAll?.('[data-quick-size]')||[];
     for(const button of buttons)button.addEventListener('click',()=>{
       const n=Number(button.dataset.quickSize);
@@ -156,15 +157,20 @@ window.Club=(()=>{
       Object.assign(cfg,saved);
       for(const el of buttons)el.setAttribute('aria-pressed',String(+el.dataset.quickSize===n));
       const striker=front(n);
-      main.querySelector('.shirt-art').innerHTML=art.captain(striker.num);
-      main.querySelector('.kit-name').innerHTML=player(striker);
+      if(striker.num!==shirtNumber){
+        shirtNumber=striker.num;
+        main.querySelector('.shirt-art').innerHTML=art.captain(shirtNumber);
+        main.querySelector('.kit-name').innerHTML=player(striker);
+      }
       main.querySelector('.setup-play').setAttribute('href',setup(n));
-      main.querySelector('.match-log').innerHTML=form(n);
+      const log=main.querySelector('.match-log');
+      log.setAttribute('href','#records/'+course+'/'+n);
+      log.innerHTML=form(n);
     });
     if(index>=0)main.querySelectorAll(controls)[index]?.focus({preventScroll:true});
   }
 
-  function records(main,kid,state,course,icon){
+  function records(main,kid,state,course,icon,requested){
     const txt=(a,b)=>kid?b:a, cfg=window.FiveScreen.settings(kid);
     function tally(n,results){
       const [w,d]=results,count=results.reduce((sum,v)=>sum+v,0);
@@ -179,13 +185,19 @@ window.Club=(()=>{
     }
     const options=[0,11,5];
     const previous=main.querySelector?.('[data-log-profile="'+Number(kid)+'"] [data-history-size][aria-pressed=true]');
-    const active=Number(previous?.dataset.historySize)||0;
+    const active=requested!==undefined?
+      (['5','11'].includes(requested)?Number(requested):0):Number(previous?.dataset.historySize)||0;
     const retain=previous&&previous===document.activeElement;
     function fixtures(n){
       const games=cfg.history.filter(game=>!n||game.size===n);
       const target=n||cfg.lastSize;
       const ready=`<a href="#match/${course}${target===5?'/small':''}">${format(target,kid)}${txt('の準備へ','の じゅんび')}${icon('right',16)}</a>`;
-      if(!games.length)return '<p>'+txt('試合を終えると、ここに結果が残ります。','しあいが おわると ここに のこるよ。')+'</p>'+ready;
+      if(!games.length){
+        const none=txt('試合を終えると、ここに結果が残ります。','しあいが おわると ここに のこるよ。');
+        const empty=txt('直近10試合に'+format(n,kid)+'の記録はありません。',
+          'このまえの 10しあいに '+format(n,kid)+'は ないよ。');
+        return '<p>'+(cfg.history.length?empty:none)+'</p>'+ready;
+      }
       const total=field=>games.reduce((sum,row)=>sum+row[field],0);
       const high=Math.max(1,...games.map(game=>game.shots));
       const row=game=>{
@@ -221,7 +233,10 @@ window.Club=(()=>{
     const filters=main.querySelectorAll?.('[data-history-size]')||[];
     for(const button of filters)button.addEventListener('click',()=>{
       for(const el of filters)el.setAttribute('aria-pressed',String(el===button));
-      main.querySelector('.recent-matches').innerHTML=fixtures(+button.dataset.historySize);
+      const n=+button.dataset.historySize;
+      main.querySelector('.recent-matches').innerHTML=fixtures(n);
+      // Keep Back as a single return to the home screen.
+      try{window.history?.replaceState(null,'','#records/'+course+(n?'/'+n:''))}catch{}
     });
     if(retain)filters[options.indexOf(active)]?.focus({preventScroll:true});
   }

@@ -430,7 +430,7 @@
     document.body.dataset.course=course;
     document.title=(page==='learn'?lesson.title:textFor(page))+' ｜ PITCH NOTE';
     nav();updateMenu();
-    if(['home','study','games','records'].includes(page))Club[page](main,kid,state,course,icon);
+    if(['home','study','games','records'].includes(page))Club[page](main,kid,state,course,icon,n??'');
     else if(page==='learn')lessonScreen(/^step[012]$/.test(action)?+action[4]:0);
     else if(page==='match')FiveScreen.start(main,course,notice,note,n);
     else if(page==='play'){

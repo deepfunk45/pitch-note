@@ -43,11 +43,14 @@ async function exercise(name,width,height,touch){
     for(const size of [5,11]){
       const option='[data-quick-size="'+size+'"]';
       await visible(option);await act(option);
+      assert.equal(await page.locator('.kick-hero').evaluate(el=>el.scrollTop),0);
+      assert.equal(await page.locator('.match-log').getAttribute('href'),'#records/intro/'+size);
       assert.equal(await page.locator(option).getAttribute('aria-pressed'),'true');
       assert.equal((await page.locator('.setup-play').getAttribute('href')).endsWith('/small'),size===5);
       await visible('.quick-play');
     }
     await act('.match-log');await page.waitForSelector('.pn-fixtures');
+    assert.equal(await page.locator('[data-history-size="11"]').getAttribute('aria-pressed'),'true');
     await act('[data-history-size="5"]');
     assert((await page.locator('.recent-matches>a').getAttribute('href')).endsWith('/small'));
     await act('#nav .nav-home');await page.waitForSelector('.quick-play');

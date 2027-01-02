@@ -51,6 +51,12 @@ for(const kid of [false,true]){
   assert(n['.kit-name'].innerHTML.includes(kid?'アラウージョ':'近藤'));
   assert.equal(n['.setup-play'].href,'#match/'+course+'/small');
   assert.match(n['.match-log'].innerHTML,/1 – 0/);
+  assert.equal(n['.match-log'].href,'#records/'+course+'/5');
+  const direct=mock();
+  Club.records(direct,kid,state,course,icon,'5');
+  assert.equal(direct.innerHTML.match(/<time>/g).length,2);
+  assert.match(direct.innerHTML,/data-history-size="5" aria-pressed="true"/);
+  assert.doesNotMatch(direct.innerHTML,/2 – 0/);
   assert.deepEqual(FiveScreen.settings(kid),{...cfg,lastSize:5});
   assert.equal(data.get(other),foreign);
   Club.records(main,kid,state,course,icon);

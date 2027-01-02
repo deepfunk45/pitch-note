@@ -38,7 +38,9 @@ body footer .pitch-update{color:inherit}
 body footer .pitch-update button{color:var(--mint);min-height:42px}
 /* Poster extends to the sides of the viewport; copy lines up with navigation. */
 body[data-page=home] .layout{max-width:none;padding:0 0 20px}
-.kick-hero{background:#061630;isolation:isolate;position:relative;overflow:hidden;border-bottom:1px solid #3e6790}
+/* A tall SVG must be cropped without making the poster a scrollable
+   ancestor of the focused format button. */
+.kick-hero{background:#061630;isolation:isolate;position:relative;overflow:hidden;overflow:clip;border-bottom:1px solid #3e6790}
 .pn-cover,.pn-cover:before,.pn-cover:after,.pn-cover i{position:absolute;inset:0;pointer-events:none}
 .pn-cover{z-index:-1;max-width:1920px;margin:auto}
 .pn-cover:before,.pn-cover:after{content:""}
@@ -363,7 +365,7 @@ body .menu-target:focus{outline:3px solid #ffdf64!important;outline-offset:2px;b
 .kick-hero .kick-details{flex-direction:column;align-items:flex-start;gap:12px;margin-top:18px}
 .kick-hero .kick-controls{margin-top:22px}
 .quick-formats,.log-filters{display:inline-flex;align-items:stretch;gap:4px;background:#041126cf;border:1px solid #a5cefe54;padding:3px;border-radius:12px}
-.quick-formats button,.log-filters button{position:relative;min-height:42px;padding:5px 15px;border-radius:8px;font-size:15px;color:#c6d9f8;font-weight:750}
+.quick-formats button,.log-filters button{position:relative;min-height:44px;padding:5px 15px;border-radius:8px;font-size:15px;color:#c6d9f8;font-weight:750}
 .quick-formats button{min-width:110px}
 .quick-formats button[aria-pressed=true],.log-filters button[aria-pressed=true]{color:#fff;background:#1854c4;box-shadow:inset 0 0 0 1px #88b6ff,inset 0 -3px var(--mint)}
 .quick-formats button[aria-pressed=true] svg{color:var(--mint)}
@@ -404,7 +406,7 @@ body .match-log:focus-visible,.log-filters button:focus-visible{outline:3px soli
   .home-strip .door{padding-inline:24px;min-height:166px}
   .home-strip .door-art{height:min(11.3vw,157px);right:3%}
   .home-strip .door>svg{top:20px;right:18px}
-  .home-strip .door-copy p{max-width:10em;font-size:13px}
+  .home-strip .door-copy p{max-width:12em;font-size:13px}
 }
 @media(max-width:1099px){
   .match-log{grid-column:1/-1;display:grid;align-items:center;grid-template-columns:auto 1fr auto;padding:16px 24px;gap:clamp(18px,4vw,40px)}
@@ -468,7 +470,7 @@ body .match-log:focus-visible,.log-filters button:focus-visible{outline:3px soli
   .kick-hero .kick-content h1{width:min(33vw,300px,69svh);margin-block:8px 10px}
   .kick-hero .kick-details{margin-top:10px;gap:6px}
   .kick-hero .kick-controls{margin-top:12px;width:auto}
-  .quick-formats button{min-height:38px;font-size:13px}
+  .quick-formats button{min-height:44px;font-size:13px}
   .kick-hero .kick-options{font-size:12px}
   .kick-controls .kick-primary,.kick-controls .kick-config{flex:none;min-height:45px}
   .kick-options span+span{padding-left:7px;margin-left:7px}
