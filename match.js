@@ -229,7 +229,7 @@ window.Match=(()=>{
     const keeperSet=solo===8&&(action==='keeper'||(resume||replay)?.teamCode?.startsWith('g'));
     const scoreRow=()=>s.keeperMode?rec.keeper:rec.scores[s.type];
     const on=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:abort.signal});
-    let s,raf,last=0,drawn=-1,doneAt=null,reported=false,joystick=null,drag=null,controls;
+    let s,raf,last=0,drawn=-1,doneAt=null,reported=false,drag=null,controls;
     const pref=B.key(kid)+':pace',pad=window.PlayPad(),fingers=new Map();
     let savedKickoff=false,live=!kid,paused=false,padMoving=false,padPresent=false,opened=false;
     try{const pace=localStorage.getItem(pref);if(pace)live=pace==='live'}catch{}
@@ -364,7 +364,7 @@ window.Match=(()=>{
       hint.innerHTML=padPresent?icon('controller',18)+text('パッド接続中','つながったよ！'):hints[mode];
     }
     function release(){
-      joystick=drag=null;keys.clear();knob.style.transform='';stick.classList.remove('active');
+      joystick.clear();drag=null;keys.clear();knob.style.transform='';stick.classList.remove('active');
       controls?.clear();fingers.clear();padMoving=false;pad.reset();
       for(const b of buttons.children)b.classList.remove('pressed','buffered');
     }
@@ -440,7 +440,7 @@ window.Match=(()=>{
           ['shield',text('ボールを見て「上」か「下」を押します。ゴールの上下をタップしてもOK。飛ぶのは一度だけ。','ボールを みて「うえ」か「した」を おそう。とべるのは 1かいだけ！')]);
       }else{
         if(call)lines.push(['pass',text('パスが出たら線を越えてOK。受けたら右のゴールを狙います。','パスが でたら せんを こえても OK。もらったら みぎに シュート！')]);
-        lines.push(['move',text('左スティックで移動。「ダッシュ」を押しながら走れます。','ひだりの ○ で うごこう。「ダッシュ」で はやく はしろう。')]);
+        lines.push(['move',text('左側で指を置いた場所がスティックの中心です。行きたい方向に滑らせます。「ダッシュ」で加速します。','ひだりに ゆびを おいて、いきたい ほうへ すべらせよう。「ダッシュ」で はやく はしろう。')]);
         if(defense){
           lines.push(['shield',text('「対応」を押し続けて進路をふさぎます。先に飛び込むと切り返されます。','「ふさぐ」を おしたまま、あいての まえで まとう。')],
             ['dash',text('相手の足からボールが離れた瞬間に「プレス」に切り替えます。','ボールが あしから はなれたら「よせる」に かえよう！')]);
@@ -763,18 +763,23 @@ window.Match=(()=>{
       else S.run(s,p.x,p.y);
     }
     on(canvas,'pointerdown',e=>{
-      if(blocked()||s.flight&&!s.keeperMode||e.button!==0||drag)return;
+      if(blocked()||e.button!==0||drag)return;
+      const origin=!s.keeperMode&&joystick.candidate(e);
+      if(s.flight&&!s.keeperMode&&!origin)return;
       e.preventDefault();unlock();canvas.focus({preventScroll:true});
-      canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,start:point(e),moved:false};
+      canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,start:point(e),origin,moved:false,inFlight:!!s.flight&&!s.keeperMode};
     });
     on(canvas,'pointermove',e=>{
       if(drag?.id!==e.pointerId)return;
+      if(joystick.take(e,drag.origin)){drag=null;return}
+      if(drag.inFlight)return;
       const p=point(e);
       if(Math.hypot(p.sx-drag.start.sx,p.sy-drag.start.sy)>17)drag.moved=true;
       if(drag.moved&&!s.keeperMode)S.run(s,p.x,p.y);
     });
     on(canvas,'pointerup',e=>{
       if(drag?.id!==e.pointerId)return;
+      if(drag.inFlight){drag=null;return}
       if(!drag.moved||s.keeperMode)tap(point(e));
       else S.run(s,point(e).x,point(e).y);
       drag=null;
@@ -782,31 +787,21 @@ window.Match=(()=>{
     for(const name of ['pointercancel','lostpointercapture'])on(canvas,name,e=>{
       if(drag?.id===e.pointerId)drag=null;
     });
-    function direct(x,y){
+    function direct(x,y,fresh=false){
       const d=Math.max(1,Math.hypot(x,y));
       const radius=stick.clientWidth*.285;
       knob.style.transform='translate('+(x/d*radius)+'px,'+(y/d*radius)+'px)';
       stick.classList.toggle('active',!!(x||y));
-      controls.direction(x/d,y/d,performance.now());
+      controls.direction(x/d,y/d,performance.now(),fresh);
     }
-    function joystickMove(e){
-      if(e.pointerId!==joystick)return;
-      const r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
-      const dead=r.width*.055, len=Math.hypot(x,y);
-      const scale=Math.max(0,Math.min(1,(len-dead)/(r.width*.29)))/(len||1);
-      direct(x*scale,y*scale);
-    }
-    on(stick,'pointerdown',e=>{
-      if(blocked()||e.button!==0||joystick!==null)return;
-      e.preventDefault();unlock();joystick=e.pointerId;stick.setPointerCapture(e.pointerId);joystickMove(e);
+    const joystick=window.bindFloatingStick({
+      stick,signal:abort.signal,enabled:()=>!blocked(),dead:.055,travel:.29,
+      move(x,y,fresh){if(fresh)unlock();direct(x,y,fresh)},
+      release:cancel=>axis(cancel)
     });
-    on(stick,'pointermove',joystickMove);
-    for(const name of ['pointerup','lostpointercapture','pointercancel'])on(stick,name,e=>{
-      if(e.pointerId===joystick){joystick=null;axis()}
-    });
-    const axis=()=>direct(
+    const axis=(fresh=false)=>direct(
       Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),
-      Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w')));
+      Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w')),fresh);
     const commands={x:'pass',z:'shoot',c:'through',shift:'dash'};
     const arrows=['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'];
     on(window,'keydown',e=>{
@@ -821,12 +816,12 @@ window.Match=(()=>{
       if(key==='r'){command('restart');return}
       if(blocked())return;
       if(commands[key])down(key,commands[key]);
-      else {keys.add(key);axis()}
+      else {keys.add(key);if(!joystick.active)axis()}
     });
     on(window,'keyup',e=>{
       const key=e.key.toLowerCase();
       if(commands[key])up(key,blocked());
-      if(keys.delete(key)&&joystick===null&&!blocked())axis();
+      if(keys.delete(key)&&!joystick.active&&!blocked())axis();
     });
     const drillActions=['pass','shoot','through'];
     function checkPad(){
@@ -837,7 +832,7 @@ window.Match=(()=>{
           // The controls may disappear while a finger is still on a button.
           for(const id of fingers.keys())up(id,true);
           fingers.clear();
-          if(joystick!==null){joystick=null;axis()}
+          joystick.cancel();
         }else{
           if((s.live||s.keeperMode)&&s.started&&!s.end)pause(true);
           else release();
@@ -854,7 +849,7 @@ window.Match=(()=>{
       if(p.down.includes('restart')){command('restart');return}
       if(paused)return;
       if(p.down.includes('cancel')){release();return}
-      if(joystick===null&&!keys.size){
+      if(!joystick.active&&!keys.size){
         if(p.x||p.y){padMoving=true;direct(p.x,p.y)}
         else if(padMoving){padMoving=false;direct(0,0)}
       }

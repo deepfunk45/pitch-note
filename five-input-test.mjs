@@ -16,8 +16,15 @@ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{
 }});
 await import('./pad.js');
 await import('./broadcast.js');
+await import('./play-touch.js');
 await import('./five-input.js');
 const canvas=new Surface(),pad=new Surface(),actions=new Surface(),stick=new Surface();
+const card=new Surface();
+let hidden=false,zone='.game-card';
+card.closest=sel=>hidden&&sel==='.pad-only'?card:null;
+card.matches=selectors=>selectors.split(',').includes(zone);
+stick.closest=sel=>sel==='.game-card'?card:null;
+stick.getBoundingClientRect=()=>({left:10,top:400,width:100,height:100});
 actions.children=['through','shoot','pass','dash'].map(fiveKey=>({dataset:{fiveKey},classList:{toggle(){}}}));
 pad.querySelector=selector=>selector==='.actions'?actions:selector==='.stick'?stick:new Surface();
 const a={team:0,x:400,y:300},b={team:0,x:300,y:100},red={team:1};
@@ -108,10 +115,31 @@ for(const level of [1,2]){
 }
 s.level=0;s.kid=false;
 
+// The thumb lands off-centre. This becomes the origin until the finger
+// lifts, even when the finger moves outside the original stick.
+const thumb=(type,x,y,id=11)=>stick.send(type,{button:0,pointerId:id,pointerType:'touch',clientX:x,clientY:y});
+const neutral=()=>assert.deepEqual(s.input,{x:0,y:0});
+thumb('pointerdown',86,438);
+neutral();
+const origin=stick.style.transform;
+assert.match(origin,/translate\(26px,\s*-12px\)/);
+thumb('pointermove',87,439);
+neutral();
+thumb('pointermove',100,438);
+assert(s.input.x>0&&s.input.x<1&&s.input.y===0);
+thumb('pointermove',86,438);
+neutral();
+thumb('pointermove',140,438);
+assert.equal(s.input.x,1);
+assert.equal(stick.style.transform,origin);
+// A second contact cannot steal or release the active stick.
+thumb('pointerdown',30,475,9);
+thumb('pointermove',30,427,9);
+thumb('pointerup',30,427,9);
+assert.deepEqual(s.input,{x:1,y:0});
+
 // Hold the left stick while repeatedly charging and releasing with another finger.
 actions.closest=()=>actions.children[1];
-stick.send('pointerdown',{button:0,pointerId:11,clientX:446,clientY:188});
-assert.equal(s.input.x,1);
 for(const id of [12,13,14]){
   actions.send('pointerdown',{button:0,pointerId:id});
   input.poll();assert.equal(s.aim,'shoot');
@@ -123,9 +151,56 @@ for(const id of [12,13,14]){
 actions.send('pointerdown',{button:0,pointerId:15});
 actions.send('pointercancel',{pointerId:15});
 assert.equal(kicks.length,0);assert.equal(s.input.x,1);
-stick.send('pointercancel',{pointerId:11});
-assert.deepEqual(s.input,{x:0,y:0});
+thumb('pointercancel',140,438);
+neutral();assert.equal(stick.style.transform,'');
+for(const end of ['pointerup','lostpointercapture']){
+  thumb('pointerdown',34,465,20);
+  neutral();assert.match(stick.style.transform,/translate\(-26px,\s*15px\)/);
+  thumb('pointermove',34,420,20);
+  assert.deepEqual(s.input,{x:0,y:-1});
+  thumb(end,34,420,20);
+  thumb('pointermove',80,470,20);
+  neutral();assert.equal(stick.style.transform,'');
+}
+thumb('pointerdown',75,427);
+thumb('pointermove',10,427);
+assert.equal(s.input.x,-1);
 input.clear();
+neutral();assert.equal(stick.style.transform,'');
+
+// The pad can be display:contents in landscape. Empty space in the left
+// column is usable, while the right column and buttons remain independent.
+const downAt=(x,y)=>card.send('pointerdown',{button:0,pointerId:11,clientX:x,clientY:y});
+for(zone of ['.game-card','.match-pad','.ground','.touch-hint']){
+  downAt(210,408);neutral();
+  assert.equal(stick.style.transform,'translate(150px,-42px)');
+  thumb('pointermove',210,370);assert.equal(s.input.y,-1);
+  window.send('resize',{});neutral();
+  assert.equal(stick.style.transform,'');
+}
+downAt(310,408);assert.equal(stick.style.transform,'');
+zone='.actions';downAt(90,408);assert.equal(stick.style.transform,'');
+zone='.match-pad';hidden=true;downAt(90,408);assert.equal(stick.style.transform,'');
+hidden=false;
+// Keep left-side taps on teammates. With a deliberate slide, the thumb
+// takes over from the pitch and stays anchored to the initial contact.
+const screen=(type,x,y)=>canvas.send(type,{pointerId:11,button:0,pointerType:'touch',clientX:x,clientY:y});
+s.target=null;
+screen('pointerdown',106,49);screen('pointerup',106,49);
+assert.equal(kicks.pop().receiver,b);
+screen('pointerdown',71,151);screen('pointermove',72,152);
+assert.equal(stick.style.transform,'');
+screen('pointermove',83,151);
+assert.equal(stick.style.transform,'translate(11px,-299px)');
+assert(s.input.x>0&&s.input.x<1);
+canvas.send('lostpointercapture',{pointerId:11});
+thumb('pointermove',71,203);
+assert.equal(s.input.y,1);
+thumb('pointerup',71,203);
+assert(!s.target&&!kicks.length);
+neutral();
+screen('pointerdown',290,180);screen('pointermove',310,180);screen('pointerup',310,180);
+assert(s.target&&stick.style.transform==='');
 
 // Physical gamepad edges, charge time and disconnection while aiming.
 connected=true;input.poll(0);

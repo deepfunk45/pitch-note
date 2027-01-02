@@ -10,7 +10,7 @@ let dialog=false,pad;
 globalThis.document={querySelector:q=>q==='#pad-dialog[open]'&&dialog};
 Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[pad]}});
 globalThis.window=new Surface();
-for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','pad','five-input'])
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','pad','play-touch','five-input'])
   await import('./'+name+'.js');
 window.Match={icon:()=>''};
 const {Five:F,Squad}=window;
@@ -32,10 +32,14 @@ for(const eleven of [false,true])for(const id of ['DualSense Wireless Controller
   const button=(index,pressed)=>{pad.buttons[index]={pressed};input.poll(ms+=40)};
   pad=null;
   stick.send('pointerdown',{button:0,pointerId:15,clientX:93,clientY:50});
+  assert.equal(s.input.x,0);
+  stick.send('pointermove',{pointerId:15,clientX:135,clientY:50});
   actions.send('pointerdown',{button:0,pointerId:16});
   input.poll();assert.equal(s.aim.kind,'shoot');assert.equal(s.input.x,1);
   pad={id,index:0,buttons:[],axes:[0,0],mapping:'standard'};
   input.poll();assert(input.connected&&!s.aim&&!s.flight&&!s.input.x);
+  assert.equal(stick.style.transform,'');
+  stick.send('pointermove',{pointerId:15,clientX:55,clientY:50});assert.equal(s.input.x,0);
   actions.send('pointerup',{pointerId:16});assert(!s.flight);
   // The switch button cannot charge a kick or move control off the carrier.
   const carrier=s.user;

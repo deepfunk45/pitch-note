@@ -12,11 +12,12 @@ Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[device]}})
 Object.defineProperty(globalThis,'performance',{value:{now:()=>clock}});
 globalThis.document={querySelector:()=>null};
 globalThis.window=new Node();
-for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast','pad','five-input'])
+for(const name of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control','body-physics','net-physics','five','broadcast','pad','play-touch','five-input'])
   await import('./'+name+'.js');
 window.Match={icon:()=>''};
 const {Five:F,Squad}=window;
 const pad=new Node(),canvas=new Node(),actions=new Node(),stick=new Node();
+stick.getBoundingClientRect=()=>({left:40,top:420,width:100,height:100});
 const buttons=actions.children=['through','shoot','pass','dash','loft'].map(fiveKey=>Object.assign(new Node(),{dataset:{fiveKey}}));
 pad.querySelector=q=>q==='.actions'?actions:q==='.stick'?stick:new Node();
 actions.closest=()=>buttons[4];
@@ -86,12 +87,30 @@ for(const side of [-1,1]){
   reset();F.practice(s,'fk');ctrl.poll(clock);
   actions.closest=()=>buttons[1];
   actions.send('pointerdown',{button:0,pointerId:2});
-  stick.send('pointerdown',{button:0,pointerId:3,clientX:500+side*350,clientY:320});
+  // Land on the opposite side of the old centre. Spin must depend on
+  // displacement from the new origin, not on the absolute coordinate.
+  const origin={button:0,pointerId:3,pointerType:'touch',clientX:90-side*31,clientY:480};
+  stick.send('pointerdown',origin);
+  ctrl.poll(++clock);
+  assert.equal(s.aim.wz,0);
+  stick.send('pointermove',{...origin,clientX:origin.clientX+side*12});
+  ctrl.poll(++clock);
+  const partial=s.aim.wz;
+  assert.equal(Math.sign(partial),side);
+  // A quick thumb lift preserves the direction for release, but a new
+  // contact must start neutral even inside that 125 ms grace period.
+  stick.send('pointerup',{pointerId:3});
+  ctrl.poll(++clock);assert.equal(s.aim.wz,partial);
+  stick.send('pointerdown',origin);
+  ctrl.poll(++clock);assert.equal(s.aim.wz,0);
+  stick.send('pointermove',{...origin,clientX:origin.clientX+side*40});
   clock+=540;ctrl.poll(clock);
   const spin=s.aim.wz;
   assert.equal(Math.sign(spin),side);
+  assert(Math.abs(spin)>Math.abs(partial));
   actions.send('pointerup',{pointerId:2});
   stick.send('pointerup',{pointerId:3});
+  assert.equal(stick.style.transform,'');
   assert.equal(s.flight.wz,spin);
   assert.equal(s.flight.restart,'freeKick');
 }

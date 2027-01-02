@@ -39,6 +39,33 @@ function start(slot,course='intro',mode){
 const actions=querySelector('.actions'),dialog=querySelector('#pad-dialog'),pause=querySelector('.pause-layer');
 actions.contains=()=>false;
 actions.closest=()=>({dataset:{game:'shoot'}});
+// A thumb placed away from the resting knob must not start a timed drill.
+const stick=querySelector('.stick');
+stick.clientWidth=100;
+stick.getBoundingClientRect=()=>({left:15,top:370,width:100,height:100});
+const thumb=(type,x,y)=>stick.send(type,{pointerId:7,pointerType:'touch',button:0,clientX:x,clientY:y});
+start(1);
+thumb('pointerdown',94,436);tick();
+assert(!scene.started&&scene.input.x===0&&scene.input.y===0);
+assert.match(stick.style.transform,/translate\(29px,\s*16px\)/);
+thumb('pointermove',94,421);
+assert(scene.input.x===0&&scene.input.y<0&&scene.input.y>-1);
+thumb('pointermove',94,392);
+assert.equal(scene.input.y,-1);
+thumb('pointerup',94,392);
+assert.equal(stick.style.transform,'');
+assert.deepEqual(scene.input,{x:0,y:0});
+actions.send('pointerdown',{button:0,pointerId:2});
+thumb('pointerdown',35,408);
+tick();
+assert.equal(scene.charge.aimY,0,'a fresh origin must discard the previous shot direction');
+actions.send('pointercancel',{pointerId:2});
+assert.deepEqual(scene.input,{x:0,y:0});
+thumb('pointermove',85,408);
+assert.equal(scene.input.x,1);
+thumb('pointercancel',85,408);
+assert.deepEqual(scene.input,{x:0,y:0});
+assert.equal(stick.style.transform,'');
 // Taps in the net used to jump to the nearest of two fixed dots. Keep
 // every interior position and assist only beyond the safe edge.
 const canvas=querySelector('canvas');
@@ -58,8 +85,15 @@ assert.equal(scene.flight.kind,'pass');
 window.send('keydown',{key:'r'});tick();
 actions.send('pointerdown',{button:0,pointerId:1});
 assert.equal(scene.charge.kind,'shoot');
+thumb('pointerdown',82,411);
+thumb('pointermove',122,411);
+assert.equal(scene.input.x,1);
 // Connecting hides the buttons. Neither the old finger nor the pairing press should kick.
 device.connected=true;hold(0,true);
+assert.equal(stick.style.transform,'');
+thumb('pointermove',122,370);
+thumb('pointerup',122,370);
+assert.deepEqual(scene.input,{x:0,y:0});
 actions.send('pointerup',{pointerId:1});hold(0,false);
 assert(!scene.flight&&!scene.charge&&!scene.started);
 device.axes=[.65,0];hold(7,true);

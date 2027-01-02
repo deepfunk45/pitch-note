@@ -178,6 +178,9 @@
 .stick{width:var(--base);height:var(--base);position:relative;background:radial-gradient(circle,#162c50 36%,#071631 68%,#0d1d37);border:2px solid #536b90}
 .stick:before{content:"";position:absolute;inset:9%;border-radius:50%;background:repeating-conic-gradient(#829bb5 0deg 2deg,transparent 2deg 15deg);mask:radial-gradient(transparent 60%,#000 61% 70%,transparent 71%);pointer-events:none}
 .knob{width:56%;height:56%;background:linear-gradient(#637eac,#233957);border:1px solid #8fa8cd;will-change:transform}
+/* The held finger is captured. Leave buttons and the pitch available
+   to the other hand even where the moving base overlaps them. */
+.touch-play .stick.floating{z-index:2;pointer-events:none;opacity:.82}
 .stick.active{border-color:#a1d6ff;box-shadow:0 0 18px #36befe35}
 .touch-hint{font-size:13px;line-height:1.6;max-width:16em}
 .actions{margin-left:auto;display:grid;grid-template-columns:repeat(2,var(--face));grid-auto-rows:var(--face);gap:var(--btn-gap);touch-action:none}

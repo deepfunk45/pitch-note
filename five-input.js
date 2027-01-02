@@ -19,7 +19,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const stick=pad.querySelector('.stick'),knob=pad.querySelector('.knob');
   const hint=pad.querySelector('.touch-hint'),actions=pad.querySelector('.actions');
   const controls=[...actions.children],held=new Map(),pointers=new Map(),arrows=new Set();
-  let vector={x:0,y:0},lastAim,drag,thumb=null,charging,queued,connected=false,padMoving=false;
+  let vector={x:0,y:0},lastAim,drag,charging,queued,connected=false,padMoving=false;
   let attack,penalty,locked,boundary;
   const shootButton=controls.find(b=>b.dataset.fiveKey==='shoot');
   const isPenalty=()=>s.setPiece?.kind==='penalty'&&s.setPiece.team===0;
@@ -150,7 +150,8 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!b||e.detail||!enabled())return;
     press('click',b.dataset.fiveKey,performance.now());release('click');
   });
-  function direct(x,y){
+  function direct(x,y,fresh=false){
+    if(fresh)lastAim=null;
     const length=Math.max(1,Math.hypot(x,y));
     vector={x:x/length,y:y/length};
     if(x||y)lastAim={time:performance.now(),vector};
@@ -158,23 +159,13 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     stick.classList.toggle('active',!!(x||y));
     F.direction(s,vector.x,vector.y);
   }
-  function stickMotion(e){
-    if(thumb!==e.pointerId||!enabled())return;
-    const box=stick.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
-    // Preserve a fine walking range while reaching full travel inside
-    // the thumb rest. Keep a small neutral zone for accidental touches.
-    const d=Math.hypot(x,y),dead=s.eleven?.035:.05,travel=s.eleven?.22:.28;
-    const gain=Math.max(0,Math.min(1,(d-box.width*dead)/(box.width*travel)))/(d||1);
-    direct(x*gain,y*gain);
-  }
-  on(stick,'pointerdown',e=>{
-    if(!enabled()||thumb!==null||e.button!==0)return;
-    e.preventDefault();thumb=e.pointerId;stick.setPointerCapture(thumb);stickMotion(e);
+  const thumb=window.bindFloatingStick({
+    stick,signal,enabled,move:direct,release:cancel=>axis(cancel),
+    dead:s.eleven?.035:.05,travel:s.eleven?.22:.28
   });
-  on(stick,'pointermove',stickMotion);
-  const axis=()=>direct(
+  const axis=(fresh=false)=>direct(
     Number(arrows.has('arrowright')||arrows.has('d'))-Number(arrows.has('arrowleft')||arrows.has('a')),
-    Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')));
+    Number(arrows.has('arrowdown')||arrows.has('s'))-Number(arrows.has('arrowup')||arrows.has('w')),fresh);
   const point=e=>window.Broadcast.touch(canvas,e);
   function teammate(p){
     const eligible=q=>!q.gk||(s.eleven&&attacking());
@@ -221,7 +212,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
     sync();
     const p=point(e),player=lockTap()?teammate(p):null;
-    drag={id:e.pointerId,p,start:performance.now(),moved:false,player,source:waitingFor()};
+    drag={id:e.pointerId,p,origin:thumb.candidate(e),start:performance.now(),moved:false,player,source:waitingFor()};
     if(!charging&&inGoal(p,player)){
       drag.shot=true;drag.goalY=placement(p,false);
     }
@@ -242,6 +233,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(drag.cancel&&drag.preview){drag.preview=false;F.aim(s,null)}
       return;
     }
+    if(!drag.preview&&thumb.take(e,drag.origin)){drag=null;return}
     const threshold=lockTap()?Math.max(18,(s.level===0?11:8)/drag.p.pixelScale):18;
     if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
     if(drag.moved){
@@ -251,7 +243,6 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
     on(actions,name,e=>{if(pointers.delete(e.pointerId))release(e.pointerId,name!=='pointerup')});
-    on(stick,name,e=>{if(e.pointerId===thumb){thumb=null;axis()}});
     on(canvas,name,e=>{
       if(drag?.id!==e.pointerId)return;
       const {moved,p,player,source,start,preview,shot,goalY,cancel}=drag;drag=null;
@@ -278,16 +269,16 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(key!=='shift')e.preventDefault();
     if(e.repeat)return;
     if(keys[key])press(key,keys[key],performance.now());
-    else {arrows.add(key);if(thumb===null)axis()}
+    else {arrows.add(key);if(!thumb.active)axis()}
   });
   on(window,'keyup',e=>{
     const key=e.key.toLowerCase();
     release(key);
-    if(arrows.delete(key)&&thumb===null&&enabled())axis();
+    if(arrows.delete(key)&&!thumb.active&&enabled())axis();
   });
   function clear(){
     held.clear();pointers.clear();arrows.clear();
-    thumb=drag=lastAim=charging=queued=null;padMoving=false;
+    thumb.clear();drag=lastAim=charging=queued=null;padMoving=false;
     gamepad.reset();flags();light();
     direct(0,0);
     F.aim(s,null,0,vector);
@@ -303,7 +294,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(connected){
         for(const id of pointers.keys())release(id,true);
         pointers.clear();
-        if(thumb!==null){thumb=null;axis()}
+        thumb.cancel();
       }
     }
     if(s.phase==='play'&&g.down.includes('pause')){pause();return}
@@ -312,7 +303,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     flags();
     if(g.connected){
       if(g.down.includes('cancel')){clear();return}
-      if(thumb===null&&!arrows.size){
+      if(!thumb.active&&!arrows.size){
         if(g.x||g.y){direct(g.x,g.y);padMoving=true}
         else if(padMoving){direct(0,0);padMoving=false}
       }

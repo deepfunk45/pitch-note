@@ -7,7 +7,8 @@ window.FootControls=function(s){
   const holding=kind=>Array.from(holds.values()).includes(kind);
   const facing=now=>Math.hypot(vector.x,vector.y)>.2?vector:
     lastAim && now-lastAim.at<125 ? lastAim : {x:0,y:0};
-  function direction(x,y,now){
+  function direction(x,y,now,fresh=false){
+    if(fresh)lastAim=null;
     const len=Math.max(1,Math.hypot(x,y));
     if(Math.hypot(x,y)<.075)x=y=0;
     vector={x:x/len,y:y/len};
