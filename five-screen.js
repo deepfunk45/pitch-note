@@ -273,8 +273,10 @@ window.FiveScreen=(()=>{
         (window.Shirts?.uniform||'')+'<b>'+p.num+'</b><span>'+(kid?'':'<small>'+p.pos+'</small>')+(kid?p.kana:p.short)+'</span></button>').join('');
     }
     function roleSummary(){
+      const label=txt('攻守の役割・選手交代','しごと・こうたい');
       return B.detail(kid,selected,members()[selected],false,cfg.system)+
-        '<button class="xi-more" type="button" data-choose>'+txt('攻守の役割・選手交代','しごと・こうたい')+icon('arrow',15)+'</button>';
+        '<button class="xi-more" type="button" data-choose aria-label="'+label+'">'+
+        '<span>'+label.replace('・','<span>・</span>')+'</span>'+icon('arrow',15)+'</button>';
     }
     function choose(slot){
       window.SquadPicker.open(info,{slot,kid,eleven,team:members(),system:cfg.system,onChoose:n=>assign(slot,n)});

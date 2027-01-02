@@ -34,6 +34,23 @@
     c.lineWidth=3;c.strokeStyle=mint;c.stroke();
     c.restore();
   }
+  // A lead pass is aimed ahead of the receiver. Keep the marker in
+  // the grass and fade it before the player's ring or ball reaches it.
+  function meetRun(c,pt,cue,ball){
+    const a=pt(cue.receiver),b=pt(cue),p=pt(ball);
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+    const space=Math.min(d,Math.hypot(b.x-p.x,b.y-p.y));
+    if(space<=23)return;
+    c.save();
+    c.globalAlpha*=clamp((space-23)/18,0,1);
+    c.translate(b.x,b.y);c.scale(1,.64);c.rotate(Math.atan2(dy/.64,dx));
+    c.lineCap='round';c.lineJoin='round';
+    c.beginPath();
+    c.moveTo(-6,-9);c.lineTo(5,0);c.lineTo(-6,9);
+    c.lineWidth=8;c.strokeStyle='#061932';c.stroke();
+    c.lineWidth=4;c.strokeStyle=mint;c.stroke();
+    c.restore();
+  }
   // Show the first bounce, not the position of a moving receiver.
   function landing(c,p){
     const r=clamp(9*p.k,18,26);
@@ -428,12 +445,14 @@
       let target;
       if(live){
         const cue=aim||hint;
+        const lead=s.eleven&&s.level===0&&!s.possession&&!s.target&&
+          (cue?.onRun&&!cue.quiet?cue:!cue&&f?.kind==='pass'&&f.onRun&&f.receiver?f:null);
         if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
         if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
         if(cue?.duration&&(s.eleven&&cue.kind==='loft'||cue.kind==='shoot')){
           target=aerialGuide(c,pt,b,cue,t,s.eleven);
         }else if(cue&&!cue.quiet){
-          const end=pt(!aim&&hint.receiver||cue),shot=cue.kind==='shoot';
+          const end=pt(!aim&&!lead&&hint.receiver||cue),shot=cue.kind==='shoot';
           guide(c,pt(b),end,shot?yellow:mint,t,!!aim&&!shot&&cue.kind!=='pass');
           if(shot)target={...end,color:yellow};
         }else if(s.target&&p){
@@ -441,6 +460,7 @@
             exitRun(c,pt(p),pt(s.target),t);
           else guide(c,pt(p),pt(s.target),'#fff',t,true);
         }
+        if(lead)meetRun(c,pt,lead,b);
         if(!target&&s.owner?.team===0&&s.setPiece?.kind!=='throwIn'&&s.setPiece?.kind!=='kickIn'&&
            (s.level===0||s.setPiece?.team===0)&&!window.Five.needsPass(s))goalSpan(c,pt,s);
         for(const q of s.players){

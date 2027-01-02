@@ -58,11 +58,18 @@ async function device(name,width,height,touch,kid){
       dialog.close();
       for(const [i,role] of Squad.slots.entries()){
         document.querySelector('[data-role-slot="'+i+'"]').click();
-        document.querySelector('[data-choose]').click();
+        const summary=document.querySelector('.xi-summary');
+        const name=summary.querySelector('.xi-name span'),choose=summary.querySelector('[data-choose]');
+        overflow(name,'truncated summary '+role.id);
+        test(rect(name).bottom<=rect(summary).bottom+1,'name height '+role.id);
+        test(rect(name).right<=rect(choose).left+1||rect(name).bottom<=rect(choose).top+1,'name and button '+role.id);
+        choose.click();
         const profile=find('.sp-profile'),list=find('.five-roster'),poster=find('.sp-poster');
         const lower=rect(dialog),rows=count(),first=rows[0];
         test(lower.left>=0&&lower.right<=innerWidth+1&&lower.top>=0&&lower.bottom<=innerHeight+1,'dialog');
         test(document.activeElement===first&&first.matches('[aria-pressed=true]'),'initial focus');
+        rows[1].dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true}));
+        test(find('.sp-copy b').textContent===first.dataset.pick,'poster matches first row '+role.id);
         test(rect(list).height>=2*rect(first).height-1,'too few options');
         test(rows.length===Squad.list.filter(m=>m.pos===role.pos).length,'registration');
         test(profile.clientHeight>=profile.scrollHeight-1,'role overflow '+role.id);
@@ -165,7 +172,7 @@ async function device(name,width,height,touch,kid){
   }finally{await context.close()}
 }
 try{
-  const sizes=[['desktop',1440,900,false,false],['small',320,568,true,false],
+  const sizes=[['desktop',1440,900,false,false],['small',320,568,true,false],['small-kid',320,568,true,true],
     ['phone',390,844,true,true],['landscape',844,390,true,false],['compact',568,320,true,true],
     ['tablet',768,1024,true,false],['narrow',375,667,true,false],
     ['medium',360,780,true,false],['wide',800,450,true,false],['laptop',1280,720,false,false],

@@ -13,7 +13,9 @@ function open({kid=false,eleven=true,compact=false}={}){
   function send(type,n,props={}){
     const target=rows.get(n);
     assert(target);
-    listeners[type]({target,...props});
+    const event={target,...props};
+    if(type==='pointerover'||type==='pointermove')listeners[type]?.(event);
+    else listeners[type](event);
   }
   const list={addEventListener(type,fn){listeners[type]=fn}};
   const info={
@@ -40,6 +42,16 @@ for(const kid of [true,false]){
   for(const eleven of [true,false]){
     const a=open({kid,eleven}),active=eleven?9:28,other=eleven?11:40,bench=eleven?7:8;
     assert(a.confirm.disabled);
+    // The opening gesture leaves the pointer over a different player.
+    const mouse={pointerType:'mouse',movementX:0,movementY:0};
+    const current=a.poster.innerHTML;
+    a.send('pointerover',bench,mouse);
+    a.send('pointermove',bench,mouse);
+    assert.equal(a.poster.innerHTML,current,'stationary pointer must not replace the current player');
+    a.send('pointermove',bench,{...mouse,movementY:2});
+    assert.match(a.poster.innerHTML,new RegExp('<b>'+bench+'</b>'),'desktop mouse preview');
+    a.send('pointerleave',bench,mouse);
+    assert.equal(a.poster.innerHTML,current,'restore the focused starter');
     a.click(bench);
     a.click(bench);
     a.send('pointerdown',other,{pointerType:'touch'});
@@ -59,7 +71,12 @@ for(const kid of [true,false]){
     a.close.onclick();a.confirm.onclick();
     assert.deepEqual(a.changes,[],'a cancelled preview cannot commit');
     const b=open({kid,eleven,compact:true});
-    b.click(bench,'mouse');b.click(other);
+    b.send('pointermove',bench,{...mouse,movementX:6});
+    assert.equal(b.poster.innerHTML,current,'compact mode waits for explicit comparison');
+    b.click(bench,'mouse');
+    b.send('pointermove',other,{...mouse,movementY:4});
+    assert.match(b.poster.innerHTML,new RegExp('<b>'+bench+'</b>'),'keep the pending comparison');
+    b.click(other);
     assert.deepEqual(b.changes,[]);
     b.confirm.onclick();b.confirm.onclick();
     assert.deepEqual(b.changes,[other]);

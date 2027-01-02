@@ -147,8 +147,13 @@ window.SquadPicker=(()=>{
       if(pending&&row!==pending)review(row);
       else show(member(row));
     });
-    list.addEventListener('pointerover',e=>{
-      if(!pending&&e.pointerType==='mouse'&&button(e))show(member(button(e)));
+    // Opening or scrolling the dialog under a stationary mouse fires
+    // pointerover. Leave the focused starter on the poster until the user
+    // moves the mouse. Compact layouts compare candidates on tap or click.
+    list.addEventListener('pointermove',e=>{
+      if(compact.matches||pending||e.pointerType!=='mouse'||(!e.movementX&&!e.movementY))return;
+      const row=button(e);
+      if(row)show(member(row));
     });
     list.addEventListener('pointerleave',e=>{
       if(!pending&&e.pointerType==='mouse')show(member(document.activeElement)||active);

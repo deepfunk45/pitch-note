@@ -327,8 +327,14 @@ body[data-page=match]:not(.match-focus) .layout{
   .five-lobby .xi-summary{grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:5px 0 0}
   .five-lobby .xi-summary .xi-detail:has(.pn-portrait){min-height:46px;padding-left:41px}
   .five-lobby .xi-summary .pn-portrait{height:46px}
-  .five-lobby .xi-summary .xi-name span{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .five-lobby .xi-summary .xi-name span{width:100%;word-break:keep-all;overflow-wrap:anywhere;line-height:1.25}
   .five-lobby .xi-summary .xi-more{font-size:12px;padding-inline:6px}
+}
+@media (orientation:portrait) and (max-width:370px) and (max-height:700px){
+  /* Break the action at its separator to leave the portrait and full name visible. */
+  .five-lobby .xi-summary .xi-more{display:flex;align-items:center;gap:4px;text-align:center;padding:4px 7px}
+  .five-lobby .xi-summary .xi-more>span{white-space:nowrap}
+  .five-lobby .xi-summary .xi-more>span>span{display:block;font-size:0}
 }
 
 /* Narrow lineup only. Never rearrange markers on the live board. */

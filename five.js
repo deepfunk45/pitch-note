@@ -822,6 +822,29 @@ window.Five=(()=>{
     const firm=!through&&s.tempo>1?1.1:1;
     return Math.min(26,(8+6*power+distance*.26)*firm);
   }
+  // A quick return to a teammate already running forward should reach
+  // his next stride. Only use a clear channel, otherwise play to feet.
+  function rollingLead(s,p,q,power){
+    const m=pitch.unit,b=s.ball;
+    if(s.held>=.5||b.z||q.gk||q.recover>0||q.slot<6||q.vx<3*m||q.x<b.x-9*m||
+        q.x>pitch.right-12*m||Math.abs(q.vy)>q.vx)return 0;
+    const d=dist(b,q)/m;
+    if(d<6||d>32)return 0;
+    const speed=passPace(s,d,kickPower(s,p,false,power),false);
+    // Aim for contact about one step short of the endpoint. Allow for
+    // grass drag and taper the lead as the passer settles on the ball.
+    // Cap it at 5 m so this does not replace a deliberate through ball.
+    const time=Math.min(1.12,(d-.9)/speed+.15,5*m/Math.hypot(q.vx,q.vy));
+    const lead=clamp((.5-s.held)/.22,0,1)*time;
+    const x=q.x+lead*q.vx,y=q.y+lead*q.vy;
+    if(x>pitch.right-8*m||Math.hypot(x-b.x,y-b.y)<6*m||
+        y<pitch.top+2*m||y>pitch.bottom-2*m||lane(s,x,y)<2*m)return 0;
+    for(const a of s.teams[1]){
+      if(Math.hypot(x-a.x-.45*a.vx,y-a.y-.45*a.vy)<3.2*m||
+          Math.hypot(x-a.x,y-a.y)<2.5*m)return 0;
+    }
+    return lead;
+  }
   function insideLead(s,p,q,power){
     const run=s.wideRuns.runs[q.slot];
     if(!run||(q.slot!==6&&q.slot!==7)||q.vx<=pace(4))return 0;
@@ -906,7 +929,10 @@ window.Five=(()=>{
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
       if(ahead<clearance&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
     }
-    const stride=neutral&&s.wideRuns?.carrier===p?insideLead(s,p,q,power):0;
+    const quick=s.eleven&&s.level===0&&!p.team&&kind==='pass'&&!receiver&&!s.setPiece&&
+      !s.kickoffTaker&&!s.drill&&!s.ballControl?.corner&&s.previousPass&&Math.hypot(v?.x||0,v?.y||0)<=.2;
+    const stride=quick?rollingLead(s,p,q,power):
+      neutral&&s.wideRuns?.carrier===p?insideLead(s,p,q,power):0;
     const onRun=stride>anticipation;
     if(onRun)anticipation=stride;
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),

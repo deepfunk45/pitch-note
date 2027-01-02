@@ -14,7 +14,7 @@ globalThis.document={querySelector:()=>null};
 let now=0;
 globalThis.performance={now:()=>now};
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{getGamepads:()=>[]}});
-for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ball-control',
+for(const n of ['soccer','squad','formations','five-ai','referee','ball-physics','impact','ball-control',
   'body-physics','net-physics','five','pad','broadcast','play-touch','five-input'])await import('./'+n+'.js');
 const canvas=new Surface(),pad=new Surface(),actions=new Surface(),stick=new Surface(),card=new Surface();
 stick.closest=sel=>sel==='.game-card'?card:null;
@@ -24,10 +24,10 @@ window.Match={icon:()=>''};
 const P=window.PitchScale,F=window.Five;
 const down=key=>window.send('keydown',key),up=key=>window.send('keyup',key);
 const tap=k=>{down(k);up(k)};
-function start(i,level=0){
+function start(i,level=0,kid=false,system=0){
   now=0;
-  const s=F.make(false,level,30,Object.values(window.Squad.lineup(false)),Math.imul(i,2654435761)+2831);
-  F.setTempo(s,1.25);F.start(s);
+  const s=F.make(kid,level,30,Object.values(window.Squad.lineup(kid)),Math.imul(i,2654435761)+2831);
+  F.setTempo(s,1.25);window.Formations.set(s,system);F.start(s);
   const ctrl=new AbortController();
   const input=window.FiveInput({canvas,pad,s,enabled:()=>s.phase==='play',pause(){},
     change(){F.change(s)},signal:ctrl.signal});
@@ -165,3 +165,52 @@ console.log('XI opening 100–400 ms taps',{fixedOpening,timedOpening});
 assert(timedOpening.meanError<2,'Projected reception should approximate release distance');
 assert(timedOpening.meanRange<24&&timedOpening.shots>=timedOpening.trials/3);
 assert(timedOpening.goals>0&&timedOpening.goals<timedOpening.shots);
+
+// First possession with the actual keyboard handlers. Use the HUD range to
+// choose X or Z while the next receiver is still moving. Vary the time
+// between taps and the length of each press without reading the simulation's RNG.
+function variedCombinations(){
+  const trials=[];
+  let seq=0;
+  for(const kid of [false,true])for(const system of [0,1,2])for(const plan of F.plans)
+    for(const gap of [18,28,38,48,58,68]){
+      const id=seq++,{s,input,close}=start(id+870,0,kid,system);
+      F.setPlan(s,plan);
+      let rng=0x56a987+id*73419;
+      const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);
+      let key,due=0,release=0,led=0,received=0,last;
+      for(let frame=0;frame<1200&&s.phase==='play'&&!s.possession&&!s.setPiece;frame++){
+        now=frame*1000/60;
+        if(key&&frame>=release){up(key);key=null}
+        if(!s.stats[0].shots&&frame>=due&&!key){
+          const point=s.flight?.meet||s.flight||s.ball;
+          key=P.goalDistance(point)<=22?'z':'x';
+          due=frame+Math.max(14,Math.round(gap*(.7+.6*rand())));
+          release=frame+Math.min(due-frame-2,Math.round(3+12*rand()));
+          down(key);
+        }
+        input.poll(now);
+        F.advance(s,1/60,()=>{
+          if(s.owner&&!s.owner.team){
+            if(last?.onRun&&s.owner===last.receiver)received++;
+          }
+          input.finishPass();
+        });
+        if(s.flight&&s.flight!==last){
+          last=s.flight;
+          if(last.onRun)led++;
+        }
+        if(s.stats[0].shots&&(s.owner||s.score[0]))break;
+      }
+      if(key)up(key);
+      close();
+      trials.push({kid,system,plan,gap,led,received,shots:s.stats[0].shots,goals:s.score[0],
+        passes:s.stats[0].passes,completed:s.stats[0].completed});
+    }
+  const sum=(set,key)=>set.reduce((total,r)=>total+r[key],0);
+  const report=set=>[set.length,...['shots','goals','passes','completed','led','received'].map(k=>sum(set,k))];
+  console.log('First 20s, keyboard [trials, shots, goals, passes, completed, led, received]',report(trials));
+  for(const field of ['kid','system','plan','gap'])for(const value of new Set(trials.map(t=>t[field])))
+    console.log(field,value,report(trials.filter(t=>t[field]===value)).join(' '));
+}
+if(process.env.COMBINATION_GRID==='1')variedCombinations();
