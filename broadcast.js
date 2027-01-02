@@ -426,7 +426,10 @@ window.Broadcast=(()=>{
     if(loft)blocks.push({...pt(loft),w:46,h:22});
     if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot'||s.setPiece?.team===0)){
       const g=window.PitchScale;
-      for(const y of [g.mid-g.corner,g.mid+g.corner])blocks.push({...pt({x:g.right+g.netDepth/2,y}),w:22,h:22});
+      // Keep the net and the moving shot marker clear of name tags.
+      const a=pt({x:g.right,y:g.goalTop}),b=pt({x:g.right+g.netDepth,y:g.goalBottom});
+      const top=a.y-g.goalHeight*a.k;
+      blocks.push({x:(a.x+b.x)/2,y:(top+b.y)/2,w:Math.abs(b.x-a.x)+24,h:b.y-top+24});
     }
     if(s.aim&&selected)blocks.push({x:clamp(selected.x,55,945),y:Math.max(12,selected.y-76*selected.k-67),w:104,h:20});
     const previous=badges.get(canvas)||[],tags=[];
@@ -583,7 +586,7 @@ window.Broadcast=(()=>{
       p.k*=s.eleven?window.PitchScale.bodyScale:kid?1.055:1;
       if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
       const hit=src.contact||((s.contact?.player===src)?s.contact:null);
-      const b=hit?(s.eleven?ballPoint(pt,hit,s.radius):pt(hit)):null;
+      const b=hit?ballPoint(pt,hit,s.eleven?s.radius:0):null;
       const hasBall=s.owner===src&&!s.flight&&!s.end;
       const gesture=pose(src);
       gesture.ballRadius=radius;

@@ -70,6 +70,14 @@ for(const kid of [false,true]){
   show(8);
   assert.equal(players.find(q=>q.p.source===keeper).pose.ready,1);
   for(const y of [g.goalTop,g.goalBottom])assert.ok(visible(pt({x:g.right,y})));
+  for(const y of [-.42,.56,.83]){
+    Five.aim(s,'shoot',.4,{y});show(8.5);
+    const target=pt(s.aim);
+    const centre=ellipse.filter(e=>e.r===1&&e.h===1);
+    assert.equal(centre.length,1);
+    near(centre[0].x,target.x);
+    near(centre[0].y,target.y-(s.aim.goalZ+s.radius)*target.k);
+  }
   s.setPiece.kind='freeKick';
   shooter.x=g.right-24.6*g.unit;
   s.ball.x=s.setPiece.x=g.right-24*g.unit;

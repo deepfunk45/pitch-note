@@ -95,6 +95,39 @@ for(const side of [-1,1]){
   assert.equal(s.flight.wz,spin);
   assert.equal(s.flight.restart,'freeKick');
 }
+// The analog pad, on-screen preview and actual goal-line crossing share
+// one target. Both partial and full inputs work on a stationary penalty.
+for(const side of [-1,1]){
+  let previous=0;
+  for(const strength of [.38,.5,.65,.8,1]){
+    reset();F.practice(s,'pk');ctrl.poll(clock);
+    device.axes=[0,strength*side];device.buttons[2]={pressed:true};ctrl.poll(++clock);
+    clock+=200;ctrl.poll(clock);
+    const {y,goalZ}=s.aim;
+    assert(side*(y-344)>previous);previous=side*(y-344);
+    device.buttons[2].pressed=false;ctrl.poll(clock);
+    assert.equal(s.flight.y,y);assert.equal(s.flight.goalZ,goalZ);
+    device.axes=[0,0];ctrl.poll(++clock);
+  }
+}
+// Quick centre taps on easy are assisted. Sliding from the side can
+// deliberately pick the middle, or cancel by dragging out of the net.
+const goalTouch=(type,x,y)=>canvas.send(type,{button:0,pointerId:7,clientX:x,clientY:y});
+for(const y of [323,332,339,344,351,357,364]){
+  reset();F.practice(s,'pk');ctrl.poll(clock);
+  goalTouch('pointerdown',922,y===323?360:323);
+  goalTouch('pointermove',922,y);
+  ctrl.poll(++clock);assert.equal(s.aim.y,y);
+  goalTouch('pointerup',922,y);assert.equal(s.flight.y,y);
+}
+for(const type of ['pointercancel','pointerup']){
+  reset();F.practice(s,'pk');ctrl.poll(clock);
+  goalTouch('pointerdown',922,341);ctrl.poll(++clock);
+  assert(s.aim&&s.aim.y!==341);
+  if(type==='pointerup')goalTouch('pointermove',836,341);
+  goalTouch(type,836,341);
+  assert(!s.aim&&!s.flight);
+}
 // The optional rule covers keyboard, pointer and gamepad. A shot queued
 // during the opening pass still requires the receiver to control the ball.
 reset();s.passFirst=true;ctrl.poll(clock);

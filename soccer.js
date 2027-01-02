@@ -302,7 +302,7 @@ window.Soccer = (() => {
   }
   function corner(s,side,against=false){
     // On oblique approaches a fixed point 20 units inside a post can clip it.
-    // Move the assisted target inward just enough. Direct taps keep their aim.
+    // Move the assisted target inward just enough to clear that post.
     const post=side<0?goal.top:goal.bottom;
     const dx=against?s.ball.x-goal.left:goal.right-s.ball.x;
     if(dx<=goal.halfLine)return s.ball.y;
@@ -323,8 +323,16 @@ window.Soccer = (() => {
     const near=s.live&&Math.abs(s.gk.y-344)<10;
     return corner(s,(near?s.ball.y<344:s.gk.y>=344)?-1:1);
   }
+  // Shared by practice and matches. Leave the stick relaxed for an assisted
+  // shot. Ease into the corner so a slight release still aims near the post.
+  function shotAxis(y){
+    const t=clamp((Math.abs(y||0)-.2)/.8,0,1);
+    return Math.sign(y||0)*(1-(1-t)**2.5);
+  }
   function stickAim(s,y){
-    return Math.abs(y)>.22?corner(s,Math.sign(y)):shotTarget(s);
+    const axis=shotAxis(y);
+    if(!axis||s.ball.x>=goal.right-goal.halfLine)return shotTarget(s);
+    return 344+(corner(s,Math.sign(axis))-344)*Math.abs(axis);
   }
   function kickAtGoal(s,aim,power,against=false){
     const line=against?goal.left:goal.right;
@@ -597,5 +605,5 @@ window.Soccer = (() => {
     const n=Math.ceil(dt*100);
     for(let i=0;i<n && !s.end;i++)tick(s,dt/n);
   }
-  return {touchTime,goal,corner,pickSide,stickAim,make,run,guard,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
+  return {touchTime,goal,corner,pickSide,shotAxis,stickAim,make,run,guard,steer,passTarget,shotTarget,pass,shoot,choose,advance,candidates,objective,dist};
 })();

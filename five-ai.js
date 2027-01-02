@@ -53,7 +53,11 @@ window.FiveAI=(()=>{
         const high=!f.bounces&&t0>0&&(b.z+air*((f.vz||0)-4.905*m*air)>1.82*m);
         const target=high?local(p,pitch.left+.08*m):p.x;
         const t=clamp((target-b.x)/f.vx,0,high?2.6:.95);
-        const y=clamp(b.y+t*f.vy,pitch.goalTop+1,pitch.goalBottom-1);
+        // Judge bend from the ball in flight after reacting. The closer
+        // the ball gets, the less there is to correct from the tangent.
+        const time=drag?-Math.log1p(-Math.min(.95,t*drag))/drag:t;
+        const read=f.wz&&!f.bounces?window.BallPhysics.sample(b,f,time).y:b.y+t*f.vy;
+        const y=clamp(read,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
         return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
       }

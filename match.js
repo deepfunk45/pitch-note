@@ -446,7 +446,7 @@ window.Match=(()=>{
             ['dash',text('相手の足からボールが離れた瞬間に「プレス」に切り替えます。','ボールが あしから はなれたら「よせる」に かえよう！')]);
         }else{
           if(s.type!==0&&!call)lines.push(['pass',text('味方をタップするか、味方に向けて「パス」。「スルー」なら走る先へ出せます。','なかまを タップで パス。「スルー」は はしる さきへ！')]);
-          lines.push(['shoot',text('右のゴールをタップ。ボタンなら上下で狙い、「シュート」を押して離します。長押しで強くなります。','みぎの ゴールを タップ！「シュート」を ながく おして はなすと つよく けられるよ。')]);
+          lines.push(['shoot',text('右のゴールで狙う場所をタップ。「シュート」を押しながらスティックを上下に大きく倒すほど隅を狙えます。長押しで強くなります。','みぎの ゴールで ねらう ところを タップ！「シュート」を おしながら スティックを うえか したに おおきく たおすと すみを ねらえるよ。')]);
         }
       }
       lines.push(['resume',text('1セットは5本。「お手本」で同じ配置の動きを見られます。','5ほんで 1セット。「おてほん」で うごきを みてみよう！')]);
@@ -751,10 +751,9 @@ window.Match=(()=>{
         return;
       }
       if(p.x>867&&p.y>202&&p.y<464){
-        // The circular targets match the assisted stick aim. Else keep a direct tap exact.
-        const aim=S.corner(s,p.y<344?-1:1);
-        const touchRadius=Math.min(29,Math.max(16,11000/canvas.getBoundingClientRect().width));
-        S.shoot(s,p.x>926&&Math.abs(p.y-aim)<=touchRadius?aim:p.y);
+        // Only assist beyond the safe edges. A tap inside the mouth keeps
+        // its exact position regardless of screen size and camera zoom.
+        S.shoot(s,Math.max(S.corner(s,-1),Math.min(S.corner(s,1),p.y)));
         return;
       }
       const distance=q=>distanceTo(q,p);

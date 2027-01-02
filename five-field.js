@@ -30,18 +30,18 @@
     c.strokeStyle=sky;c.lineWidth=3;c.stroke();
     c.restore();
   }
-  function aerialGuide(c,pt,b,cue,t){
+  function aerialGuide(c,pt,b,cue,t,eleven){
     // Sample in world space before projecting. Vertical speed changes with
     // gravity while the horizontal component slows a little in the air.
     const g=window.PitchScale,shot=cue.kind==='shoot';
-    const high=shot&&cue.goalZ+2*g.ball>=g.goalHeight;
+    const high=eleven&&shot&&cue.goalZ+2*g.ball>=g.goalHeight;
     const color=shot?(high?coral:yellow):sky;
     let end;
     c.save();
     c.beginPath();
     for(let i=0;i<=32;i++){
       const point=window.BallPhysics.sample(b,cue,cue.duration*i/32);
-      const q=pt(point),y=q.y-(point.z+g.ball)*q.k;
+      const q=pt(point),y=q.y-(point.z+(eleven?g.ball:0))*q.k;
       if(i===0)c.moveTo(q.x,y);else c.lineTo(q.x,y);
       if(i===32)end={x:q.x,y};
     }
@@ -49,9 +49,24 @@
     c.strokeStyle=ink;c.lineWidth=6;c.stroke();
     c.strokeStyle=color;c.lineWidth=3;c.stroke();
     c.restore();
-    if(shot){
-      ellipse(c,end,7,7,ink,5);ellipse(c,end,7,7,color,3);
-    }else landing(c,pt(cue));
+    if(shot)return {...end,color};
+    landing(c,pt(cue));
+  }
+  // The net is one continuous touch target. When aiming, show only the
+  // actual impact point, above the players even if the keeper covers it.
+  function goalSpan(c,pt,s){
+    const g=window.PitchScale,x=s.eleven?g.right+g.netDepth/2:950;
+    const reach=window.Five.shotReach(s);
+    const a=pt({x,y:344-reach}),b=pt({x,y:344+reach});
+    c.save();c.lineCap='round';
+    c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
+    c.strokeStyle=ink;c.lineWidth=7;c.stroke();
+    c.strokeStyle='#fffce1dc';c.lineWidth=3;c.stroke();c.restore();
+  }
+  function crosshair(c,p){
+    ellipse(c,p,8,8,'#05172bcc',6);
+    ellipse(c,p,8,8,p.color,3);
+    ellipse(c,p,1,1,p.color,2);
   }
   function deadBall(c,pt,piece){
     const g=window.PitchScale,spot=pt(piece);
@@ -149,22 +164,20 @@
       if(s.eleven){
         goal(c,pt,s,0,reduceMotion,cam.lens.height);goal(c,pt,s,1,reduceMotion,cam.lens.height);
       }
+      let target;
       if(live){
         const cue=aim||hint;
         if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
         if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
-        if(s.eleven&&cue?.duration&&(cue.kind==='loft'||cue.kind==='shoot'))aerialGuide(c,pt,b,cue,t);
-        else if(cue)guide(c,pt(b),pt(!aim&&hint.receiver||cue),cue.kind==='shoot'?yellow:mint,t,!!aim&&cue.kind!=='pass');
-        else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
-        if(s.owner?.team===0&&s.setPiece?.kind!=='throwIn'&&s.setPiece?.kind!=='kickIn'&&(s.level===0||aim?.kind==='shoot'||s.setPiece?.team===0)){
-          const g=window.PitchScale;
-          for(const y of s.eleven?[g.mid-g.corner,g.mid+g.corner]:[293,395]){
-            const spot=pt({x:s.eleven?g.right+g.netDepth/2:950,y});
-            const r=s.eleven?clamp(3.4*spot.k,6,10):12;
-            ellipse(c,spot,r,r,ink,s.eleven?4:6);
-            ellipse(c,spot,r,r,yellow,s.eleven?2:3);
-          }
-        }
+        if(cue?.duration&&(s.eleven&&cue.kind==='loft'||cue.kind==='shoot')){
+          target=aerialGuide(c,pt,b,cue,t,s.eleven);
+        }else if(cue){
+          const end=pt(!aim&&hint.receiver||cue),shot=cue.kind==='shoot';
+          guide(c,pt(b),end,shot?yellow:mint,t,!!aim&&!shot&&cue.kind!=='pass');
+          if(shot)target={...end,color:yellow};
+        }else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
+        if(!target&&s.owner?.team===0&&s.setPiece?.kind!=='throwIn'&&s.setPiece?.kind!=='kickIn'&&
+           (s.level===0||s.setPiece?.team===0)&&!window.Five.needsPass(s))goalSpan(c,pt,s);
         for(const q of s.players){
           const a=pt(q),k=a.k*cam.lens.bodyScale,r=Math.max(s.eleven?8:0,(q===p?23:21)*k);
           if(q===p||(!q.team&&q===receiver)){
@@ -191,8 +204,9 @@
         }
         return {receive,watch,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
-          shade:shot?clamp((f.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
+          shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       });
+      if(target)crosshair(c,target);
       if(live&&aim&&p){
         const pos=pt(p);
         if(s.eleven)pos.k=(76*pos.k*cam.lens.bodyScale+47)/119;

@@ -97,14 +97,19 @@
     c.restore();
   }
   function goals(c,pulse,aim,s,pt){
-    const targets=aim?[aim]:[-1,1].map(side=>window.Soccer.corner(s,side));
-    for(const y of new Set(targets)){
-      const p=pt({x:950,y});
-      const r=11+pulse;
-      ellipse(c,p.x,p.y,r,r,'#06214387',6);
-      ellipse(c,p.x,p.y,r,r,aim?gold:white,3);
-      ellipse(c,p.x,p.y,3,3,aim?gold:'#fff');
+    const S=window.Soccer;
+    if(!aim){
+      // Show the available span on the net until the player starts aiming.
+      const a=pt({x:950,y:S.corner(s,-1)}),b=pt({x:950,y:S.corner(s,1)});
+      c.save();c.lineCap='round';
+      c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
+      stroke(c,'#06214399',7);stroke(c,'#ffffffdb',3);c.restore();
+      return;
     }
+    const r=11+pulse;
+    ellipse(c,aim.x,aim.y,r,r,'#06214387',6);
+    ellipse(c,aim.x,aim.y,r,r,gold,3);
+    ellipse(c,aim.x,aim.y,3,3,gold);
   }
   function pose(s,p,t,age){
     if(p.gk){
@@ -167,8 +172,9 @@
         ellipse(c,b.x,b.y,20+pulse*3,18+pulse*3,'#ffeb45',3.5);
       }
       if(control&&!defense){
-        const aim=shot?window.Soccer.stickAim(s,charge.aimY??s.input.y):0;
-        if(shot)guide(c,b,pt({x:915,y:aim}),gold,t,false);
+        const S=window.Soccer;
+        const aim=shot?pt({x:S.goal.right,y:S.stickAim(s,charge.aimY??s.input.y)}):null;
+        if(shot)guide(c,b,aim,gold,t,false);
         if(s.owner===s.user&&(!charge||shot))goals(c,pulse,aim,s,pt);
         if(selected&&charge){
           const target=window.Soccer.passTarget(s,selected,through,charge.power);

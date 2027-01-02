@@ -28,9 +28,9 @@ window.BallPhysics=(()=>{
   }
   function sample(b,f,t){
     const {c,s,re,im}=arc(f.drag??.072,(f.wz||0)*swerve,t);
-    const {vx,vy}=f,vz=f.vz||0;
-    return {x:b.x+vx*re-vy*im,y:b.y+vy*re+vx*im,z:Math.max(0,b.z+(vz-.5*G*t)*t),
-      vx:vx*c-vy*s,vy:vy*c+vx*s,vz:vz-G*t};
+    const {vx,vy}=f,vz=f.vz||0,gravity=f.gravity??G;
+    return {x:b.x+vx*re-vy*im,y:b.y+vy*re+vx*im,z:Math.max(0,b.z+(vz-.5*gravity*t)*t),
+      vx:vx*c-vy*s,vy:vy*c+vx*s,vz:vz-gravity*t};
   }
 
   // Rolling resistance plus speed-dependent drag, integrated only until rest.

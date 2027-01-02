@@ -25,6 +25,7 @@ const s={level:1,phase:'play',teams:[[a,b]],owner:a,user:a,possession:0};
 const kicks=[];
 window.Match={icon:()=>''};
 window.Five={
+  shotReach:()=>57,
   kick(s,kind,power,vector,receiver,goalY){kicks.push({kind,power,vector,receiver,goalY})},
   direction(s,x,y){s.input={x,y}},aim(s,kind){s.aim=kind},
   run(s,x,y){s.target={x,y}},select(s,p){s.user=p}
@@ -59,8 +60,10 @@ tap(b.x,b.y-29);assert.equal(s.user,b);
 s.owner=s.user=a;s.possession=0;input.poll();up('x');up('z');
 assert(!s.press&&!s.contain);assert.equal(kicks.length,0);
 tap(b.x,b.y-29);assert.equal(kicks.pop().receiver,b);
-tap(950,305);assert.equal(kicks.pop().goalY,293);
-tap(950,380);assert.equal(kicks.pop().goalY,395);
+// Every interior tap now picks its actual location, even on the same side.
+for(const y of [294,305,328,341,344,347,360,380,396]){
+  tap(950,y);assert.equal(kicks.pop().goalY,y);
+}
 tap(600,260);assert.deepEqual(s.target,{x:600,y:260});
 
 // At phone size a 21px near miss is 70 pitch units. The shirt keeps moving
@@ -83,9 +86,11 @@ for(const kid of [false,true]){
   s.owner=a;s.possession=0;
   finger('pointerdown',300,71);finger('pointermove',350,71);finger('pointerup',380,71);
   assert.equal(s.target.x,380);assert.equal(kicks.length,0,'a deliberate drag still runs');
-  for(const [y,goalY] of [[252,293],[312,293],[340,null],[344,null],[356,null],[433,395]]){
+  for(const [y,goalY] of [[252,287],[312,312],[340,null],[344,null],[356,null],[383,383],[433,401]]){
     smallTap(915,y);
-    const shot=kicks.pop();assert.equal(shot.kind,'shoot');assert.equal(shot.goalY,goalY);
+    const shot=kicks.pop();assert.equal(shot.kind,'shoot');
+    if(goalY==null)assert.equal(shot.goalY,null);
+    else assert(Math.abs(shot.goalY-goalY)<1e-6);
   }
   s.flight={kind:'pass',receiver:b};s.owner=null;
   finger('pointerdown',915,344);s.flight=null;s.owner=a;finger('pointerup',915,344);

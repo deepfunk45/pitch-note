@@ -60,7 +60,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     penalty=isPenalty();
     attack=attacking();
     // A tap on a teammate must not become a change of defender (or vice versa).
-    if(lockTap())drag=null;
+    if(lockTap()||drag?.shot)drag=null;
     charging=queued=null;
     if(s.aim)F.aim(s,null,0,vector);
     for(const [id,kind] of held)if(kind!=='dash')held.delete(id);
@@ -190,26 +190,24 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     }
     return nearest;
   }
+  function inGoal(p,player){
+    if(!attack||locked)return false;
+    if(!s.eleven)return p.x>878&&p.y>245&&p.y<443;
+    const g=window.PitchScale;
+    if(player&&(p.badge===player||p.x<g.right&&window.Broadcast.playerDistance(canvas,player,p)<10))return false;
+    const pad=Math.min(18,Math.max(4,8/p.scale));
+    return p.x>=g.right-pad&&p.y>=g.goalTop-g.goalHeight-pad&&p.y<=g.goalBottom+pad;
+  }
+  function placement(p,precise){
+    const g=window.PitchScale;
+    const reach=F.shotReach(s);
+    // Tapping near the centre on easy asks for help.
+    // Sliding explicitly selects a spot, including straight down the middle.
+    if(!precise&&!s.level&&Math.abs(p.y-344)<=(s.eleven?g.halfGoal*.24:20))return null;
+    return Math.max(344-reach,Math.min(344+reach,p.y));
+  }
   function tap(p,player,loft=false){
     sync();
-    const shirt=s.eleven&&player&&(p.badge===player||p.x<915&&window.Broadcast.playerDistance(canvas,player,p)<10);
-    if(attack&&s.eleven&&!shirt){
-      const g=window.PitchScale;
-      // Expand only the touch target around the posts, never the goal mouth.
-      const pad=Math.min(18,Math.max(4,8/p.scale));
-      if(p.x>=g.right-pad&&p.y>=g.goalTop-g.goalHeight-pad&&p.y<=g.goalBottom+pad){
-        const side=p.y<g.mid?-1:1;
-        const y=s.level===0&&Math.abs(p.y-g.mid)<g.halfGoal*.26?null:g.mid+side*g.corner;
-        order('shoot',.55,{x:0,y:0},null,y);return;
-      }
-    }
-    if(attack&&!s.eleven&&p.x>878&&p.y>245&&p.y<443){
-      const near=p.y<344?293:395;
-      // A central tap on easy lets the engine pick the open corner.
-      const y=s.level===0?(Math.abs(p.y-344)<=20?null:near):
-        p.x>925&&Math.abs(near-p.y)<36?near:p.y;
-      order('shoot',.55,{x:1,y:0},null,y);return;
-    }
     if(penalty)return;
     if(player){
       if(!attack)F.select(s,player);
@@ -221,14 +219,29 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!enabled()||drag||e.button!==0)return;
     e.preventDefault();
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-    if(lockTap())sync();
-    const p=point(e);
-    drag={id:e.pointerId,p,start:performance.now(),moved:false,player:lockTap()?teammate(p):null,source:waitingFor()};
+    sync();
+    const p=point(e),player=lockTap()?teammate(p):null;
+    drag={id:e.pointerId,p,start:performance.now(),moved:false,player,source:waitingFor()};
+    if(!charging&&inGoal(p,player)){
+      drag.shot=true;drag.goalY=placement(p,false);
+    }
   });
   on(canvas,'pointermove',e=>{
     if(!enabled()||e.pointerId!==drag?.id)return;
     if(lockTap()&&attack!==attacking()){sync();return}
     const p=point(e);
+    if(drag.shot){
+      // Keep the selected line fixed as the camera pans beneath a still
+      // finger. A deliberate vertical slide refines a small phone target.
+      const dy=p.sy-drag.p.sy;
+      if(drag.moved||Math.abs(dy)*drag.p.pixelScale>3){
+        drag.moved=true;
+        drag.goalY=placement({y:drag.p.y+dy*drag.p.pixelScale/drag.p.scale},true);
+      }
+      drag.cancel=(drag.p.sx-p.sx)*drag.p.pixelScale>46;
+      if(drag.cancel&&drag.preview){drag.preview=false;F.aim(s,null)}
+      return;
+    }
     const threshold=lockTap()?Math.max(18,(s.level===0?11:8)/drag.p.pixelScale):18;
     if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
     if(drag.moved){
@@ -241,10 +254,14 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     on(stick,name,e=>{if(e.pointerId===thumb){thumb=null;axis()}});
     on(canvas,name,e=>{
       if(drag?.id!==e.pointerId)return;
-      const {moved,p,player,source,start,preview}=drag;drag=null;
+      const {moved,p,player,source,start,preview,shot,goalY,cancel}=drag;drag=null;
       if(preview)F.aim(s,null,0,vector);
       if(name!=='pointerup'||!enabled())return;
       if(lockTap()&&attack!==attacking()){sync();return}
+      if(shot){
+        if(!cancel&&!charging&&attack&&source===waitingFor())order('shoot',.55,{},null,goalY);
+        return;
+      }
       const end=point(e);
       if(moved){if(!s.setPiece)F.run(s,end.x,end.y)}
       else if(!lockTap())tap(end,teammate(end));
@@ -307,7 +324,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(!attack&&g.matchup)press('pad-contain','shoot',ms);else release('pad-contain');
     }
     if(queued&&!passInFlight())finishPass();
-    if(s.eleven&&attack&&!penalty&&drag&&!drag.moved&&drag.player&&drag.source===s.owner&&
+    if(drag?.shot&&!drag.cancel&&!charging&&!s.flight&&attack&&drag.source===s.owner){
+      drag.preview=true;F.aim(s,'shoot',.55,{},null,drag.goalY);
+    }else if(s.eleven&&attack&&!penalty&&drag&&!drag.shot&&!drag.moved&&drag.player&&drag.source===s.owner&&
         drag.player!==s.owner&&!charging&&ms-drag.start>=longTap){
       drag.preview=true;F.aim(s,'loft',.55,{},drag.player);
     }

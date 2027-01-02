@@ -28,6 +28,25 @@ function drill(type,{kid=false,live=true,hz=60,seed=2}={}){
 }
 
 for(const kid of [false,true]){
+  // The assisted neutral shot remains available. Once a side is chosen,
+  // each additional stick movement tracks the guide towards that post.
+  for(const side of [-1,1]){
+    let previous=0;
+    for(const strength of [.25,.4,.55,.7,.85,1]){
+      const {s,c}=drill(0,{kid});
+      assert.equal(S.stickAim(s,.16*side),S.shotTarget(s));
+      c.direction(0,side*strength,0);
+      c.press('right','shoot',0);
+      c.update(160);
+      const expected=S.stickAim(s,s.charge.aimY);
+      c.lift('right',160);
+      assert.equal(s.flight.aim,expected);
+      const offset=(s.flight.aim-344)*side;
+      assert(offset>previous);
+      previous=offset;
+      if(strength===1)assert.equal(s.flight.aim,S.corner(s,side));
+    }
+  }
   for(const hz of [30,60,120]){
     // Identical runs, with only the sprint button changed. Releasing either
     // thumb must not lift the other or discard the second input.

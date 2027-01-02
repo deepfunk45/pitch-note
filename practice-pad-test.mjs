@@ -39,6 +39,18 @@ function start(slot,course='intro',mode){
 const actions=querySelector('.actions'),dialog=querySelector('#pad-dialog'),pause=querySelector('.pause-layer');
 actions.contains=()=>false;
 actions.closest=()=>({dataset:{game:'shoot'}});
+// Taps in the net used to jump to the nearest of two fixed dots. Keep
+// every interior position and assist only beyond the safe edge.
+const canvas=querySelector('canvas');
+canvas.focus=noop;
+window.Broadcast.touch=(_,e)=>({x:e.clientX,y:e.clientY});
+for(const y of [250,278,289,344,401,410,438]){
+  start(1);
+  const touch={pointerId:1,button:0,clientX:950,clientY:y};
+  canvas.send('pointerdown',touch);
+  canvas.send('pointerup',touch);
+  assert.equal(scene.flight.aim,Math.max(270,Math.min(418,y)));
+}
 start(3);
 window.send('keydown',{key:'x'});
 window.send('keyup',{key:'x'});
