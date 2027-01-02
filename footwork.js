@@ -10,7 +10,9 @@ window.Footwork=(()=>{
   const delta=(a,b)=>atan2(sin(b-a),cos(b-a));
   // Canvas-only clients never create an XI mesh batch.
   const enabled=s=>s.eleven&&window.PlayerRig?.initialized&&window.FootballerMotion;
-  const live=s=>s.phase==='play'&&!s.setPiece&&!s.kickoffTaker;
+  // The players continue running after the ball crosses the line.
+  // Keep tracking the actual run-out until the celebration takes over.
+  const live=s=>s.phase==='play'&&!s.setPiece&&!s.kickoffTaker||s.phase==='goal'&&s.phaseTime<.34;
   // Dimensions shared with player-rig.js. The pivot is the front of the
   // sole, 183 mm in front of and 81 mm below the ankle in boot space.
   const M=1.78/67,tip=.183,turf=.0085,delay=.046;
@@ -18,7 +20,7 @@ window.Footwork=(()=>{
     if(states.delete(p))p.plantWeight=0;
   }
   function marking(s,p,speed){
-    if((s.owner?.team??s.flight?.from?.team)!==1-p.team)return 0;
+    if(s.phase==='goal'||(s.owner?.team??s.flight?.from?.team)!==1-p.team)return 0;
     const range=hypot(p.x-s.ball.x,p.y-s.ball.y)/window.PitchScale.unit;
     return ease((25-range)/14)*(1-ease((speed-.37)/.41));
   }

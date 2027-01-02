@@ -168,7 +168,7 @@ window.BallPhysics=(()=>{
       if(!parry&&!block&&!glance){hooks.acquire(s,q,false,h.part);return}
       window.Referee.snapshot(s,q,'deflection');
       if(parry)gloveImpulse(s,v,h,q,dx/speed,dy/speed,speed,offset/Math.hypot(x,y),brace);
-      else impulse(v,h,.36,.27,q);
+      else impulse(v,h,.36,.27,q.leap?.vz?{vx:q.vx,vy:q.vy,vz:q.leap.vz*m}:q);
       s.lastTouch=q;
       if(parry){
         v.parriedBy=q;

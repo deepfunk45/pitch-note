@@ -85,12 +85,12 @@ window.Impact=(()=>{
     // Reach envelopes are rounded at top and bottom. Stretching Z allows a
     // low, wide boot reach without extending that radius up to chest height.
     // The normal transforms back by the transpose of this scale.
-    let u,v,du,dv;
+    let u,v,w,du,dv,dw;
     function zone(q,part,reach,lo,hi,cap,from=0){
-      if(from>=time||Math.min(z,z+dz)>(hi+cap)*m+r)return;
+      if(from>=time||Math.min(w,w+dw)>(hi+cap)*m+r)return;
       const radius=reach+r,k=radius/(cap*m+r);
       const base=lo*m*k,top=hi*m*k;
-      let t=capsule(u+du*from,v+dv*from,(z+dz*from)*k,du,dv,dz*k,base,top,radius);
+      let t=capsule(u+du*from,v+dv*from,(w+dw*from)*k,du,dv,dw*k,base,top,radius);
       t+=from;
       if(t>1||t>=time)return;
       // A committed lunge can intercept a ball in the path of the boot.
@@ -110,8 +110,8 @@ window.Impact=(()=>{
         const length=bx*bx+by*by,dot=ax*bx+ay*by;
         if(dot<0&&dot>-length&&(ax*by-ay*bx)**2<(.22*m)**2*length)return;
       }
-      const pz=(z+dz*t)*k;
-      best=impact(t,'take',q,part,u+du*t,v+dv*t,(pz-clamp(pz,base,top))*k,du,dv,dz);
+      const pz=(w+dw*t)*k;
+      best=impact(t,'take',q,part,u+du*t,v+dv*t,(pz-clamp(pz,base,top))*k,du,dv,dw);
       time=t;
     }
     for(const q of s.players){
@@ -136,6 +136,14 @@ window.Impact=(()=>{
       const reach=q.reach+stretch+r;
       if(Math.min(u,u+du)>reach||Math.max(u,u+du)<-reach||
          Math.min(v,v+dv)>reach||Math.max(v,v+dv)<-reach)continue;
+      // Sweep the whole player in a rising/falling coordinate system.
+      // A rebound may start halfway through the same physics tick.
+      w=z;dw=dz;
+      if(q.leap){
+        const lift=q.leap,step=lift.z-lift.oz;
+        w-=m*(lift.oz+start*step);
+        dw-=m*span*step;
+      }
       if(q.gk&&!teammate&&q!==f?.noHandsFor){
         // A keeper may use the gloves only where the ball itself overlaps
         // the penalty area. Clip the sweep even when it enters mid-step.

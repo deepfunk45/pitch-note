@@ -50,7 +50,7 @@ window.BallControl=(()=>{
     return {x:bx*co-by*si,y:by*co+bx*si,amount,turn};
   }
 
-  function acquire(s,p,flight,restart){
+  function acquire(s,p,flight,restart,part){
     const b=s.ball;
     const c=s.ballControl={player:p,step:stride(p)+1,age:0,wait:0,
       vx:p.vx,vy:p.vy,trapping:!restart};
@@ -79,7 +79,15 @@ window.BallControl=(()=>{
       c.endY=c.length*Math.sin(c.start+c.arc);
     }
     c.tx=vx*k;c.ty=vy*k;
-    c.tz=b.z>0?clamp((flight?.vz??b.vz??0)*.28,-3*b.z/trapTime,1.5*m):0;
+    if(flight?.meet?.height)c.aerial=part;
+    if(c.aerial==='head'){
+      // Leave time for the player to land and cushion the ball down.
+      // Retain the incoming velocity for a first-time headed finish.
+      const edge=(p.touchX*vy-p.touchY*vx)/(Math.hypot(vx,vy)||1)/m;
+      c.header={x:flight.vx/m,y:flight.vy/m,z:flight.vz/m-(p.leap?.vz||0),height:b.z/m-(p.leap?.z||0),edge};
+      c.settle=trapTime+.25*Math.max(0,b.z/m-1.15);
+    }
+    c.tz=b.z>0?clamp((flight?.vz??b.vz??0)*(c.header?.55:.28),-3*b.z/(c.settle||trapTime),1.5*m):0;
     b.vx=p.vx+c.tx;b.vy=p.vy+c.ty;b.vz=c.tz;
   }
 
@@ -96,8 +104,8 @@ window.BallControl=(()=>{
     }else{
       // Hermite contact: incoming tangent at impact, zero relative speed
       // when settled. A volley can interrupt this path at any actual height.
-      const t=Math.min(1,c.age/trapTime),mix=t*t*(3-2*t);
-      const tangent=trapTime*t*(1-t)*(1-t);
+      const time=c.settle||trapTime,t=Math.min(1,c.age/time),mix=t*t*(3-2*t);
+      const tangent=time*t*(1-t)*(1-t);
       b.x=p.x+p.touchX*(1-mix)+c.tx*tangent+c.endX*mix;
       b.y=p.y+p.touchY*(1-mix)+c.ty*tangent+c.endY*mix;
       if(c.arc){

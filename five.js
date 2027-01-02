@@ -104,6 +104,7 @@ window.Five=(()=>{
   ];
   function resetPose(p){
     if(p.eleven&&p.gk)p.parry=null;
+    if(p.leap)p.leap=null;
     p.tackle=p.cooldown=p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
     if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
     p.throwIn=p.feetOnly=false;p.throwTime=0;
@@ -373,7 +374,7 @@ window.Five=(()=>{
     if(!s.user)s.user=s.eleven?window.Referee.forward(s,0):s.teams[0][4];
     s.lastTouch=p;
     if(s.eleven){
-      window.BallControl.acquire(s,p,f,restart);
+      window.BallControl.acquire(s,p,f,restart,part);
       if(s.level===2&&!p.team&&!p.gk&&!s.drill&&s.previousPass&&!f.loft&&
           (!f.restart||f.restart==='kickoff')&&!f.through)
         s.ballControl.shortReception=true;
@@ -535,6 +536,42 @@ window.Five=(()=>{
       x:b.x+(a.x-b.x)*ratio,y:b.y+(a.y-b.y)*ratio,drag:airDrag,
       peak:(z+vz*vz/(2*gravity))*m,vz:vz*m,duration});
   }
+  // Meet a driven cross at the runner's height on its way down. Short
+  // lifts and deep switches keep their full flight to the turf. The
+  // landing marker still shows the real bounce with drag and sidespin.
+  function crossPlan(s,a,curve){
+    const b=s.ball,m=pitch.unit,q=a.receiver;
+    const launch=window.BallPhysics.launch(b,a,curve);
+    if(!curve||q.gk||Math.abs((q.team?left:right)-a.x)>20*m||
+       Math.abs(a.y-mid)>17*m||Math.abs(a.y-b.y)<10*m)return launch;
+    const peak=launch.peak/m;
+    const lead=checkStep(s,q,launch);
+    const early=Math.min(.11,lead/(launch.speed||1));
+    const at=window.BallPhysics.sample(b,launch,launch.duration-early);
+    // Check off the defender's shoulder. Look across the path of the
+    // cross for space, leaving the runner's forward momentum intact.
+    const speed=Math.hypot(at.vx,at.vy)||1,nx=-at.vy/speed,ny=at.vx/speed;
+    let step=0,nearest=Infinity;
+    for(const other of s.teams[1-q.team]){
+      if(other.gk||other.recover>0)continue;
+      const gap=dist(other,at),dot=(at.x-other.x)*nx+(at.y-other.y)*ny;
+      if(gap>=nearest)continue;
+      nearest=gap;
+      step=clamp(dot/(.5*m),-1,1)*.68*m*clamp(3.4-gap/m,0,1)*clamp(1-Math.hypot(q.vx,q.vy)/(4*m),0,1);
+    }
+    // A free runner can take a lower, driven delivery. When closely
+    // marked or fully charged, clear the shoulder of the closest defender.
+    const space=clamp((nearest/m-2.6)/1.4,0,1);
+    const height=Math.min(1.95,peak*(.18+.2*a.power)-.55*space*(1-a.power*a.power));
+    if(peak<height+.5)return launch;
+    const time=(launch.vz/m+Math.sqrt(2*gravity*(peak-height)))/gravity;
+    if(time>=launch.duration-early)return launch;
+    const cross=window.BallPhysics.launch(b,{...a,x:at.x+nx*step,y:at.y+ny*step,duration:time},curve);
+    const end=window.BallPhysics.sample(b,cross,a.duration);
+    const meet=window.BallPhysics.sample(b,cross,time);
+    return {...cross,x:end.x,y:end.y,duration:a.duration,
+      meet:{x:meet.x,y:meet.y,time,height:meet.z/m}};
+  }
   function kickPower(s,p,shot,power){
     const floor=p.team?0:(shot?[.73,.61,0]:[.51,.39,0])[s.level];
     // A light shot has enough pace on easy. Build extra speed near full charge.
@@ -551,6 +588,18 @@ window.Five=(()=>{
     return {...a,speed,duration,drag:shotDrag,goalZ,gravity:smallGravity,
       vx:speed*dx/d,vy:speed*dy/d,vz};
   }
+  // Redirect an incoming cross with a moving forehead. In its frame the
+  // tangential velocity is retained. Along the collision normal a fraction
+  // e of the closing speed is returned. Solve the resulting quadratic for
+  // the outgoing pace along the aimed line. No extra kick from the boot.
+  function headingPace(p,h,dx,dy,power,strain){
+    const m=pitch.unit,e=.49;
+    const along=(p.vx*dx+p.vy*dy)/m;
+    const drive=(3.2+3.8*power)*(1-strain)+along;
+    const x=h.x-drive*dx,y=h.y-drive*dy;
+    const k=.5*(1-e)*(x*dx+y*dy);
+    return clamp(drive+k+Math.sqrt(k*k+e*(x*x+y*y+h.z*h.z)),9,23);
+  }
   function shotPlan(s,a){
     const b=s.ball,p=s.owner,unit=pitch.unit,z=b.z/unit;
     let d=Math.hypot(Math.max(6,(a.x-b.x)*sign(p)),a.y-b.y)/unit;
@@ -564,7 +613,11 @@ window.Five=(()=>{
     // the body. This fades as the foot cushions the ball.
     const c=s.ballControl;
     const touch=c?.player===p&&c.trapping?p.trap:0;
-    const vx=(p.vx+(touch?c.tx*touch:0))/unit,vy=(p.vy+(touch?c.ty*touch:0))/unit;
+    // The forehead redirects the incoming ball directly. Only a strike
+    // from the foot inherits slip from a cushioning step.
+    const head=touch&&z>1.22&&c.header;
+    const plant=head?0:touch;
+    const vx=(p.vx+(plant?c.tx*plant:0))/unit,vy=(p.vy+(plant?c.ty*plant:0))/unit;
     const sprint=clamp((Math.hypot(vx,vy)-5.6)/2.6,0,1);
     const twist=clamp(Math.abs((a.x-b.x)*vy-(a.y-b.y)*vx)/(d*unit*5),0,1);
     let pressure=0;
@@ -595,7 +648,8 @@ window.Five=(()=>{
     }
     // Give a direct free kick a little extra hang time. At ~22 metres a
     // half charge clears a standing wall 9.15 m away and dips under the bar.
-    const speed=corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):
+    const speed=head?headingPace(p,head,(a.x-b.x)/(d*unit),(a.y-b.y)/(d*unit),power,strain):
+      corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):
       (18+13*power+redirect)*(1-strain);
     const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
     // Extra power raises the shot. From outside the box a fully charged
@@ -607,7 +661,11 @@ window.Five=(()=>{
     // Under pressure a full swing can lift it over the bar. Both effects
     // fade as the first touch brings the ball down to the turf.
     const volley=c?.corner&&touch?z*(1.25*pressure-.96)*lift**3:0;
-    const target=corner?.55+3.2*a.power**2.5:free?1.05+.85*a.power+.7*a.power**9:
+    // Getting above the ball helps keep a header down. A stretched
+    // contact off the crown sends the same attempt higher.
+    const nod=head?clamp(head.height-1.53,-.12,.24):0;
+    const target=head?(.24+.9*lift**2)*Math.min(1,d/9)+(.35+.7*pressure)*d*nod*lift**3:
+      corner?.55+3.2*a.power**2.5:free?1.05+.85*a.power+.7*a.power**9:
       (.12+1.85*lift**2+.19*strain*d*lift**4+.046*Math.max(0,d-16)*lift**5)*Math.min(1,d/10)+volley;
     const vz=clamp((target-z)/duration+.5*gravity*duration,-12,Math.sqrt(2*gravity*Math.max(0,10-z)));
     const t=clamp(vz/gravity,0,duration);
@@ -715,7 +773,18 @@ window.Five=(()=>{
     // A crowded volley aims a little further inside the post. This extra
     // margin fades with the height of the trap and never overrides manual aim.
     const marker=s.ballControl?.corner?.marker;
-    const margin=marker?clamp(2.35-dist(b,marker)/pitch.unit,0,1)*(.88-.14*s.level)*b.z:0;
+    // An off-centre forehead touch has less margin for error. Project
+    // that angular uncertainty through to the goal line.
+    const h=s.ballControl?.header;
+    const high=h&&b.z>1.22*pitch.unit;
+    const error=high?Math.hypot(h.edge,h.height-clamp(h.height,1.36,1.50)):0;
+    const height=high?Math.min(b.z,error*dx/1.3):b.z;
+    const margin=marker?clamp(2.35-dist(b,marker)/pitch.unit,0,1)*(.88-.14*s.level)*height:0;
+    if(high&&!s.owner.team){
+      const near=mid+side*Math.min(reach(side),offset-margin);
+      const far=mid-side*Math.min(reach(-side),offset-margin);
+      if(lane(s,right,near)<.41*pitch.unit&&lane(s,right,far)>.5*pitch.unit)side=-side;
+    }
     // A player turning away from the pass cannot pick the bottom corner
     // quite as precisely as one with his hips already open to goal.
     if(s.eleven&&!s.owner.team&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&!s.ballControl?.corner){
@@ -845,7 +914,7 @@ window.Five=(()=>{
     }
     const cross=(p.x-500)*dir>170&&Math.abs(p.y-mid)>108;
     const curve=cross?.25*Math.sign(p.y-mid)*dir:0;
-    return window.BallPhysics.launch(s.ball,loftPlan(s,a),curve);
+    return crossPlan(s,loftPlan(s,a),curve);
   }
   function aim(s,kind,power=0,v={},receiver=null,goalY=null){
     s.aim=kind&&s.owner===s.user?plan(s,kind,power,v,receiver,goalY):null;
@@ -871,6 +940,8 @@ window.Five=(()=>{
     const unit=s.eleven?pitch.unit:35;
     p.strike={kind:a.kind,power:a.power||0,height:(b.z||0)/unit,ox:p.x,oy:p.y,
       x:(b.x-p.x)/unit,y:(b.y-p.y)/unit,side:Math.sign(dx*(b.y-p.y)-dy*(b.x-p.x))||1};
+    if(s.ballControl?.aerial&&s.ballControl.trapping)
+      p.strike.head=!!s.ballControl.header&&b.z>1.22*unit;
     // Grass slows a ground pass perceptibly. Compensate at release so the
     // intended arrival time and the existing keeper reaction window hold.
     const drag=loft?airDrag:shot?shotDrag:.29;
@@ -917,7 +988,7 @@ window.Five=(()=>{
       b.z=0;
       if(loft)Object.assign(s.flight,{loft,duration:a.duration,peak:a.peak,vz:a.duration*smallGravity/2});
     }
-    if(!shot)s.flight.meet=meetingPoint(s,s.flight);
+    if(!shot)s.flight.meet=a.meet||meetingPoint(s,s.flight);
     if(loft&&!a.throwIn)s.stats[p.team].lofts++;
     if(s.setPiece){
       s.flight.restart=s.setPiece.kind;
@@ -967,6 +1038,8 @@ window.Five=(()=>{
     p.dy=p.dx*sin+p.dy*cos;p.dx=dx;
   }
   function move(p,x,y,speed,dt,control=null){
+    // Steering resumes on landing. Body contacts still transfer momentum.
+    if(p.leap?.z>0){p.x+=p.vx*dt;p.y+=p.vy*dt;return}
     const d=Math.hypot(x-p.x,y-p.y)||1;
     // Leave room to brake at a target, especially for short supporting steps.
     if(p.eleven)speed=Math.min(pace(p.gk?5.2:8.4),speed*pace(5.9)/188);
@@ -1010,6 +1083,19 @@ window.Five=(()=>{
     }
     p.x+=p.vx*dt;p.y+=p.vy*dt;
   }
+  function checkStep(s,p,f,marked){
+    const b=s.ball,range=f.range||dist(f,b),m=s.eleven?pitch.unit:35;
+    const ux=(f.x-b.x)/range,uy=(f.y-b.y)/range;
+    const along=(p.vx*ux+p.vy*uy)/m;
+    // A runner already breaking away should carry on into space, not
+    // double back through the pass. A marked player checks a little deeper.
+    marked??=s.teams[1-p.team].some(q=>dist(p,q)<3*m);
+    const check=1-clamp(Math.max(along/2.6,Math.hypot(p.vx,p.vy)/(4*m)),0,1);
+    // A wide player only needs a short step infield to keep the width.
+    const wide=s.eleven?clamp((Math.abs(p.y-mid)/m-18)/10,0,1):0;
+    const step=Math.min(range*(marked?.15:.11),m*(p.gk?1.25:s.eleven?1.6-.8*wide:1));
+    return check*step;
+  }
   // Keep the kick and the run separate. The ball still travels down the
   // original lane and can be intercepted before the receiver gets there.
   function meetingPoint(s,f){
@@ -1017,15 +1103,8 @@ window.Five=(()=>{
     if(!p||f.through||!f.range)return null;
     const m=s.eleven?pitch.unit:35;
     const ux=(f.x-s.ball.x)/f.range,uy=(f.y-s.ball.y)/f.range;
-    const along=(p.vx*ux+p.vy*uy)/m;
-    // A runner already breaking away should carry on into space, not
-    // double back through the pass. A marked player checks a little deeper.
     const marked=s.teams[1-p.team].some(q=>dist(p,q)<3*m);
-    const check=1-clamp(Math.max(along/2.6,Math.hypot(p.vx,p.vy)/(4*m)),0,1);
-    // A wide player only needs a short step infield to keep the width.
-    const wide=s.eleven?clamp((Math.abs(p.y-mid)/m-18)/10,0,1):0;
-    const step=Math.min(f.range*(marked?.15:.11),m*(p.gk?1.25:s.eleven?1.6-.8*wide:1));
-    const back=check*step;
+    const back=checkStep(s,p,f,marked);
     if(f.loft&&s.eleven){
       // Aim for the falling arc, including spin, a stride before the bounce.
       // Keep the height playable and never change the visible landing mark.
@@ -1160,7 +1239,8 @@ window.Five=(()=>{
     if((s.think-=dt)>0)return;
     s.think=.1;
     const a=s.choice=window.FiveAI.attack(s);
-    if(a.kind==='carry'||s.held<.18)return;
+    const heading=a.kind==='shot'&&s.ballControl?.header&&s.ball.z>1.22*pitch.unit;
+    if(a.kind==='carry'||s.held<.18&&!heading)return;
     let target=a.kind==='shot'?plan(s,'shoot',a.power,{},null,a.y):
       plan(s,a.through?'through':'pass',a.power,{},a.receiver);
     if(s.eleven&&target?.kind==='pass'&&liftPass(s,target))
@@ -1184,20 +1264,71 @@ window.Five=(()=>{
     p.speed=v*k/pace(7.5);
     p.x+=p.vx*dt;p.y+=p.vy*dt;
   }
+  // Both teams read the actual descent and their own run. Around forehead
+  // height, project the closest approach in the player's moving frame.
+  // Commit before take-off, so losing a shoulder duel can still mean a miss.
+  function readDrop(s,f){
+    const m=pitch.unit,t=f.duration-f.elapsed;
+    if(f.bounces||t>.8||t<.2)return;
+    const u=f.vz/m;
+    const time=(u+Math.sqrt(Math.max(0,u*u+2*gravity*(s.ball.z/m-1.65))))/gravity;
+    if(time<.09||time>.53)return;
+    const at=window.BallPhysics.sample(s.ball,f,time),runs=[];
+    for(const p of s.players){
+      if(p.gk||p.tackle>0||p.recover>0||dist(p,at)>5*m)continue;
+      const x=at.x-p.x-p.vx*time,y=at.y-p.y-p.vy*time;
+      const vx=at.vx-p.vx,vy=at.vy-p.vy,v=Math.hypot(vx,vy);
+      const d=-(x*vx+y*vy)/(v*v||1);
+      const miss=Math.hypot(x+d*vx,y+d*vy)/m;
+      if(Math.abs(d)>.13||miss>1.1||!v)continue;
+      // Meet the front of the ball before it reaches the player's centre.
+      const first=d-m*Math.sqrt(Math.max(0,.35**2-miss**2))/v;
+      runs.push({p,x,y,first,miss});
+    }
+    for(const a of runs){
+      // A shoulder-to-shoulder challenge starts as the runner rises.
+      // Contact still requires the ball to overlap the forehead.
+      if(a.p.leap)continue;
+      let first=a.miss<.57?a.first:Infinity;
+      for(const b of runs){
+        const gap=dist(a,b)/m;
+        if(a.p.team!==b.p.team&&b.miss<.44&&gap<1.05)
+          first=Math.min(first,b.first+.48*gap*(a.first-b.first));
+      }
+      if(!Number.isFinite(first))continue;
+      const height=(at.z+first*(at.vz-.5*gravity*m*first))/m;
+      const eta=time+first;
+      if(height<1.67||height>2.28||eta<.11)continue;
+      const run=Math.min(1,Math.hypot(a.p.vx,a.p.vy)/(2*m));
+      const peak=Math.min(.38+.055*run,height-1.5,.5*gravity*eta*eta);
+      const half=Math.sqrt(2*peak/gravity);
+      if(eta>half+.12)continue;
+      a.p.leap={time:half-eta,duration:2*half,peak,z:0,oz:0,vz:0};
+    }
+  }
+  function jumpStep(p,dt){
+    const jump=p.leap;
+    jump.time+=dt;jump.oz=jump.z;
+    jump.z=Math.max(0,.5*gravity*jump.time*(jump.duration-jump.time));
+    jump.vz=jump.z?gravity*(jump.duration*.5-jump.time):0;
+    if(jump.time>jump.duration+.08)p.leap=null;
+  }
   function moveAll(s,dt){
     if(s.ballControl?.turnToGoal&&(!s.owner||s.held>1.12||s.input.x||s.input.y||s.target||
         s.teams[1].some(q=>dist(q,s.owner)<2.4*pitch.unit)))
       s.ballControl.turnToGoal=false;
     if(s.eleven){
       window.FiveAI.mark(s);
+      if(s.flight?.meet?.height)readDrop(s,s.flight);
       const d=s.defence;
       if(d?.challenge&&d.press.cooldown<=0)
         lunge(s,d.press,d.challenge.x,d.challenge.y);
     }
     for(const p of s.players){
+      if(p.leap)jumpStep(p,dt);
       if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);
-      p.trap=Math.max(0,p.trap-dt/.22);
+      p.trap=Math.max(0,p.trap-dt/((p===s.owner&&s.ballControl?.settle)||.22));
       p.throwTime=Math.max(0,p.throwTime-dt);
       if(p.cooldown>0)p.cooldown-=dt;
       if(p===s.owner&&p.gk){
@@ -1512,6 +1643,7 @@ window.Five=(()=>{
         p.kick=Math.max(0,p.kick-4*dt);p.trap=Math.max(0,p.trap-dt/.22);
         p.tackle=Math.max(0,p.tackle-dt);p.recover=Math.max(0,p.recover-dt);
         if(s.phaseTime>.23)p.dive=Math.max(0,p.dive-2.1*dt);
+        if(p.leap)jumpStep(p,dt);
         if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       }
       return window.NetPhysics.step(s,dt);
@@ -1663,6 +1795,7 @@ window.Five=(()=>{
       return;
     }
     if(s.drill&&s.possession===1){
+      for(const p of s.players)if(p.leap)jumpStep(p,dt);
       s.stopped=(s.stopped||0)+dt;
       if(s.stopped>.65)return interval(s);
       if(s.owner?.gk)carry(s,s.owner,dt);
@@ -1723,6 +1856,7 @@ window.Five=(()=>{
       // Resolve buffered one-touch input at contact, even when several
       // physics steps fit between successive frames on a slower screen.
       if(pass&&s.flight!==pass)onPassEnd();
+      if(s.eleven)window.AerialMotion?.update(s,tick);
     }
   }
   // Check the same lead and runner momentum the kick will actually use.

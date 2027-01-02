@@ -700,7 +700,7 @@
     const side=a.side===-1?-1:1;
     const shot=a.kind==='shoot',lob=a.kind==='loft';
     const pass=!shot&&!lob,force=clamp(a.power||0);
-    const header=a.height>1.22;
+    const header=a.head??(a.height>1.22);
     const driveShot=eleven&&shot&&!header;
     // The boot is already moving when the ball leaves. Keep its speed
     // through impact and brake at the top of the follow-through.

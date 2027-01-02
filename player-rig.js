@@ -226,6 +226,13 @@
     }
     const body={legs:[{},{}],arms:[{},{}]},local={depth:1,skew:0};
     const forecast={strike:{kind:'shoot'}};
+    const releaseAngle=(a,b,w)=>w===1?b:a+atan2(sin(b-a),cos(b-a))*w;
+    // Relax the neck when a player can no longer see the ball. Wrapping
+    // +π onto −π behind the player must not snap the face to the other side.
+    function glance(angle,limit,full){
+      const a=atan2(sin(angle),cos(angle));
+      return clamp(a,-limit,limit)*(full?1:1-smooth((abs(a)-2.27)/(PI-2.27)));
+    }
     function posePlayer(p,t,contact,pose){
       const gk=!!p.gk,team=p.team===1?1:0,home=team?-1:1;
       const official=pose.official;
@@ -234,9 +241,13 @@
       const bulk=1+.032*((id*7%5)-2)+(gk?.025:0);
       const root=v((p.x-500)/metre,0,(p.y-g.mid)/metre);
       // Preserve releases, receipts, tackles, keeper poses and reactions.
+      // Carry the last stride across the goal line before blending into
+      // the separate, seekable celebration choreography.
+      const carry=pose.goalAge==null?1:1-smooth((pose.goalAge-.024)/.276);
       const plant=p.plantWeight===1&&!gk&&!p.kick&&!p.tackle&&!p.recover&&!p.throwIn&&!p.throwTime&&!contact&&
-        !pose.reaction&&!pose.gloves&&!pose.windup&&pose.receive==null&&!p.trap;
-      const speed=clamp(plant?p.plantSpeed:p.speed||0),phase=plant?p.plantPhase:p.step||0,trap=clamp(pose.trap??p.trap??0);
+        (pose.goalAge!=null?carry>0:!pose.reaction)&&!pose.gloves&&!pose.windup&&pose.receive==null&&!p.trap;
+      const speed=clamp(plant?mix(p.speed||0,p.plantSpeed,carry):p.speed||0);
+      const phase=plant?releaseAngle(p.step||0,p.plantPhase,carry):p.step||0,trap=clamp(pose.trap??p.trap??0);
       const ball=contact||pose.ball;
       const ballX=ball?(ball.x-p.x)/g.bodyScale:0;
       const height=ball?((ball.z||0)+g.ball)/g.bodyScale:0;
@@ -249,9 +260,9 @@
       const overhead=toss?1-smooth(release):0;
       const kick=contact||toss?0:clamp(p.kick||0),load=clamp(pose.load||0)*(1-kick);
       const prep=!gk&&!kick&&pose.windup;
-      const mark=plant?p.plantMark:!gk&&!ball&&!p.tackle&&!p.recover&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
+      const mark=plant?p.plantMark*carry:!gk&&!ball&&!p.tackle&&!p.recover&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
         smooth(1-kick/.45)*smooth((25-pose.marking)/14)*(1-smooth((speed-.37)/.41)):0;
-      const heading=plant?p.plantHeading:prep?motion.markHeading(baseHeading,prep.heading,smooth(load/.8),prep.side):
+      const heading=plant?releaseAngle(baseHeading,p.plantHeading,carry):prep?motion.markHeading(baseHeading,prep.heading,smooth(load/.8),prep.side):
         mark?motion.markHeading(baseHeading,watch,mark,id%2?1:-1):baseHeading;
       const f=dir(heading),dx=f.x,dy=f.z,axes=frame(root,UP,f);
       const action=kick&&p.strike?motion.strikePose(p,kick,true,dx,dy):null;
@@ -333,10 +344,10 @@
       const spineLength=.566*heightScale+breath;
       let spine=unit(sub(at(axes,leanSide,.571-.33*abs(lean),lean),root));
       let neck=plus(hip,spine,spineLength);
-      let gaze=heading+clamp(atan2(sin(view),cos(view)),-1.13,1.13)*(ball||toss?0:gk?.46:.82-.38*speed);
+      let gaze=heading+glance(view,1.13,gk||official)*(ball||toss?0:gk?.46:.82-.38*speed);
       if(pose.goalLook!=null){
         const a=pose.goalLook-heading;
-        gaze=mix(gaze,heading+clamp(atan2(sin(a),cos(a)),-1.18,1.18),reaction);
+        gaze=mix(gaze,heading+glance(a,1.18,gk||official),reaction);
       }
       if(action?.header){
         const strike=action.header;
@@ -403,7 +414,7 @@
           leg.side=side;leg.tilt=tilt;leg.heading=angle;
           leg.socket=plus(scale(sockets.r,.088*side*bulk),UP,-.018*support*side);
           leg.arc=lift*(.48*jog+sprint);
-          continue;
+          if(carry===1)continue;
         }
         const foot=motion.footfall(phase,side,speed,true);
         if(gait){
@@ -507,6 +518,13 @@
           const leg=supportPose.legs[home>0?i:1-i];
           ankle=blend(ankle,supportPoint(leg.ankle),supportPose.weight);
           tilt=mix(tilt,-.05-.05*leg.lift,supportPose.weight);
+        }
+        if(plant){
+          const d=len(sub(ankle,leg.ankle));
+          ankle=blend(ankle,leg.ankle,carry);
+          ankle.y+=min(.26,d)*carry*(1-carry);
+          tilt=mix(tilt,leg.tilt,carry);
+          footAngle=releaseAngle(footAngle,leg.heading,carry);
         }
         ankle.y=max(.076,ankle.y);
         leg.side=side;leg.ankle=ankle;leg.tilt=tilt;leg.heading=footAngle;
@@ -642,6 +660,7 @@
         arm.side=side;arm.shoulder=shoulder;arm.elbow=elbow;arm.wrist=wrist;arm.hand=hand;
       }
       body.root=root;body.hip=hip;body.neck=neck;body.head=head;body.chest=chest;
+      body.stature=heightScale;
       body.pelvis=sockets;body.length=spineLength;body.bulk=bulk;body.gk=gk;body.num=num;
       if(official&&!uniform)uniform=material(window.MatchOfficials.kit);
       body.kit=official?uniform:kits[team+(gk?2:0)];body.skin=skin[(id*5+Math.floor(id/6))%skin.length];
@@ -649,6 +668,7 @@
       return body;
     }
 
+    const aerialOps={v,frame,unit,plus,scale,sub,dot,dir,at,blend,solve,UP};
     let detail,sides,chestSides;
     function torso(){
       const b=body.chest,k=body.kit,L=body.length,q=body.bulk,cloth=k.shirt,shorts=k.shorts;
@@ -1017,6 +1037,7 @@
       sides=detail===0?4:detail===1?6:detail===2?8:10;
       chestSides=detail===0?6:detail===1?8:detail===2?10:12;
       posePlayer(p,t,contact,pose);
+      if(p.air&&!p.gk&&!contact&&!p.tackle&&!p.recover)window.AerialMotion?.pose(p,pose,body,aerialOps);
       torso();face();
       for(let i=0;i<2;i++){leg(body.legs[i]);arm(body.arms[i])}
       if(pose.official)signal(pose.official);

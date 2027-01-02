@@ -1298,7 +1298,9 @@ window.FiveAI=(()=>{
     const pressured=pressure<111;
     const settled=s.held>(s.kid ? .58 : .46)-skill*.105;
     const urgent=pressure<66&&s.held>[.31,.285,.13][skill];
-    const ready=settled||urgent;
+    const heading=s.eleven&&s.level>0&&s.previousPass&&s.ballControl?.header&&b.z>1.22*pitch.unit&&
+      Math.max(gap(s,85,mid-pitch.corner,true),gap(s,85,mid+pitch.corner,true))>.41*pitch.unit;
+    const ready=settled||urgent||heading;
     const range=s.eleven?[160,168,186][skill]+(pressured?27:0):[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
     if(ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83)){
       // Compare both corners. In a tight angle the near side may be blocked.

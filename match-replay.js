@@ -25,6 +25,7 @@ window.MatchReplay=(()=>{
           if(p.parry)special[i].parry={...p.parry};
         }
       }
+      if(s.eleven&&p.air)(special[i]??={}).air={...p.air};
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
     const feet=s.eleven?window.Footwork?.record(s):undefined;
@@ -204,6 +205,7 @@ window.MatchReplay=(()=>{
           q[key]=begins&&next>value?value:blend(value,next);
         }
         if(a.feet)window.Footwork?.replay(q,j,a,nextPose,k,j*fields.length);
+        if(q.air&&window.AerialMotion)q.air=window.AerialMotion.between(q.air,nextPose.special[j]?.air,k);
         return q;
       });
       const ball={};
