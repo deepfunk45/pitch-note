@@ -7,6 +7,9 @@ for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ba
     'body-physics','net-physics','five'])await import('./'+n+'.js');
 const F=Five,P=PitchScale,m=P.unit,members=Object.values(Squad.lineup(false));
 const groups={home:{},away:{},mixed:{}};
+// Simulation ticks after the parry. Include only loose balls still in play.
+const samples=new Map([27,36,66].map(t=>[t,[]]));
+const gathers=[];
 function add(map,name){map[name]=(map[name]||0)+1}
 function shot(i,group,team,depth,wide,aim,power,gap,ky){
   const s=F.make(false,1,30,members,Math.imul(2654435761,i)+2831);
@@ -27,12 +30,25 @@ function shot(i,group,team,depth,wide,aim,power,gap,ky){
   BallControl.acquire(s,user,null,true);
   assert(F.kick(s,'shoot',power,{},null,P.mid+aim*m));
   s.user=s.teams[0][9];s.random=()=>.5;
-  const at=s.events.length;
-  for(let j=0;j<120&&s.phase==='play'&&s.flight?.kind==='shot';j++)F.advance(s,1/30);
+  // A 30 Hz observation at 1.25x can span five physics ticks, hiding
+  // a first touch if a player carries the rebound straight out of play.
+  const at=s.events.length,dt=1/(120*s.tempo);
+  for(let j=0;j<600&&s.phase==='play'&&s.flight?.kind==='shot';j++)F.advance(s,dt);
   const hit=s.events.slice(at).find(v=>['parry','goal','save','block','post','bar'].includes(v));
   add(group.firstTouches??={},hit||s.setPiece?.kind||'other');
   if(hit!=='parry')return;
-  for(let j=0;j<150&&s.phase==='play'&&!s.owner;j++)F.advance(s,1/30);
+  const k=opp[0],x=k.x,y=k.y;
+  let ticks=0;
+  while(ticks<750&&s.phase==='play'&&!s.owner){
+    F.advance(s,dt);
+    const rows=samples.get(++ticks);
+    if(rows&&s.phase==='play'&&!s.owner)
+      rows.push({speed:Math.hypot(k.vx,k.vy)/m,drift:Math.hypot(k.x-x,k.y-y)/m});
+  }
+  if(s.owner===k&&s.phase==='play'){
+    const label=group===groups.mixed?'mixed':team?'away':'home';
+    gathers.push({shot:label+'-'+i,seconds:+(ticks/120).toFixed(3),heightM:+(s.ball.z/m).toFixed(2)});
+  }
   const result=s.setPiece?.kind||(s.phase==='goal'?'goal':
     s.owner?.gk?'keeper':s.owner?s.owner.team===team?'attack':'defence':'unresolved');
   add(group.parryResults??={},result);
@@ -58,3 +74,14 @@ for(const [name,group] of Object.entries(groups)){
   assert.equal(sum(group.parryResults),group.firstTouches.parry);
   console.log(name,group);
 }
+
+function median(rows,key){
+  if(!rows.length)return null;
+  const v=rows.map(r=>r[key]).sort((a,b)=>a-b),n=v.length;
+  return +((v[Math.floor((n-1)/2)]+v[Math.floor(n/2)])/2).toFixed(3);
+}
+for(const [ticks,rows] of samples)console.log('After parry',{
+  seconds:ticks/120,loose:rows.length,above3mps:rows.filter(r=>r.speed>3).length,
+  medianMps:median(rows,'speed'),medianDisplacementM:median(rows,'drift')
+});
+console.log('Same keeper gathers',gathers);

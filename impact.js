@@ -125,7 +125,14 @@ window.Impact=(()=>{
       const vx=q.x-ox,vy=q.y-oy;
       u=x-(ox+start*vx);du=dx-span*vx;
       v=y-(oy+start*vy);dv=dy-span*vy;
-      const stretch=q.gk?.58*m*(q.dive||0):0;
+      // Keep the second reach low during a landing. A ball coming back
+      // off the post can meet the outstretched glove on the diving side,
+      // but the same extension cannot cover the opposite corner as well.
+      const a=q.parry,down=a?.rise!=null?1-a.rise:0;
+      const same=down&&u*a.x+v*a.y>0&&u*du+v*dv<0;
+      const low=same?down*a.dive:0;
+      const stretch=q.gk?.58*m*Math.max(q.dive||0,low):0;
+      const height=down?1-down*clamp(.68*a.dive-(a.z||0)/m*.17,.2,.64):1;
       const reach=q.reach+stretch+r;
       if(Math.min(u,u+du)>reach||Math.max(u,u+du)<-reach||
          Math.min(v,v+dv)>reach||Math.max(v,v+dv)<-reach)continue;
@@ -139,17 +146,17 @@ window.Impact=(()=>{
           y<g.mid-width?(dy>0?(g.mid-width-y)/dy:inf):0);
         if(t<=1){
           const previous=best;
-          zone(q,'glove',q.reach+stretch,.12,1.08,.27,t);
-          zone(q,'glove',.84*m+stretch,1.01,1.76,.32,t);
-          zone(q,'glove',.55*m,1.8,2.09,.26,t);
+          zone(q,'glove',q.reach+stretch,.12,1.08*height,.27,t);
+          zone(q,'glove',.84*m+.58*m*(q.dive||0),1.01*height,1.76*height,.32,t);
+          zone(q,'glove',.55*m,1.8*height,2.09*height,.26,t);
           if(previous!==best&&(d+dd*time>depth+1e-8||Math.abs(y+dy*time-g.mid)>width+1e-8)){
             best=previous;time=previous?.t??inf;
           }
         }
       }
       zone(q,'foot',Math.min((teammate?.24:.9)*m,q.reach),.10,.22,.26);
-      zone(q,'body',(teammate?.28:.47)*m,.38,1.06,.29);
-      zone(q,'head',.30*m,1.39,1.55,.23);
+      zone(q,'body',(teammate?.28:.47)*m,.38*height,1.06*height,.29);
+      zone(q,'head',.30*m,1.39*height,1.55*height,.23);
     }
     return best;
   }

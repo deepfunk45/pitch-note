@@ -326,6 +326,9 @@ window.Five=(()=>{
         s.stats[old].completed++;s.events.push('receive');
       }else if(old!==p.team){
         if(p.gk&&!p.feetOnly&&f?.kind==='shot'){s.stats[p.team].saves++;message(s,'save')}
+        // A frame rebound off the same save is neither a second save
+        // nor a steal. The ball stays live until the gloves hold it.
+        else if(p.gk&&!p.feetOnly&&f?.parriedBy===p&&f.from===p)message(s,'gather');
         else {s.stats[p.team].steals++;message(s,p.team?'lost':'won')}
       }
     }
@@ -1104,6 +1107,23 @@ window.Five=(()=>{
     const target=a.kind==='shot'?plan(s,'shoot',a.power,{},null,a.y):plan(s,cross?'loft':a.through?'through':'pass',a.power,{},a.receiver);
     if(target)release(s,target);
   }
+  // A keeper can slide on the landing side but cannot plant the other
+  // foot straight away. A full extension takes longer than a short reach.
+  // Use simulation time for both the push off and the glove height.
+  function plantKeeper(p,dt){
+    const a=p.parry;
+    const start=.1+.13*a.dive;
+    const u=clamp((a.age-start)/(.21+.09*a.dive),0,1);
+    a.rise=u*u*(3-2*u);
+    if(a.rise)return;
+    // Decelerate along the existing velocity, without steering towards
+    // a new ball path or cancelling the momentum of a diving keeper.
+    const v=Math.hypot(p.vx,p.vy);
+    const k=Math.max(0,1-pace(10.5)*dt/(v||1));
+    p.vx*=k;p.vy*=k;
+    p.speed=v*k/pace(7.5);
+    p.x+=p.vx*dt;p.y+=p.vy*dt;
+  }
   function moveAll(s,dt){
     if(s.ballControl?.turnToGoal&&(!s.owner||s.held>1.12||s.input.x||s.input.y||s.target||
         s.teams[1].some(q=>dist(q,s.owner)<2.4*pitch.unit)))
@@ -1129,7 +1149,10 @@ window.Five=(()=>{
         // Hold the wall together until the kick reaches it.
         continue;
       }
-      if(p.tackle>0){
+      if(p.parry&&!s.drill)plantKeeper(p,dt);
+      if(p.parry?.rise===0){
+        p.dive=Math.max(0,p.dive-dt*6);
+      }else if(p.tackle>0){
         p.tackle=Math.max(0,p.tackle-dt);
         move(p,p.x+22*p.tx,p.y+22*p.ty,260,dt);
       }else if(p.recover>0&&p!==s.owner){
@@ -1142,8 +1165,9 @@ window.Five=(()=>{
         let t;
         if(p===s.owner)t=s.choice?.kind==='carry'?s.choice:{x:p.x,y:p.y,speed:0};
         else t=window.FiveAI.target(s,p);
-        move(p,t.x,t.y,t.speed,dt);
-        if(p.gk)p.dive+=clamp((t.dive||0)-p.dive,-dt*6,dt*9);
+        const plant=p.parry?.rise??1;
+        move(p,t.x,t.y,t.speed*plant,dt);
+        if(p.gk)p.dive+=clamp((t.dive||0)*plant-p.dive,-dt*6,dt*9);
       }
       const open=s.eleven&&p===s.user&&s.flight?.receiver===p&&window.BallControl.opening(s,p,s.flight);
       if(open)face(p,open.x,open.y,dt);

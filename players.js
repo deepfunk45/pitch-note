@@ -344,7 +344,8 @@
     const cast=(pt,h)=>offset(pt,h*.38,h*1.19);
     const level=(pt,h)=>{
       const z=Math.max(0,pt.z??-pt.y);
-      return save?z+(h-z)*dive:z;
+      const height=save?z+(h-z)*dive:z;
+      return pt.plant==null?height:height+(pt.plant-height)*save.support;
     };
     const waist=level(hip,save?.waist??8),chest=level(neck,save?.chest??10);
     const base=cast(hip,waist),collar=cast(neck,chest);
@@ -546,7 +547,9 @@
     const fx=d?x/d:home,fy=d?y/d:0;
     const ux=fx+fy*(pose.skew||0),uy=fy*(pose.depth||.93);
     const point=(r,h)=>({x:ux*r,y:uy*r-h});
-    const age=a.age||0,land=smooth((age-.05)/.22)*(1-(a.follow||0));
+    const age=a.age||0;
+    // Separate the extended reach from the push off the turf below.
+    const land=smooth((age-.05)/(a.hold?.22:.32))*(1-(a.follow||0));
     const h=a.hold?height:4+((a.z+g.ball)*k-4)*(1-land);
     const rise=smooth((h-5)/61),wide=smooth((d-38)/24);
     const jump=clamp(h-72,0,18)+wide*rise*14;
@@ -569,6 +572,66 @@
       result.brace=(.25+.75*other.land)*(1-(other.high||0))*(1-mix);
     }
     return result;
+  }
+
+  // Recovery after a parry. The wrist leads the landing, then one hand
+  // supports the chest as the opposite knee comes forward. Use the pitch
+  // axes, not screen Y, so jumping to either post has the same height.
+  // Reconstruct from the contact sample even on a backwards replay seek.
+  function pushUp(a,pose,home,hip,neck,skull,legs,arms){
+    const t=pose.gloves.age;
+    const weight=smooth((t-.025)/.205)*(1-smooth((t-.39)/.16))*(1-(pose.gloves.follow||0));
+    if(!weight)return 0;
+    const tuck=smooth((t-.175)/.165),push=smooth((t-.24)/.15),rise=smooth((t-.33)/.19);
+    const across=clamp(a.y/(Math.hypot(a.x,a.y)||1),-.82,.82)*(1-rise);
+    const forward=Math.sqrt(1-across*across);
+    const set=(pt,f,s,h,foot=false)=>{
+      const y=f*across+s*forward;
+      const x=home*(f*forward-s*across)+y*(pose.skew||0);
+      pt.x+=(x-pt.x)*weight;
+      pt.y+=(y*(pose.depth||.93)-h-pt.y)*weight;
+      if(foot)pt.z+=(h-pt.z)*weight;
+      else pt.plant=h;
+    };
+    const waist=6+8*push+15*rise,load=7-5*tuck-2*rise;
+    const tilt=.18+.35*push+.76*rise;
+    const pitch=Math.cos(tilt),lift=Math.sin(tilt);
+    const front=load+pitch*22,chest=waist+lift*22;
+    set(hip,load,0,waist);set(neck,front,0,chest);
+    set(skull,front+pitch*6,0,chest+4+2*lift);
+    for(let j=0;j<2;j++){
+      const side=(2*j-1)*home,l=legs[j],r=arms[j];
+      set(l.hip,load,side*3,waist);
+      const step=side*(a.y<0?-1:1)>0;
+      // Pull a boot underneath the body. Keep the other knee down
+      // until the trunk is clear of the ground, then drive off the toe.
+      const drive=step?tuck:rise;
+      const f=step?-14+22*drive:-22+15*drive;
+      const curl=step?4*(1-drive)+4*Math.sin(Math.PI*drive):5*(1-drive);
+      const knee=step?1+16*drive-7*rise:-7+6*push+5*rise;
+      set(l.knee,knee,side*(step?9+8*Math.sin(Math.PI*drive):5),step?6+12*drive:4+11*rise);
+      set(l.ankle,f,side*7,3+curl,true);
+      set(l.toe,f-4+9*drive,side*(8+2*Math.sin(Math.PI*drive)),1.7,true);
+      l.lift+=(curl-l.lift)*weight;
+      const release=step?tuck:smooth((t-.337)/.123);
+      const x=front-3*pitch,z=chest-3*lift;
+      set(r.shoulder,x,side*5,z);
+      const reach=step?47:29;
+      const end=reach+(x+11-reach)*release,height=3+(z-10)*release;
+      // Solve the elbow between the palm and shoulder. Bend out to
+      // the side on the turf and turn it back on the push.
+      const dx=end-x,dz=height-z,d=Math.hypot(dx,dz)||1;
+      const length=Math.hypot(d,5),arm=Math.min(length,24.5);
+      const wrist=(arm-3.5)/length,hand=arm/length;
+      set(r.fist,x+dx*hand,side*(5+5*hand),z+dz*hand);
+      set(r.wrist,x+dx*wrist,side*(5+5*wrist),z+dz*wrist);
+      const bend=Math.sqrt(Math.max(0,10.5**2-.25*(arm-3.5)**2));
+      const angle=smooth((z-8)/13)*1.28;
+      const back=bend*Math.sin(angle)/d,out=bend*Math.cos(angle)/length;
+      const mid=wrist*.5-5*out/d;
+      set(r.elbow,x+mid*dx+dz*back,side*(5+2.5*wrist+d*out),z+mid*dz-dx*back);
+    }
+    return weight;
   }
 
   // The ball controller touches on alternate half-turns of p.step. During
@@ -1209,6 +1272,10 @@
       }
       arms.push({shoulder,elbow,wrist,fist,depth:side*across,fabric,band:side===-1&&!gk&&num===8});
     }
+    // Even if the ball comes back across him, plant on the original
+    // side and yield to the second reach without swapping hands.
+    if(save&&gloves&&gloves.age>0&&!gloves.hold)
+      save.support=pushUp(p.parry||gloves,pose,home,hip,neck,skull,legs,arms);
     if(legs[0].depth>legs[1].depth)legs.reverse();
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);

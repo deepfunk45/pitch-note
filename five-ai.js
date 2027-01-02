@@ -47,27 +47,34 @@ window.FiveAI=(()=>{
     const run=(along+.5*accel*ramp)*ramp+pace*(time-ramp);
     return d<=p.reach+m*Math.max(0,run);
   }
-  // Read rolling balls from their visible motion, without looking at
-  // the intended receiver or the through ball's destination.
+  // Read the visible motion, without looking at the intended receiver
+  // or the through ball's destination. After a parry the keeper can
+  // step towards a dropping ball before it has finished bouncing.
   function sweep(s,p,skill){
     const b=s.ball,f=s.flight,m=pitch.unit;
     const easy=p.team&&skill===0;
     if(f.elapsed<(easy?.29:.2)||local(p,b.x)>pitch.left+35*m)return;
     const pace=easy?4.35:skill===2?5.1:4.85;
-    const horizon=f.kind==='loose'?2.4:1.6;
+    const air=b.z>0||f.vz,up=f.vz||0;
+    const fall=air?(up+Math.sqrt(up*up+19.62*m*b.z))/(9.81*m):0;
+    const horizon=air?Math.min(1.3,fall):f.kind==='loose'?2.4:1.6;
     // Revisit the same future instants on each tick so the target
     // doesn't jump up and down a fast pass as the keeper approaches.
     for(let t=.08-f.elapsed%.08;t<=horizon;t+=.08){
-      const at=window.BallPhysics.ground(b,f,t);
+      const at=air?window.BallPhysics.sample(b,f,t):window.BallPhysics.ground(b,f,t);
       const d=local(p,at.x)-pitch.left;
       if(d<.35*m)return;
       if(d>19*m||Math.abs(at.y-mid)>16*m)continue;
+      if(air&&at.z>1.7*m)continue;
       // Leave a ball a teammate has covered. If an opponent can beat
       // us to an earlier point along the path, stay on the angle.
       for(const q of s.players){
         if(q.gk||q.recover>0)continue;
         if(canArrive(q,at,t+(easy?.14:.06),7.4,6.8))return;
       }
+      // A descending ball close to goal can be smothered. Do not go
+      // past the six-yard box for a second reach or chase a rising tip.
+      if(air&&(at.vz>0||at.z>1.2*m||d>5.5*m||Math.abs(at.y-mid)>6*m))continue;
       if(d<=13*m&&Math.abs(at.y-mid)<=11*m&&canArrive(p,at,t,pace,16))
         return move(p,pitch.left+d,at.y,rateFor(pace));
     }
@@ -123,10 +130,13 @@ window.FiveAI=(()=>{
         return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
       }
       const gap=Math.max(pitch.unit,x-pitch.left),dy=b.y-mid;
-      const rolling=!s.owner&&f&&!s.drill&&!s.setPiece&&!s.restartTouch&&!s.penaltyFlight&&
-        !f.restart&&!f.loft&&!f.noHandsFor&&!s.ballControl?.corner&&!b.z&&!f.vz&&
+      const live=!s.owner&&f&&!s.drill&&!s.setPiece&&!s.restartTouch&&!s.penaltyFlight&&
+        !f.restart&&!f.loft&&!f.noHandsFor&&!s.ballControl?.corner;
+      const rolling=live&&!b.z&&!f.vz&&
         (f.kind==='loose'||f.kind==='pass'&&f.through&&p.team!==s.possession);
-      if(rolling){
+      const follow=live&&f.kind==='loose'&&f.parriedBy===p&&!rolling&&
+        (p.parry?.rise??1)>.65&&dist(p,b)<7*pitch.unit;
+      if(rolling||follow){
         const intercept=sweep(s,p,skill);
         if(intercept)return intercept;
       }
@@ -352,14 +362,15 @@ window.FiveAI=(()=>{
   // Blue's defensive unit. Match runners to distinct markers once for the
   // line, so two centre backs do not both follow the first man into the box.
   // The presser and his cover retain priority. Use only visible positions.
-  function trackRunners(s,old){
+  function trackRunners(s,old,committed){
     const b=s.ball,f=s.flight,m=pitch.unit,d=s.defence;
     if(s.possession!==1||s.drill||s.setPiece||s.kickoffTaker||f?.restart||
         s.ballControl?.corner||s.owner?.gk||f&&f.kind!=='pass')return null;
     const depth=(b.x-pitch.left)/m,high=s.defensePlan===1,low=s.defensePlan===2;
     if(depth>(high?87:low?51:45))return null;
     const press=d?.press||s.challengers[0],cover=d?.cover;
-    if(old?.press===press&&old.cover===cover&&old.next>s.motionTime)return old;
+    if(old?.press===press&&old.cover===cover&&old.next>s.motionTime&&
+        !(committed&&old.lanes[committed.slot]))return old;
     const highLine=high&&depth>35,range=highLine?depth+4:low?36:31;
     const lanes=[],targets=[],team=s.teams[0];
     // Do not drag the line back to a player well offside. Once a pass
@@ -380,7 +391,7 @@ window.FiveAI=(()=>{
     for(const {q} of targets){
       let best=highLine?17:15,chosen;
       for(const p of team){
-        if(p.gk||p===press||p===cover||p.recover>0||lanes[p.slot]||
+        if(p.gk||p===press||p===cover||p===committed||p.recover>0||lanes[p.slot]||
           (p.slot>7&&!highLine)||(highLine&&p.slot<=4&&q.x>p.x+9*m))continue;
         const wrongSide=clamp((p.x-q.x)/m,0,5);
         const switchSide=(q.y-mid)*(p.home.y-mid)<0;
@@ -427,10 +438,11 @@ window.FiveAI=(()=>{
   // XI pressure and cover. Rank runners against a short extrapolation of
   // the carrier, once per decision. Never inspect the stick or planned kick.
   const rateFor=mps=>mps*188/5.9;
-  function organise(s,team,old){
+  function organise(s,team,old,committed){
     const a=s.owner,b=s.ball,m=pitch.unit;
     if(!a||a.gk||a.team===team)return null;
-    if(old?.carrier===a&&old.next>(s.motionTime??s.clock)&&old.press.recover<=0)return old;
+    if(old?.carrier===a&&old.next>(s.motionTime??s.clock)&&old.press.recover<=0&&
+        !(committed&&old.cover===committed))return old;
     const skill=team?level(s):1;
     const gx=(team?pitch.right:pitch.left)-b.x,gy=mid-b.y;
     const range=Math.hypot(gx,gy)||1,nx=gx/range,ny=gy/range;
@@ -493,7 +505,7 @@ window.FiveAI=(()=>{
     const cx=b.x+laneX*distance+a.vx*.24,cy=b.y+laneY*distance+a.vy*.24;
     best=Infinity;
     for(const q of s.teams[team]){
-      if(q===press||q.gk||q.recover>0||line(q)<1.6)continue;
+      if(q===press||q===committed||q.gk||q.recover>0||line(q)<1.6)continue;
       // Prefer inside cover when a fullback or the near centre back
       // challenges from the flank. Avoid chasing from the same side.
       const outside=(q.y-b.y)*(b.y-mid)>0&&Math.abs(b.y-mid)>5*m;
@@ -776,9 +788,13 @@ window.FiveAI=(()=>{
       };
     }
     const team=1-s.possession;
-    s.defence=organise(s,team,s.defence);
+    // Press steers the selected player to the ball. If a teammate is
+    // already closer, someone else must cover the inside lane. Reassign
+    // a conflicting role immediately, even between normal decisions.
+    const committed=!team&&s.press&&(s.owner||!s.target)&&!s.drill&&!s.setPiece&&!s.kickoffTaker?s.user:null;
+    s.defence=organise(s,team,s.defence,committed);
     if(s.defence)s.challengers[team]=s.defence.press;
-    s.marking=trackRunners(s,s.marking);
+    s.marking=trackRunners(s,s.marking,committed);
   }
   // Step out of a teammate's passing lane. For example, the holding
   // midfielder should let a deliberate return to the keeper through.

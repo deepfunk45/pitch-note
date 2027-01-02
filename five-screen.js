@@ -510,6 +510,7 @@ window.FiveScreen=(()=>{
         loft:txt('ダイレクトで浮き球','すぐ うかす'),shoot:txt('ダイレクトシュート','すぐ シュート')};
       const update=(el,value)=>{if(el.textContent!==value)el.textContent=value};
       const words={lost:txt('ボールロスト','とられた！'),won:txt('奪い返した！','とった！'),save:'セーブ！',post:'ポスト！',
+        gather:txt('GKがこぼれ球を確保','キーパーが おさえた！'),
         deflect:txt('こぼれ球！','ボールを とろう！'),parry:txt('GKが弾いた！','キーパーが はじいた！'),block:txt('シュートブロック！','ブロック！'),
         bar:txt('クロスバー！','バー！'),line:eleven?'スローイン':'キックイン',goalKick:'ゴールキック',corner:'コーナーキック'};
       let identity;

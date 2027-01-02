@@ -68,7 +68,7 @@ function shot(offset,height){
   }
   return {frames,hit,kind,rec,s,keeper};
 }
-let catches=0,parries=0;
+let catches=0,parries=0,plants=0;
 for(team of [0,1])for(const side of [-1,1]){
   for(const [offset,height] of [[0,0],[.5,.65],[.5,1.3],[1.6,.65],[1.65,1.8]]){
     const {frames,hit,kind,rec,s,keeper}=shot(side*offset,height);
@@ -101,6 +101,21 @@ for(team of [0,1])for(const side of [-1,1]){
       assert.equal(later.x,anchor.x);assert.equal(later.y,anchor.y);
       assert(distance(frames[hit+8].b,frames[hit].b)>7);
       assert(!keeper.parry);
+      // During the first tenth of a second on the ground, one palm
+      // and the rear toe stay planted relative to the sliding player.
+      // The other boot tucks under him. Exclude a loose ball coming
+      // back to the gloves, which calls for a second reach instead.
+      const from=hit+28,to=hit+40;
+      if(frames.slice(from,to+1).every(f=>f.pose.gloves?.follow===0)){
+        plants++;
+        const motion=key=>[0,1].map(j=>Math.max(...jointsByStep.slice(from,to+1)
+          .map(q=>distance(q[key][j],jointsByStep[from][key][j]))));
+        const hands=motion('hands'),boots=motion('boots');
+        assert(Math.min(...hands)<.5&&Math.max(...hands)>7,'load one palm');
+        assert(Math.min(...boots)<.5&&Math.max(...boots)>12,'step under the chest');
+        for(let i=hit+1;i<=to;i++)
+          assert(distance(jointsByStep[i-1].head,jointsByStep[i].head)<6,'cushion the landing');
+      }
     }
     // Close the recorder after this save so we can seek into its lead-in.
     // The clip is < 1 s before the line at the instant of the save.
@@ -108,7 +123,8 @@ for(team of [0,1])for(const side of [-1,1]){
     rec.tick();
     const clip=rec.clips.get(0),play=MatchReplay.player({},clip);
     const sample=clip.frames.find(f=>f.at>=hit+12);
-    for(const at of [sample.at,hit,sample.at]){
+    const landing=clip.frames.find(f=>f.at>=hit+38);
+    for(const at of [sample.at,landing.at,hit,landing.at,sample.at]){
       play.draw(play.duration-2*(clip.line-at)*dt);
       const a=joints(frame),b=jointsByStep[at];
       assert(distance(a.head,b.head)<.01);
@@ -116,5 +132,5 @@ for(team of [0,1])for(const side of [-1,1]){
     }
   }
 }
-assert(catches>=8&&parries>=4);
-console.log('✓ XI keeper approaches, '+catches+' catches, '+parries+' parries, landings, recovery and replay seeks');
+assert(catches>=8&&parries>=4&&plants>=4);
+console.log('✓ XI keeper approaches, '+catches+' catches, '+parries+' parries, '+plants+' palm plants, recovery and replay seeks');
