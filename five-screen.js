@@ -25,6 +25,18 @@ window.FiveScreen=(()=>{
       seconds:lengths.includes(data?.seconds)?data.seconds:kid?30:45,
       record:tally(data?.record),recordXI:tally(data?.recordXI),showRoles:data?.showRoles===0?0:1};
   }
+  function store(kid,cfg){
+    try{localStorage.setItem(key(kid),JSON.stringify(cfg));memory.delete(key(kid));return true}
+    catch{memory.set(key(kid),cfg);return false}
+  }
+  function setFormat(kid,size){
+    const cfg=settings(kid);
+    if((size===5||size===11)&&cfg.lastSize!==size){
+      cfg.lastSize=size;
+      store(kid,cfg);
+    }
+    return cfg;
+  }
   const badge=side=>'<svg class="five-badge" width="44" height="50" viewBox="0 0 48 54" aria-hidden="true">'+
     '<path d="M2 4 Q24 -2 46 4 V26 Q45 41 24 52 Q3 41 2 26Z" fill="'+(side?'#ff9144':'#306bff')+'" stroke="#fff" stroke-width="2.5"/>'+
     (side?'<path d="M5 15 24 27 43 15V24L24 37 5 24Z" fill="#132346"/><circle cx="24" cy="12" r="4" fill="#fff"/>':
@@ -202,8 +214,7 @@ window.FiveScreen=(()=>{
         const {history,record,recordXI}=settings(kid);
         Object.assign(cfg,{history,record,recordXI});
       }
-      try{localStorage.setItem(key(kid),JSON.stringify(cfg));memory.delete(key(kid))}
-      catch{memory.set(key(kid),cfg);notify(txt('この画面では記録は一時的です','きろくが のこらないよ'))}
+      if(!store(kid,cfg))notify(txt('この画面では記録は一時的です','きろくが のこらないよ'))
     }
     const tag=p=>Q.tag(p,kid);
     const members=()=>eleven?B.lineup(kid):cfg.nums.map(n=>Q.byNum.get(n));
@@ -897,5 +908,5 @@ window.FiveScreen=(()=>{
       F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});startClock();raf=requestAnimationFrame(animate);
     }
   }
-  return {start,dispose,settings,badge,key};
+  return {start,dispose,settings,badge,key,setFormat};
 })();

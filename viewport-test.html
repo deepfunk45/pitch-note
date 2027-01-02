@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PITCH NOTE レイアウト確認</title>
+<style>
+body{margin:16px;background:#17263a;color:white;font:14px/1.5 system-ui,sans-serif}
+h1{font-size:18px;margin:0}
+p{color:#bed5ee;margin:3px 0 14px}
+main,.pair{display:flex;gap:16px;flex-wrap:wrap}
+section{display:grid;gap:12px;align-content:start}
+iframe{display:block;background:#06152b;outline:1px solid #6484a4;border:none}
+</style>
+<h1>PITCH NOTE　レイアウト確認</h1>
+<p>ブラウザ内の表示幅を比較します。各枠は一時的な設定で動作し、通常の試合記録とは共有しません。</p>
+<main>
+  <section>
+    大人　390 × 844
+    <iframe title="大人の縦画面" width="390" height="844" sandbox="allow-scripts" src="./index.html#home/intro"></iframe>
+  </section>
+  <section>
+    大人　844 × 390
+    <iframe title="大人の横画面" width="844" height="390" sandbox="allow-scripts" src="./index.html#home/intro"></iframe>
+    <div class="pair">
+      <section>
+        こども　320 × 568
+        <iframe title="こどもの縦画面" width="320" height="568" sandbox="allow-scripts" src="./index.html#home/tactics"></iframe>
+      </section>
+      <section>
+        記録　390 × 844
+        <iframe title="記録の縦画面" width="390" height="844" sandbox="allow-scripts" src="./index.html#records/intro"></iframe>
+      </section>
+    </div>
+  </section>
+</main>
+</html>

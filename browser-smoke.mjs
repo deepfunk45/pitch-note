@@ -40,6 +40,17 @@ async function exercise(name,width,height,touch){
     await page.waitForSelector('.quick-play');
     await visible('.quick-play');
     await shot('home');
+    for(const size of [5,11]){
+      const option='[data-quick-size="'+size+'"]';
+      await visible(option);await act(option);
+      assert.equal(await page.locator(option).getAttribute('aria-pressed'),'true');
+      assert.equal((await page.locator('.setup-play').getAttribute('href')).endsWith('/small'),size===5);
+      await visible('.quick-play');
+    }
+    await act('.match-log');await page.waitForSelector('.pn-fixtures');
+    await act('[data-history-size="5"]');
+    assert((await page.locator('.recent-matches>a').getAttribute('href')).endsWith('/small'));
+    await act('#nav .nav-home');await page.waitForSelector('.quick-play');
     await act('.setup-play');await page.waitForSelector('.five-lobby');
     await visible('[data-five=go]');
     await shot('setup');
@@ -78,7 +89,7 @@ async function exercise(name,width,height,touch){
     assert.equal(new URL(page.url()).hash,'#match/intro/small');
     await page.reload();await page.waitForSelector('.five-lobby');
     await act('#nav .nav-home');await act('[data-act=kid]');await page.waitForSelector('.kid .quick-play');
-    assert.match(await page.locator('.kick-details').innerText(),/11たい11/);
+    assert.match(await page.locator('[data-quick-size][aria-pressed=true]').innerText(),/11たい11/);
     await act('.quick-play');await page.waitForSelector('.xi-match .five-bar');
     await shot('live');
     await act('[data-pause]');await page.waitForSelector('.intermission');

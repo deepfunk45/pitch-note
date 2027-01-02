@@ -396,7 +396,11 @@
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
   function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,across,save,shade){
     const tiny=pixels<13;
-    const shirtColor=gk?kit.shirt[1]:kit.striped?'#0053fa':'#ff6c0f';
+    // Keep a lit edge on the shoulder, knee and cheek. At match zoom a
+    // sleeve is only two pixels wide, so use a single highlight per part.
+    // Both keepers keep their own yellow and mint, including deep shade.
+    const rim=kit.striped?'#98e4ff':gk?kit.shirt[2]:'#ffda75';
+    const shirtColor=gk?kit.shirt[1]:kit.striped?'#005aff':'#ff7407';
     const boots='#0c1830';
     if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     else{
@@ -419,7 +423,7 @@
       }
       line(c,shoulder,mid(shoulder,elbow,.52),tiny?6.8:5.84,a.kit?a.kit.shirt[1]:shirtColor);
       if(!tiny){
-        line(c,offset(shoulder,-.68,-.5),offset(mid(shoulder,elbow,.45),-.68,-.5),2.32,kit.shirt[2]);
+        line(c,offset(shoulder,-.68,-.5),offset(mid(shoulder,elbow,.45),-.68,-.5),2.55,rim);
         if(a.band)line(c,mid(shoulder,elbow,.17),mid(shoulder,elbow,.33),5.11,'#fa2e43');
         if(pixels>=19){
           const axis=mid(shoulder,elbow,.54);
@@ -436,8 +440,8 @@
       line(c,l.ankle,l.knee,tiny?6:4.38,tiny?kit.sock[1]:cloth.sock[0]);
       if(!tiny){
         line(c,mid(l.knee,l.ankle,.12),offset(l.ankle,-.38,-.4),3.47,cloth.sock[1]);
-        line(c,mid(l.knee,l.ankle,.14),mid(l.knee,l.ankle,.4),3.6,cloth.sock[2]);
-        line(c,mid(l.ankle,l.toe,.23),l.toe,2.41,l.boot[2]);
+        line(c,mid(l.knee,l.ankle,.14),mid(l.knee,l.ankle,.4),3.6,kit.striped&&!l.kit?'#ffc3ae':cloth.sock[2]);
+        line(c,mid(l.ankle,l.toe,.23),l.toe,2.68,l.boot[2]);
       }
       line(c,l.hip,l.knee,5.8,tiny?skin[1]:flesh[0]);
       if(!tiny)line(c,mid(l.hip,l.knee,.4),offset(l.knee,-.57,-.5),4.3,flesh[1]);
@@ -449,20 +453,31 @@
       const shoulder=mid(neck,hip,.28),waist=mid(neck,hip,.76);
       line(c,waist,shoulder,16,kit.shirt[0]);
       line(c,offset(waist,-.6,-.8),offset(shoulder,-.6,-.8),13,shirtColor);
+      // A contrast bar stays in the shorts, clear of both moving thighs.
+      line(c,offset(hip,-3,0),offset(hip,3,0),7,kit.striped?'#ffffff':'#071535');
     }else{
       const x=neck.x-hip.x,y=hip.y-neck.y;
       c.save();c.translate(hip.x,hip.y);c.rotate(Math.atan2(x,y));
       c.scale(.88+.12*Math.abs(front),Math.hypot(x,y)/22);
       oval(c,0,.4,6.55,4.35,kit.shorts[1]);
+      path(c,'M-6.4-.7H6L5.4 2.8 2.1 3.8-4.6 3.6-6.1 2Z',kit.striped?'#faffff':'#0a1026');
       path(c,'M-7 -1 L-8 -19 Q0 -24 8 -19 L6.3 -8 7 -1 Q0 1 -7 -1Z',kit.shirt[0]);
-      path(c,'M-7.2 -1 L-8 -19 Q-.1 -24 6 -19 L3 -5 -3 -2Z',shirtColor);
-      path(c,'M-8 -19 L-1 -21 -4 -17 -4 -6 -6 -5Z',kit.shirt[2]);
+      path(c,'M-6.3-2L-7.6-19Q0-23 7-19L5.6-6 5-2Z',shirtColor);
+      path(c,'M-8-19L-1-21-5-17-5.4-9-6.4-6Z',kit.shirt[2]);
+      path(c,'M-8-19L-6.2-20-6.45-13-7.1-8Z',rim);
       path(c,'M-7 -2.7 Q1 -1.2 6 -2.7 L6.4 -1 Q-1 .5 -7 -1Z',kit.striped?kit.trim:kit.cuff);
       path(c,kit.striped||front<0?'M-7.5-19L-2.9-21.6 0-19.92 3-21.6 7.6-19 7.18-17.5 3.32-19.4 0-17.43-3.5-19.41-7.06-17.62Z':
         'M-7 -19L0 -17 7 -19 7 -16 0 -14 -7 -16Z',kit.cuff);
       if(pixels>=22){
-        if(front<0)printNumber(c,kit,num,front,across);
-        else if(front>.32){
+        if(front<=-.23&&Number.isInteger(num)&&num>0&&num<100){
+          // Keep the print clear of the side shading. Saturated blue
+          // under white ink, amber under dark digits. No extra glyph.
+          if(!gk)path(c,'M-6.1-16.6H6.1L5.9-4.1H-5.9Z',kit.striped?'#052a9d':'#ff9e28');
+          // Allow a single digit more of the panel while preserving
+          // the shoulder roll and the gap between two numerals.
+          c.translate(0,1.35);c.scale(num<10?1.29:1.08,1.13);
+          printNumber(c,kit,num,front,across);
+        }else if(front>.32){
           path(c,'M1.57-16.6Q3.21-17.62 5-16.6L4.7-14.2 3.28-13.07 1.9-14.2Z','#fbffff');
           path(c,'M2.33-16L4.4-16 4.12-14.64 3.28-14.09 2.55-14.64Z',kit.trim);
         }
@@ -473,7 +488,11 @@
     if(dive)sleeve(arms[0]);
     sleeve(arms[1]);
     oval(c,skull.x,skull.y,4.16,4.92,tiny?skin[1]:skin[0]);
-    if(!tiny)oval(c,skull.x+dx*.84,skull.y+.17,3.5,4.23,skin[1]);
+    if(!tiny){
+      oval(c,skull.x+dx*.84,skull.y+.17,3.5,4.23,skin[1]);
+      if(pixels>=18&&dy>-.7)
+        oval(c,skull.x+dx*2.45-.43,skull.y+1.07,1.64,2.19,skin[2]);
+    }
     const back=clamp(-dy);
     if(cut===5)oval(c,skull.x-3.9*dx,skull.y-3.75,2.34,2.26,hairColors[cut][1]);
     oval(c,skull.x-.47*dx,skull.y-2.1+back,cut===3?4.94:4.33,

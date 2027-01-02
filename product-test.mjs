@@ -19,7 +19,7 @@ function hub(view,c,profile=state){
   const html=main.innerHTML;
   assert(!html.includes('undefined'),view+' '+c);
   if(kid)assert.doesNotMatch(html,/\p{Script=Han}/u);
-  if(view==='home')assert.deepEqual(links(html),['#match/'+c+'/quick','#match/'+c,'#games/'+c,'#study/'+c]);
+  if(view==='home')assert.deepEqual(links(html),['#match/'+c+'/quick','#match/'+c,'#games/'+c,'#study/'+c,'#records/'+c]);
   if(view==='study')assert.doesNotMatch(html,/#(games|play|match)\/|data-act="shirts"/);
   if(view==='games')assert.doesNotMatch(html,/#(study|learn|quiz|terms|saved)\//);
   return html;
