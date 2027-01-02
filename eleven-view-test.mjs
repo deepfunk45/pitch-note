@@ -8,11 +8,12 @@ const figures=[],tags=[];
 const noop=()=>{};
 const ctx={
   save:noop,restore:noop,setTransform:noop,scale:noop,translate:noop,drawImage:noop,
-  beginPath:noop,closePath:noop,moveTo:noop,lineTo:noop,ellipse:noop,stroke:noop,fill:noop,
+  beginPath(){this.tag=null},closePath:noop,moveTo:noop,lineTo:noop,ellipse:noop,fill:noop,
+  stroke(){if(this.tag)this.tag.border=this.strokeStyle},
   setLineDash:noop,putImageData:noop,
   getImageData:(x,y,w,h)=>({data:new Uint8Array(w*h*4)}),
   createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),
-  roundRect(x,y,w,h){tags.push({x:x+w/2,y:y+h/2,w,h,text:[]})},
+  roundRect(x,y,w,h){this.tag={x:x+w/2,y:y+h/2,w,h,text:[]};tags.push(this.tag)},
   fillText(str){tags.at(-1).text.push(str)}
 };
 window.drawStadium=window.drawMatchBall=noop;
@@ -97,6 +98,11 @@ for(const kid of [false,true]){
     Object.assign(s,match(kid,1),{showRoles:true});
     s.possession=1;s.owner=s.teams[1][9];input.poll();
     render(draw,s);
+    const marked=tags.filter(a=>a.border==='#98edff');
+    assert.equal(marked.length,1);
+    const {x,y}=marked[0],candidate=Broadcast.touch(canvas,canvas.at(x,y)).badge;
+    assert.equal(candidate,Five.nextDefender(s));
+    Five.change(s);assert.equal(s.user,candidate);
     for(const tag of tags){
       const player=Broadcast.touch(canvas,canvas.at(tag.x,tag.y)).badge;
       if(!player.gk){canvas.tap(tag.x,tag.y);assert.equal(s.user,player)}

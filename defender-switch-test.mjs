@@ -68,3 +68,35 @@ for(const kid of [false,true])for(const level of [0,1,2])for(const tempo of F.te
   assert.equal(F.nextDefender(s),c);
 }
 console.log('✓ Defender selection, lead, manual override and return to automatic switching',count);
+
+// Sample at the same instants with a different number of UI frames.
+// A second change in under 200ms while the user stays on the same player
+// is usually unreadable. Allow a sudden change on a clean break.
+let changes=0,rapid=0;
+function track(level,i,hz){
+  const s=F.make(false,level,30,Object.values(Squad.lineup(false)),Math.imul(2654435761,i)+2831);
+  F.setTempo(s,1.25);F.start(s);s.phase='half';s.clock=30;F.start(s);
+  const samples=[];
+  let prev,prior,since=-hz;
+  for(let step=0;step<20*hz&&s.phase==='play'&&s.possession===1&&!s.setPiece;step++){
+    const q=F.nextDefender(s);
+    assert(q!==s.user&&q.team===0&&!q.gk);
+    if(step%(hz/30)===0)samples.push([s.user.slot,q.slot]);
+    if(prev===s.user&&q!==prior){
+      if(hz===60){changes++;if(step-since<12)rapid++}
+      since=step;
+    }
+    if(prev!==s.user)since=-hz;
+    prev=s.user;prior=q;F.advance(s,1/hz);
+  }
+  return samples;
+}
+for(const level of [0,1,2])for(let i=0;i<8;i++){
+  const frames=track(level,i,60);
+  if(i===0){
+    assert.deepEqual(track(level,i,30),frames);
+    assert.deepEqual(track(level,i,120),frames);
+  }
+}
+console.log('✓ Next defender at 30/60/120Hz, 24 opening sequences',{changes,rapid});
+assert(changes>40&&rapid<changes*.09);

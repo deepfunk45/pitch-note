@@ -429,9 +429,9 @@ window.Broadcast=(()=>{
   }
   // Lay out the XI in screen coordinates. Keep the labels upright, large enough
   // to tap, and attached to players even in traffic or under a moving camera.
-  function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H){
+  function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H,next){
     const roles=s.showRoles!==false,receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
-    const priority=a=>a===selected?-2:a.source===receiver?-1:a.slot;
+    const priority=a=>a===selected?-2:a.source===receiver||a.source===next?-1:a.slot;
     const home=actors.filter(a=>!a.team&&a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H)
       .sort((a,b)=>priority(a)-priority(b));
     const blocks=actors.map(a=>({x:a.x,y:a.y-29*a.k,w:32*a.k,h:74*a.k}));
@@ -520,6 +520,10 @@ window.Broadcast=(()=>{
           c.lineTo(x,y+h/2+10);c.closePath();c.fillStyle='#ffed5b';c.fill();
         }
       }
+      if(a.source===next){
+        // The radar can cover the boots. Echo the ring on the label.
+        c.strokeStyle='#98edff';c.lineWidth=2;c.stroke();
+      }
       if(roles){
         c.fillStyle=color;
         c.fillText(code,both?x-stretch*(idWidth+gap)/2:x,y+1,codeWidth*(both?stretch:1)+1);
@@ -577,7 +581,7 @@ window.Broadcast=(()=>{
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     // Separate the shadow from the rising ball. A soft rim marks the
@@ -635,7 +639,7 @@ window.Broadcast=(()=>{
       c.globalAlpha=1;
     }
     const selected=order.find(q=>q.source===focus);
-    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H);
+    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H,next);
     else{
       badges.delete(canvas);
       if(show)labels(c,order,selected,ball,kid);
@@ -750,14 +754,14 @@ window.Broadcast=(()=>{
       return c;
     }
     let nextSize=0,size=20,pixelRatio=1;
-    function players(s,t,focus,show,pose){
+    function players(s,t,focus,show,pose,next){
       if(s.eleven&&(t>=nextSize||!t)){
         const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/lens.height);
         size=clamp(Math.round(11300/w),kid?19:18,30);
         pixelRatio=w/W;nextSize=t+.5;
       }
       drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
-        res<initial&&s.phase==='play'&&!s.drill?distant:null);
+        res<initial&&s.phase==='play'&&!s.drill?distant:null,next);
     }
     return {lens,pt,begin,players,resize:()=>{needsSize=true}};
   }

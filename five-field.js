@@ -208,11 +208,10 @@
       if(s.eleven){
         goal(c,pt,s,0,reduceMotion,cam.lens.height);goal(c,pt,s,1,reduceMotion,cam.lens.height);
       }
+      const next=live&&s.eleven&&s.phase==='play'&&!s.setPiece?window.Five.nextDefender(s):null;
       let target;
       if(live){
         const cue=aim||hint;
-        const next=s.eleven&&s.phase==='play'&&!s.setPiece&&!penalty&&
-          (s.possession===1||f?.kind==='loose')?window.Five.nextDefender(s):null;
         if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
         if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
         if(cue?.duration&&(s.eleven&&cue.kind==='loft'||cue.kind==='shoot')){
@@ -264,7 +263,7 @@
         return {receive,watch,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
-      });
+      },next);
       if(target)crosshair(c,target);
       if(live&&aim&&p){
         const pos=pt(p);

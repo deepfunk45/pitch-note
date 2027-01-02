@@ -126,13 +126,13 @@ window.Five=(()=>{
   }
   function phase(s,name){
     s.phase=name;s.phaseTime=0;s.aim=s.target=null;
-    s.advantage=s.followThrough=s.switchChoice=null;
+    s.advantage=s.followThrough=s.switchChoice=s.switchHint=null;
     s.input={x:0,y:0};s.dash=s.press=s.contain=false;
   }
   function select(s,p){
     if(!p||p.team!==0||p.gk||!s.teams[0].includes(p))return;
     if(s.owner?.team===0&&!s.owner.gk&&p!==s.owner)return;
-    if(p!==s.user){s.target=null;s.aim=null;s.user=p}
+    if(p!==s.user){s.target=s.aim=s.switchHint=null;s.user=p}
   }
   function nearest(s,point,omit){
     return s.teams[0].slice(1).filter(p=>p!==omit).sort((a,b)=>dist(a,point)-dist(b,point))[0];
@@ -149,7 +149,7 @@ window.Five=(()=>{
   }
   // Pick the defender who can reach the play. Look along the current
   // flight, never at the opponent's planned next kick or intended receiver.
-  function nextDefender(s){
+  function rankDefenders(s,prior){
     const f=s.flight,b=s.ball,p=s.user;
     if(s.possession!==1&&f?.kind!=='loose')return null;
     if(!s.eleven)return nearest(s,b,p);
@@ -159,7 +159,7 @@ window.Five=(()=>{
     const time=pass?clamp(((f.range||0)-(f.travel||0))/(Math.hypot(vx,vy)||1),0,.75):.25;
     const x=clamp(b.x+vx*time,left,right),y=clamp(b.y+vy*time,pitch.top,pitch.bottom);
     const dir=s.input,len=Math.hypot(dir.x,dir.y);
-    let best=Infinity,pick;
+    let best=Infinity,pick,previous=Infinity;
     for(const q of s.teams[0]){
       if(q.gk||q===p)continue;
       const dx=q.x-p.x,dy=q.y-p.y;
@@ -169,9 +169,35 @@ window.Five=(()=>{
       const back=old?.from===q&&s.motionTime-old.at<.72;
       const cost=Math.hypot(q.x+q.vx*.15-x,q.y+q.vy*.15-y)/m+
         late*.66+Math.max(0,q.recover||0)*11-heading*4.8+(back?10:0);
+      if(q===prior?.player)previous=cost;
       if(cost<best){best=cost;pick=q}
     }
-    return pick;
+    // When two defenders can reach the same lane, keep the cue readable.
+    // A clear break beyond the first marker must still change it immediately.
+    const margin=prior&&s.motionTime-prior.since<.22*s.tempo?5:1.9;
+    return prior&&previous-best<=margin?prior.player:pick;
+  }
+  function preview(s){
+    const hint=s.switchHint;
+    if(!hint||hint.user!==s.user||Math.hypot(hint.x-s.input.x,hint.y-s.input.y)>.32||
+        (Math.hypot(hint.x,hint.y)>.4)!==(Math.hypot(s.input.x,s.input.y)>.4))return null;
+    return hint;
+  }
+  function updateSwitch(s){
+    if(s.phase!=='play'||s.setPiece||s.possession!==1&&s.flight?.kind!=='loose'){
+      s.switchHint=null;return;
+    }
+    const prior=preview(s);
+    if(prior&&s.motionTime-prior.at<.04)return;
+    const player=rankDefenders(s,prior);
+    if(prior&&player===prior.player){prior.at=s.motionTime;return}
+    s.switchHint={player,user:s.user,x:s.input.x,y:s.input.y,at:s.motionTime,since:s.motionTime};
+  }
+  // The UI and switch button use one decision, sampled on the simulation
+  // clock. A deliberate stick change overrides that preview without delay.
+  function nextDefender(s){
+    if(s.possession!==1&&s.flight?.kind!=='loose')return null;
+    return s.eleven&&preview(s)?.player||rankDefenders(s);
   }
   function choose(s,p){
     const from=s.user;
@@ -1346,6 +1372,7 @@ window.Five=(()=>{
       const pass=onPassEnd&&s.flight?.kind==='pass'?s.flight:null;
       if(record)record();
       s.acc-=elapsed;step(s,tick,elapsed);
+      if(s.eleven)updateSwitch(s);
       // Resolve buffered one-touch input at contact, even when several
       // physics steps fit between successive frames on a slower screen.
       if(pass&&s.flight!==pass)onPassEnd();
