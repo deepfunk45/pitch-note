@@ -40,7 +40,7 @@ for(const kid of [true,false])for(const eleven of [true,false])for(const result 
 for(const path of ['normal','skip','pad','reduced','cancel','leave']){
   const modal=new Element(),root=new Element(),ctrl=new AbortController();
   const score=[[2,1],[0,0],[0,1]][result],reduced={matches:path==='reduced'};
-  const goals=[{team:1,clock:9,num:9},{team:0,clock:65,num:40},{team:0,clock:78,num:6,own:true}].slice(0,score[0]+score[1]);
+  const goals=[{team:1,clock:9,num:9},{team:0,clock:65,num:40},{team:0,clock:90,num:6,own:true,added:3}].slice(0,score[0]+score[1]);
   const s={eleven,score,goals,stats:[{shots:3,passes:5,completed:3,time:74},{shots:1,completed:0,passes:0,time:26}].map(a=>({saves:0,fouls:0,lofts:0,...a}))};
   const before=JSON.stringify(s),shots=[];
   const draw={finish:(match,t,reduce)=>{assert.equal(match,s);shots.push([t,reduce])}};
@@ -55,7 +55,7 @@ for(const path of ['normal','skip','pad','reduced','cancel','leave']){
   assert.equal(modal.innerHTML.includes('3 / 5'),!kid);
   assert(modal.innerHTML.includes('data-five="lobby"')&&modal.innerHTML.includes('data-five="go"'));
   assert(!/NaN|undefined/.test(modal.innerHTML));
-  if(!result)for(const token of ['1:05','2 – 1','オウンゴール',Squad.tag(Squad.byNum.get(40),kid)])
+  if(!result)for(const token of ['1:05','1:30 +3'+(kid?'びょう':'秒'),'2 – 1','オウンゴール',Squad.tag(Squad.byNum.get(40),kid)])
     assert(modal.innerHTML.includes(token));
   if(path==='leave'){
     ctrl.abort();tick(5000);

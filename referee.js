@@ -135,8 +135,7 @@ window.Referee=(()=>{
     const f=s.flight,dir=sign(c.team);
     if(s.drill||s.possession!==c.team||f?.kind==='loose')return false;
     if(f?.kind==='shot')return true;
-    if(c.kind==='penalty'||c.reason==='danger'||c.reason==='keeper'||
-        s.clock>=s.seconds*s.half)return false;
+    if(c.kind==='penalty'||c.reason==='danger'||c.reason==='keeper')return false;
     if(f?.kind==='pass'){
       const r=f.receiver;
       return r&&!r.gk&&!s.offside?.[c.team]?.includes(r)&&
@@ -158,7 +157,9 @@ window.Referee=(()=>{
     // A long lofted pass can spend more than two seconds in the air.
     // Include time to cushion it, but don't prolong an aimless scramble.
     const forward=gain>3&&(s.flight?.kind==='pass'||s.owner?.team===c.team);
-    if(s.possession!==c.team||age>=(forward?3.25:2)||s.clock>=s.seconds*s.half)return 'recall';
+    // Zero on the scoreboard is not a stoppage. Judge the benefit of the
+    // final attack with the same live movement clock as any other pass.
+    if(s.possession!==c.team||age>=(forward?3.25:2))return 'recall';
   }
 
   // Preserve the live shape wherever possible. Find the nearest legal point

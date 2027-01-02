@@ -127,7 +127,7 @@ dialog.ft-screen::backdrop{background:transparent}
 .ft-notes ol{list-style:none;margin:0;padding:0;max-height:7.5em;overflow:auto}
 .ft-notes li,.ft-notes>p{display:flex;align-items:center;gap:11px;font-size:14px;line-height:1.9}
 .ft-notes>p,.ft-notes time{color:#c4d5ed}
-.ft-notes time{font-weight:750}
+.ft-notes time{font-weight:750;white-space:nowrap}
 .ft-notes li strong{font-family:Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ft-home svg{color:var(--home)}
 .ft-away svg{color:var(--away)}

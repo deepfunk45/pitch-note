@@ -14,7 +14,8 @@ window.FullTime=(()=>{
     ];
     if(s.eleven)rows.push(row('ファウル','fouls'));
     if(!kid){
-      const pct=a.time+b.time?Math.round(a.time/(a.time+b.time)*100):50;
+      const home=a.time+(a.added||0),away=b.time+(b.added||0);
+      const pct=home+away?Math.round(home/(home+away)*100):50;
       rows.push(['ボール保持',pct+'%',(100-pct)+'%',pct,100-pct]);
     }
     return rows;
@@ -32,7 +33,8 @@ window.FullTime=(()=>{
     const running=[0,0];
     const goals=s.goals.map(g=>{
       running[g.team]++;
-      const time=Math.floor(g.clock/60)+':'+String(Math.floor(g.clock%60)).padStart(2,'0');
+      const time=Math.floor(g.clock/60)+':'+String(Math.floor(g.clock%60)).padStart(2,'0')+
+        (g.added?' +'+g.added+txt('秒','びょう'):'');
       const member=!g.team&&window.Squad.byNum.get(g.num);
       const scorer=g.own?'オウンゴール':member?window.Squad.tag(member,kid):names[g.team]+' '+g.num+txt('番','ばん');
       return '<li class="'+(g.team?'ft-away':'ft-home')+'">'+icon('football',14)+'<time>'+time+'</time><strong>'+running.join(' – ')+'</strong><b>'+scorer+'</b></li>';

@@ -45,13 +45,13 @@ window.Five=(()=>{
         eleven,reach:eleven?(slot ? .90 : 1.05)*pitch.unit:(slot?28.5:36.5)-radius};
     }));
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
-      flight:null,target:null,aim:null,trail:[],acc:0,clock:0,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
-      goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0})),
+      flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
+      goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
       input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     kickoff(s,0);return s;
   }
   function message(s,kind){
-    s.notice=kind;s.noticeUntil=s.clock+1.02;s.events.push(kind);
+    s.notice=kind;s.noticeUntil=s.clock+s.addedTime+1.02;s.events.push(kind);
   }
   function phase(s,name){
     s.phase=name;s.phaseTime=0;s.aim=s.target=null;
@@ -175,6 +175,7 @@ window.Five=(()=>{
   function start(s){
     if(s.phase==='half'){s.half=2;kickoff(s,1)}
     else if(s.phase!=='ready')return;
+    s.addedTime=0;s.lastPlay=null;
     phase(s,'play');message(s,'whistle');
   }
   function outlet(s,carrier,v){
@@ -761,6 +762,9 @@ window.Five=(()=>{
   }
   function restart(s,side,forceGoalKick=false){
     if(recall(s))return;
+    // A boundary ends the attack. Do not teleport everyone into a restart
+    // formation for a throw, corner or goal kick that will never be taken.
+    if(s.lastPlay)return interval(s);
     const b=s.ball,team=side?1-s.lastTouch.team:(b.x<500?0:1);
     const corner=!forceGoalKick&&!side&&team===s.lastTouch.team;
     const next=corner?1-team:team;
@@ -826,7 +830,9 @@ window.Five=(()=>{
     const shooter=s.flight?.shotBy,save=s.flight?.parriedBy;
     const scorer=shooter?.team===team?shooter:s.lastTouch;
     if(save&&save.team!==team)s.stats[save.team].saves--;
-    s.goals.push({team,num:scorer.num,own:scorer.team!==team,clock:s.clock});
+    const goal={team,num:scorer.num,own:scorer.team!==team,clock:s.clock};
+    if(s.addedTime>=1)goal.added=Math.floor(s.addedTime);
+    s.goals.push(goal);
     const b=s.ball,v=s.flight||(s.eleven?b:s.lastTouch);
     s.net={x:b.x,y:b.y,z:b.z,vx:v.vx,vy:v.vy,vz:v.vz||0};
     for(const p of s.players){
@@ -945,10 +951,59 @@ window.Five=(()=>{
     b.angle+=Math.hypot(b.x-b.ox,b.y-b.oy)/s.radius;
   }
   function interval(s){
-    s.setPiece=null;
+    s.setPiece=s.lastPlay=null;
     phase(s,s.half===1&&!s.drill?'half':'end');
     // The final kick (including a late penalty) may outlast the clock.
     message(s,s.drill?'drillEnd':s.phase==='half'?'halfTime':'fullTime');
+  }
+  // Judge the move that was alive at zero. A change of control ends it;
+  // a block, a parry or a contested touch does not change possession.
+  // Pitch coordinates are shared across both formats, times are real seconds.
+  function playOn(s){
+    const end=s.lastPlay,team=end.team,t=s.addedTime,p=s.owner,f=s.flight;
+    if(s.possession!==team||p?.gk)return false;
+    if(s.advantage)return true;
+    const dir=team?-1:1,goal=team?left:right,third=(right-left)/3;
+    const depth=dir*(goal-s.ball.x),wide=Math.abs(s.ball.y-mid);
+    const range=Math.hypot(depth,wide*.72);
+    const limit=s.eleven?6:4;
+    // Count progress towards the goal, including a winger cutting inside.
+    // The best distance, rather than the last touch, prevents endless resets.
+    if(range<end.best-8){
+      end.best=range;end.progress=t;
+    }
+    if(f?.kind==='pass'){
+      const target=dir*(goal-f.x),inside=Math.abs(f.y-mid);
+      const cutback=target<165&&inside<150&&inside+20<wide;
+      const delivery=target<third&&(cutback||target<depth+24);
+      // Finish a delivery already in the air even if the runner reaches
+      // the far post just after the normal window for building an attack.
+      if(end.delivery===f)return t<end.arrival;
+      if(delivery&&t<limit){
+        end.delivery=f;end.arrival=t+Math.max(2.8,(f.duration||0)+.35);
+        return true;
+      }
+      // A square or backwards ball to safety is a natural stopping point.
+      return dir*f.vx>0&&target<415&&t<1.2;
+    }
+    if(f?.kind==='loose'){
+      // Allow a scramble in the box, but not a clearance out of danger.
+      return range<205&&f.elapsed<1.2&&t<limit+1;
+    }
+    if(end.delivery){
+      // Allow the trap and a buffered first-time finish on the arrival tick.
+      end.delivery=null;end.progress=t;
+      end.finishBy=t+.75;
+    }
+    const idle=t-end.progress;
+    if(s.aim?.kind==='shoot'&&range<third&&idle<2&&t<limit+.75)return true;
+    if(t>=limit&&t>=end.finishBy)return false;
+    if(range<190)return idle<1.45;
+    if(depth<third)return idle<1.1&&range<end.best+65;
+    // Give a fast break a chance to enter the final third. Elsewhere wait
+    // briefly for control, instead of cutting off a challenge mid-stride.
+    if(depth<third+80&&dir*p.vx>(s.eleven?pace(2.5):72))return t<1.6;
+    return depth<415&&t<.3&&s.held<.35;
   }
   function step(s,dt,elapsed){
     s.phaseTime+=elapsed;
@@ -998,13 +1053,22 @@ window.Five=(()=>{
     s.motionTime+=dt;
     const live=Math.min(elapsed,until-s.clock);
     s.clock=Math.min(until,s.clock+live);
-    s.stats[s.possession].time+=live;
+    const stats=s.stats[s.possession];
+    stats.time+=live;
+    if(!s.drill&&s.clock>=until){
+      // Capture the team before resolving this tick's challenges. Do not
+      // give the side that just won the ball a new attacking phase.
+      s.lastPlay??={team:s.possession,best:Infinity,progress:0,finishBy:0};
+      s.addedTime+=elapsed-live;
+      stats.added+=elapsed-live;
+    }
     s.shield-=dt;
     think(s,dt);
     const contacts=moveAll(s,dt);
     // Sweep the ball and challenges against the same uncorrected paths.
     // Separation impulses must not change which collision happened first.
     roll(s,dt,contacts);
+    if(s.phase==='half'||s.phase==='end')return;
     if(s.eleven&&s.phase==='play'&&!s.setPiece)window.BodyPhysics.resolve(s,dt);
     // A deflected shot can still go in, including after a late foul.
     const liveShot=s.flight?.kind==='shot'||s.flight?.shotBy&&s.flight.elapsed<1.5||
@@ -1015,7 +1079,7 @@ window.Five=(()=>{
       else if(result==='recall')recall(s);
     }
     if(s.setPiece&&!s.setPiece.boundary)return;
-    if(s.clock>=until&&s.phase!=='goal'&&!liveShot)interval(s);
+    if(s.clock>=until&&s.phase!=='goal'&&!liveShot&&(s.drill||!playOn(s)))interval(s);
   }
   function advance(s,dt,onPassEnd){
     if(!Number.isFinite(dt)||dt<=0)return;

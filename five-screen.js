@@ -354,7 +354,10 @@ window.FiveScreen=(()=>{
         const needPass=F.needsPass(s)&&s.owner===s.user&&s.phase==='play';
         const advantage=eleven&&s.phase==='play'&&s.advantage;
         update(score,points());
-        update(time,clock(Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6))));
+        const added=!!s.lastPlay;
+        time.classList.toggle('added',added);
+        update(time,added?'+'+clock(Math.floor(s.addedTime+1e-6)):
+          clock(Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6))));
         update(half,drill?drills[drill]:s.half===1?txt('前半','ぜんはん'):txt('後半','こうはん'));
         update(player,'▼ '+tag(s.user.member));
         if(eleven){
@@ -388,7 +391,7 @@ window.FiveScreen=(()=>{
           restart&&s.notice==='passFirst'?txt('パス未成立　相手のゴールキック','まず パスだよ！'):
           opening()?input.connected?button('pass')+' でパス':txt('味方をタップでパス','あおい なかまを タップ！'):
           goal?(s.scorer?'ベイシティ':'マリノス')+'　GOAL！':restart?(s.possession?'ベイシティ':'マリノス')+'　'+words[s.notice]:
-          s.clock<s.noticeUntil&&s.phase==='play'?words[s.notice]||'':'';
+          s.clock+s.addedTime<s.noticeUntil&&s.phase==='play'?words[s.notice]||'':'';
         const stripOnly=eleven&&!goal&&!restart;
         const airborne=s.flight?.loft&&!s.flight.bounces&&s.flight.kind==='pass';
         const auto=piece&&!piece.team&&!piece.taker?.gk&&!drill&&s.phase==='play'&&!s.aim&&s.phaseTime>=piece.wait-3;
