@@ -75,6 +75,14 @@
       return tabs[tabs.indexOf(from)+sign]||(sign>0?content[0]:null)||from;
     }
     if(!actions.includes(from)){
+      // Shot arrows are one row. Move horizontally between the buttons,
+      // and vertically between the shot tab and the highlight list.
+      if(from.matches('[data-ft-shot]')){
+        if(up)return selected||from;
+        if(down)return content.find(el=>!el.matches('[data-ft-shot]'))||go;
+        const adjacent=content[content.indexOf(from)+sign];
+        if(adjacent?.matches('[data-ft-shot]'))return adjacent;
+      }
       if(way==='left'&&selected)return selected;
       const next=content[content.indexOf(from)+sign];
       if(next)return next;

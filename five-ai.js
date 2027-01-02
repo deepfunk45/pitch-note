@@ -982,13 +982,36 @@ window.FiveAI=(()=>{
     }
     return {flight:f,bounces:f.bounces,runners,targets,next:s.motionTime+.09};
   }
+  // When a forward ball pulls play to one side, the opposite inside
+  // midfielder can join the attack late. Stay in that channel across a
+  // layoff, checking the actual offside line before each stride.
+  function lateArrival(s,last){
+    const f=s.flight,m=pitch.unit;
+    if(s.level||s.drill||s.setPiece||s.kickoffTaker||s.restartTouch||
+       s.ballControl?.corner||s.wideRuns||
+       f&&(f.kind!=='pass'||f.restart||f.loft||f.through))return null;
+    const b=s.ball;
+    let run=last?.runner.team===1&&last.until>s.motionTime?last:null;
+    if(!run&&f&&f.elapsed>.15&&f.vx<0&&b.x<pitch.left+61*m&&
+        b.x>pitch.left+22*m&&Math.abs(b.y-mid)>3*m){
+      const flank=-Math.sign(b.y-mid),runner=s.bySlot[1][flank>0?6:7];
+      if(runner&&runner!==f.from&&runner!==f.receiver&&flank*(runner.y-mid)>6*m)
+        run={runner,flank,until:s.motionTime+6.6};
+    }
+    if(!run||run.runner===s.owner||run.runner.sentOff||f?.from===run.runner||run.runner.recover>0)return null;
+    const x=Math.max(pitch.left+11*m,-window.Referee.offsideLine(s,1)+1.4*m);
+    const y=mid+run.flank*6*m;
+    run.target=move(run.runner,1000-x,y,rateFor(s.kid?6.1:6.7));
+    return run;
+  }
   // A moving interior plays into the centre forward. The same-side
   // winger can cut behind the fullback while the opposite wing stays
   // wide. Keep the run through a layoff, even when the ball crosses
   // the centre. Do not change the receiver or the path of any kick.
   function insideRun(s,last){
     const f=s.flight,m=pitch.unit;
-    if(s.possession||s.level!==1||s.gamePlan||s.drill||s.setPiece||
+    if(s.possession)return lateArrival(s,last);
+    if(s.level!==1||s.gamePlan||s.drill||s.setPiece||
        s.wideRuns||s.kickoffTaker||s.ballControl?.corner||
        f&&(f.kind!=='pass'||f.restart||f.loft||f.through))return null;
     const a=s.owner||f?.receiver,b=f?.meet||f||s.ball;
@@ -1124,6 +1147,21 @@ window.FiveAI=(()=>{
     // After releasing a pass keep running into the adjacent channel.
     // Keep the pivot and back four available as safer return options.
     const giveAndGo=f?.kind==='pass'?f.from===p:s.owner&&s.held<1.8&&s.previousPass===p;
+    // An interior or wide player who feeds the centre forward can keep
+    // moving inside to receive the return. Avoid the other runner’s lane.
+    const next=f?.kind==='pass'?f.receiver:s.owner;
+    if(giveAndGo&&p.team&&!p.sentOff&&!s.level&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
+        !s.ballControl?.corner&&!f?.restart&&!f?.loft&&next?.roleId==='cf'&&p.slot>=6){
+      const m=pitch.unit,b=f?.meet||f||s.ball;
+      const side=Math.sign(p.y-mid);
+      if(b.x<pitch.left+38*m&&p.x<pitch.left+47*m&&Math.abs(b.y-mid)<11*m&&side&&
+          (!s.insideRun||s.insideRun.runner===p||s.insideRun.flank!==side)){
+        const line=-window.Referee.offsideLine(s,1);
+        const u=Math.max(pitch.left+11*m,b.x-6*m,line+m);
+        const v=mid+side*(side*(b.y-mid)>3*m?9:6.5)*m;
+        if(p.x>u-m)return move(p,local(p,u),v,rateFor(6.8));
+      }
+    }
     if(giveAndGo&&!run&&p.slot>=6&&(p.team||s.system!==1||p.slot!==6&&!(s.rotation&&p.slot===7))){
       const runner=local(p,p.x),ball=local(p,s.ball.x),wide=p.roleId==='lw'||p.roleId==='rw';
       if(runner>ball-140&&runner<804){
@@ -1431,8 +1469,20 @@ window.FiveAI=(()=>{
         !s.ballControl?.corner&&!s.lastPlay&&!heading){
       const square=squareOption(s,goalDist);
       if(square)return square;
-      // Use a clear approach to get closer before shooting from distance.
       const m=pitch.unit;
+      // The centre forward can return a pass into space for
+      // the runner who found him. Check the actual lead rather than
+      // passing to feet behind the run. Leave the keeper time to come out.
+      if(a.roleId==='cf'&&goalDist>16*m&&goalDist<34*m&&s.held<1.2){
+        const q=s.previousPass,power=.42;
+        if(q?.team===1&&q.slot>=6&&!q.sentOff&&!(q.recover>0)&&q.vx<-2*m&&dist(a,q)>4*m&&
+            dist(a,q)<22*m&&!window.Referee.isOffside(s,a,q)){
+          const t=window.Five.throughPoint(s,q,power);
+          if(t&&Math.abs(t.y-mid)<11*m&&Math.hypot(t.x-pitch.left,t.y-mid)<goalDist-m&&
+              throughGap(s,q,t,skill)>2.25*m)return {kind:'pass',receiver:q,through:true,power};
+        }
+      }
+      // Use a clear approach to get closer before shooting from distance.
       if(canShoot&&goalDist>14.5*m&&pressure>1.65*m&&s.held<2.1&&b.z<.4*m){
         const x=b.x-4*m,y=b.y+(mid-b.y)*.16;
         if(gap(s,x,y,false)>1.4*m)return {kind:'carry',x,y,speed};

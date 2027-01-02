@@ -132,6 +132,17 @@ for(const [id,mapping,pass,cancel] of [
   direction(0,1);assert.equal(doc.activeElement,goal);
   direction(0,1);assert.equal(doc.activeElement,save);
   direction(-1,0);assert.equal(doc.activeElement,map);
+  const pair=[item('previous',85),item('next',85)];
+  for(const el of pair)el.matches=q=>q.includes('button')||q==='[data-ft-shot]';
+  controls.splice(2,0,...pair);
+  direction(0,1);assert.equal(doc.activeElement,pair[0]);
+  direction(1,0);assert.equal(doc.activeElement,pair[1]);
+  press(pass);assert.equal(pair[1].clicks,1);
+  direction(-1,0);assert.equal(doc.activeElement,pair[0]);
+  direction(0,1);assert.equal(doc.activeElement,goal);
+  direction(0,-1);assert.equal(doc.activeElement,pair[1]);
+  direction(0,-1);assert.equal(doc.activeElement,map);
+  controls.splice(2,2);
   screen.scrollTop=180;direction(0,-1);assert.equal(screen.scrollTop,0);
   for(const el of [goal,save,training,go]){
     direction(0,1);assert.equal(doc.activeElement,el);

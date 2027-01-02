@@ -23,22 +23,46 @@ window.FullTime=(()=>{
     }
     return rows;
   }
-  // The map uses the same left-to-right orientation as the live pitch,
-  // even in the second half. Painted dots represent actual kicks only.
+  // Keep the recorded order for navigation, but paint goals above other
+  // attempts. Never infer a ball path or an outcome from a final position.
+  const shotTeam=team=>team?'ベイシティ':'マリノス';
+  function shotPoint(s,p){
+    const top=s.eleven?window.PitchScale.top:82;
+    return {x:Math.round(420*(p.x-85)/830),y:Math.round((p.y-top)*136/(344-top))};
+  }
+  function shotFocus(s,i){
+    const {x,y}=shotPoint(s,s.shotLog[i]);
+    return 'translate('+x+' '+y+')';
+  }
+  function shotDetail(s,i,kid){
+    const p=s.shotLog[i],side=p.team?'away':'home';
+    const distance=s.eleven?window.PitchScale.goalDistance(p,p.team).toFixed(1)+'m':'';
+    return '<div class="ft-attempt" data-side="'+side+'">'+
+      '<span class="ft-shirt" aria-label="'+p.num+(kid?'ばん':'番')+'" role="img">'+p.num+'</span>'+
+      '<span class="ft-shooter">'+shotTeam(p.team)+'<strong'+(p.goal?' class="ft-scored"':'')+'>'+
+      (p.goal?'ゴール！':'シュート')+'</strong></span>'+
+      '<span class="ft-range">'+(i+1)+' / '+s.shotLog.length+(distance?'<strong>'+distance+'</strong>':'')+'</span></div>';
+  }
   function shotMap(s,kid){
     const shots=s.shotLog||[],txt=(a,b)=>kid?b:a;
-    const top=s.eleven&&shots.length?window.PitchScale.top:82,height=2*(344-top);
-    const label=team=>team?'ベイシティ':'マリノス';
     const distance=p=>window.PitchScale.goalDistance(p,p.team);
-    const describe=p=>label(p.team)+' '+p.num+txt('番','ばん')+(p.goal?' ゴール':' シュート')+
+    const describe=p=>shotTeam(p.team)+' '+p.num+txt('番','ばん')+(p.goal?' ゴール':' シュート')+
       (s.eleven?'　'+Math.round(distance(p))+'m':'');
-    const counts=s.stats.map((a,i)=>label(i)+' '+a.shots+txt('本','ほん'));
-    const points=shots.slice().sort((a,b)=>Number(!!a.goal)-Number(!!b.goal)).map(p=>{
-      const x=Math.round(420*(p.x-85)/830),y=Math.round((p.y-top)/height*272);
-      const mark=p.team?'<path d="M0 -8 8 0 0 8 -8 0Z"/>':'<circle r="7"/>';
-      return '<g transform="translate('+x+' '+y+')" class="'+(p.team?'away':'home')+(p.goal?' scored':'')+'">'+
+    const counts=s.stats.map((a,i)=>shotTeam(i)+' '+a.shots+txt('本','ほん'));
+    const points=shots.map((p,i)=>({p,i})).sort((a,b)=>Number(!!a.p.goal)-Number(!!b.p.goal)).map(({p,i})=>{
+      const mark=p.team?'<path d="M0 -11 11 0 0 11 -11 0Z"/>':'<circle r="9"/>';
+      return '<g transform="'+shotFocus(s,i)+'" class="'+(p.team?'away':'home')+(p.goal?' scored':'')+'">'+
         '<title>'+describe(p)+'</title>'+mark+'</g>';
     }).join('');
+    const selected=Math.max(0,shots.map(p=>!!p.goal).lastIndexOf(true));
+    const cursor=shots.length?'<g class="ft-target" transform="'+shotFocus(s,selected)+'">'+
+      '<circle r="16" stroke="#052135" stroke-width="6"/><circle r="16" stroke="#ffe768" stroke-width="3.5"/></g>':'';
+    const step=(delta,title)=>shots.length>1?'<button type="button" data-ft-shot="'+delta+'" aria-label="'+title+'">'+
+      window.Match.icon('arrow',21)+'</button>':'';
+    const detail=shots.length?'<div class="ft-attempts" data-index="'+selected+'">'+
+      step(-1,txt('前のシュート','まえの シュート'))+
+      '<div role="status" aria-atomic="true" class="ft-selection">'+shotDetail(s,selected,kid)+'</div>'+
+      step(1,txt('次のシュート','つぎの シュート'))+'</div>':'';
     const box='<path d="M0 55H66V217H0M0 99H22V173H0M66 107a36 36 0 0 1 0 58"/><circle cx="44" cy="136" r="1.7"/>';
     const home=shots.filter(p=>!p.team);
     const range=s.eleven&&home.length?txt('マリノス 22m以内 ','マリノス 22mまで ')+
@@ -47,12 +71,50 @@ window.FullTime=(()=>{
     const zone=range?'<path d="M420 48a88 88 0 0 0 0 176Z" fill="#80ccff" fill-opacity=".21" stroke="#b8e8ff" stroke-width="1.7" stroke-dasharray="4 4"/>':'';
     return '<div class="ft-map" data-ft-view="map" hidden>'+
       '<div class="ft-key"><span>● '+counts[0]+' →</span><span>← '+counts[1]+' ◆</span></div>'+
-      '<svg role="img" aria-label="'+txt('シュート位置','シュートした ところ')+'　'+counts.join('　')+'" viewBox="-12 -12 444 296">'+
+      '<svg role="img" aria-label="'+txt('シュート位置','シュートした ところ')+'　'+counts.join('　')+'" viewBox="-20 -20 460 312">'+
       zone+'<g fill="none" stroke="#ffffff80" stroke-width="1.4"><path d="M0 0H420V272H0ZM210 0V272M0 121H-7V151H0M420 121H427V151H420"/>'+
-      '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+points+'</svg>'+
+      '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+points+cursor+'</svg>'+detail+
       '<small>'+(range?'<b>'+range+'</b>'+(shots.some(p=>p.goal)?txt('　白枠は得点','　しろわくは ゴール'):''):
         shots.length?txt('白い縁は得点につながったシュート','しろい わくは ゴール') :
         txt('両チームともシュートなし','どちらも シュートは なかったよ'))+'</small></div>';
+  }
+  function bindShots(report,s,kid,signal){
+    const shots=s.shotLog;
+    if(!shots||shots.length<2)return;
+    const map=report.querySelector('.ft-map'),row=map.querySelector('.ft-attempts');
+    const cursor=map.querySelector('.ft-target'),card=map.querySelector('.ft-selection');
+    const pitch=map.querySelector('svg');
+    function select(i){
+      if(+row.dataset.index===i)return;
+      row.dataset.index=String(i);
+      cursor.setAttribute('transform',shotFocus(s,i));
+      card.innerHTML=shotDetail(s,i,kid);
+    }
+    function change(delta){
+      select((+row.dataset.index+delta+shots.length)%shots.length);
+    }
+    row.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-ft-shot]');
+      if(btn)change(+btn.dataset.ftShot);
+    },{signal});
+    row.addEventListener('keydown',e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();change(e.key==='ArrowLeft'?-1:1);
+    },{signal});
+    // Measure only on tap. SVG letterboxing and page scroll are part of
+    // the transform. Arrows still reach every shot from identical spots.
+    pitch.addEventListener('click',e=>{
+      const matrix=pitch.getScreenCTM();
+      if(!matrix)return;
+      let nearest=-1,gap=22;
+      shots.forEach((p,i)=>{
+        const point=shotPoint(s,p);
+        const q=new DOMPoint(point.x,point.y).matrixTransform(matrix);
+        const distance=Math.hypot(e.clientX-q.x,e.clientY-q.y);
+        if(distance<gap){gap=distance;nearest=i}
+      });
+      if(nearest>=0)select(nearest);
+    },{signal});
   }
   function highlights(s,kid,replay){
     const txt=(a,b)=>kid?b:a,names=['マリノス','ベイシティ'];
@@ -318,6 +380,7 @@ window.FullTime=(()=>{
     modal.innerHTML=markup(options);
     const scene=modal.querySelector('.ft-scene'),report=modal.querySelector('.ft-report');
     window.PassBook?.bind(report,s,kid);
+    bindShots(report,s,kid,signal);
     const skip=scene.querySelector('[data-ft-skip]');
     const label=s.abandoned?(kid?'しあい ちゅうし':'試合中止'):kid?'しあい おわり':'試合終了';
     modal.removeAttribute('aria-labelledby');

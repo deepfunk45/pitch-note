@@ -103,4 +103,50 @@ for(const {s,replay} of games)for(const kid of [false,true]){
   ctrl.abort();
   assert.equal(JSON.stringify([s.shotLog,s.score,s.stats,s.players]),snapshot);
 }
-console.log('✓ Real shot origins and goals, scoreless highlights, save playback, tabs and held keys');
+// Spot selection uses true kick coordinates in either half. Two kicks
+// from precisely the same spot remain reachable using the button pair.
+globalThis.DOMPoint=class{
+  constructor(x,y){this.x=x;this.y=y}
+  matrixTransform(m){return {x:this.x*m.a+m.e,y:this.y*m.d+m.f}}
+};
+for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0,1,3]){
+  const shotLog=[{team:1,num:10,x:168,y:344},{team:0,num:9,x:832,y:344,goal:true},
+    {team:0,num:40,x:832,y:344}].slice(0,n);
+  const s={shotLog,eleven,score:[+(n>1),0],goals:n>1?[{team:0,clock:30,num:9}]:[],
+    stats:[0,1].map(team=>({shots:shotLog.filter(p=>p.team===team).length,time:25,saves:0,completed:0,passes:0,lofts:0,fouls:0}))};
+  const modal=new Node(),root=new Node(),ctrl=new AbortController();
+  const before=JSON.stringify(s);
+  FullTime.start({s,kid,root,modal,draw:{finish(){}},reduced:{matches:true},signal:ctrl.signal,
+    badge:()=>'',format:'XI',tip:'tip',training:'',gamesLink:'',result:n>1?0:1});
+  const html=modal.innerHTML;
+  assert.equal(html.includes('class="ft-selection"'),n>0);
+  assert.equal(html.includes('data-ft-shot='),n>1);
+  if(kid)assert.doesNotMatch(html,/\p{Script=Han}/u);
+  if(n<2){ctrl.abort();continue}
+  assert.match(html,/data-index="1"/);
+  assert.match(html,/class="ft-scored"/);
+  const map=modal.querySelector('.ft-report').querySelector('.ft-map');
+  const row=map.querySelector('.ft-attempts'),pitch=map.querySelector('svg');
+  const caption=map.querySelector('.ft-selection'),cursor=map.querySelector('.ft-target');
+  row.dataset.index='1';row.hit='[data-ft-shot]';
+  const step=row.querySelector(row.hit);
+  step.dataset.ftShot='1';step.focus();row.dispatchEvent(new Event('click'));
+  assert.equal(row.dataset.index,'2');assert.equal(focus,step);
+  assert.match(caption.innerHTML,/>40<\/span>/);
+  assert.equal(caption.innerHTML.includes('10.5m'),eleven);
+  assert.equal(cursor.transform,'translate(378 136)');
+  row.dispatchEvent(new Event('click'));assert.equal(row.dataset.index,'0');
+  assert.match(caption.innerHTML,/ベイシティ/);
+  const key=Object.assign(new Event('keydown',{cancelable:true}),{key:'ArrowLeft'});
+  row.dispatchEvent(key);assert(key.defaultPrevented);assert.equal(row.dataset.index,'2');
+  pitch.getScreenCTM=()=>({a:.5,d:.5,e:80,f:35});
+  const tap=x=>pitch.dispatchEvent(Object.assign(new Event('click'),{clientX:x,clientY:103}));
+  tap(180);assert.equal(row.dataset.index,'2');
+  tap(120);assert.equal(row.dataset.index,'0');
+  assert.equal(cursor.transform,'translate(42 136)');
+  tap(269);assert.equal(row.dataset.index,'1');
+  assert.match(caption.innerHTML,/ゴール！/);
+  ctrl.abort();tap(101);assert.equal(row.dataset.index,'1');
+  assert.equal(JSON.stringify(s),before);
+}
+console.log('✓ Shot origins, tap and keyboard selection, overlapping attempts, scoreless highlights, save playback and tabs');

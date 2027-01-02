@@ -218,7 +218,11 @@ if(process.env.COMBINATION_GRID==='1')variedCombinations();
 // Follow full matches across two starting grids. Compare repeated wide
 // deliveries to the same centre forward with the first one in each game.
 // PassBook observes the point of release and the actual first contact.
-if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457,34567]){
+// Keep the last two starting grids separate from the tuning set.
+const checks=process.env.REPEAT_GRID==='extended'?[870,23457,34567,67891,87461]:
+  process.env.REPEAT_GRID==='1'?[870,23457,34567]:[];
+for(const offset of checks){
+  const shooters={};
   const away={shots:0,goals:0,within16:0,metres:0,wins:0,draws:0,losses:0};
   const range={games:0,scored:0,goals:0,shots:0,passes:0,completed:0};
   const first=[],repeat=[];
@@ -264,6 +268,12 @@ if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457,34567]){
     assert.equal(s.phase,'end');
     if(key)up(key);
     close();delete window.PassBook;
+    for(const shot of s.shotLog)if(shot.team){
+      const line=shooters[shot.num]??={attempts:0,within16:0,goals:0};
+      line.attempts++;
+      line.within16+=Number(P.goalDistance(shot,1)<=16);
+      line.goals+=Number(!!shot.goal);
+    }
     away.goals+=s.score[1];
     away[s.score[1]>s.score[0]?'wins':s.score[1]===s.score[0]?'draws':'losses']++;
     range.games++;range.scored+=Number(s.score[0]>0);range.goals+=s.score[0];
@@ -272,6 +282,9 @@ if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457,34567]){
   const totals=rows=>({shots:rows.length,goals:rows.filter(r=>r.log[r.index].goal).length,
     nearest:rows.length?+(rows.reduce((sum,r)=>sum+r.near,0)/rows.length).toFixed(2):null});
   const {metres,...stats}=away;
+  for(const [key,stat] of [['shots','attempts'],['within16','within16']])
+    assert.equal(Object.values(shooters).reduce((n,line)=>n+line[stat],0),away[key]);
+  console.log('Away attempts by shirt number',offset,shooters);
   console.log('Away XI',offset,stats,'mean shot distance',away.shots?(metres/away.shots).toFixed(2):null);
   console.log('Full XI keyboard matches',offset,range,'first',totals(first),'repeat',totals(repeat));
 }
