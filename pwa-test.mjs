@@ -65,7 +65,7 @@ function navigate(path) {
 await dispatch('install');
 await dispatch('activate');
 assert(claimed);
-for (const [, ref] of html.matchAll(/(?:href|src|data-whistle)="(\.\/[^"]+)"/g)) {
+for (const [, ref] of html.matchAll(/(?:href|src|data-whistle|data-crowd)="(\.\/[^"]+)"/g)) {
   assert(files.has(new URL(ref, scope).href), ref);
 }
 for (const icon of manifest.icons) assert(files.has(new URL(icon.src, scope).href));
@@ -78,22 +78,38 @@ assert.equal(await (await navigate('?v=25#games/intro')).text(), html);
 assert.equal(await (await navigate('index.html#home')).text(), html);
 const whistle = new Request(new URL(html.match(/data-whistle="([^"]+)"/)[1], scope));
 assert.deepEqual(Buffer.from(await (await dispatch('fetch', whistle)).arrayBuffer()), read('whistle.mp3'));
+const crowdRef = html.match(/data-crowd="(\.\/crowd\.mp3\?v=\d+)"/)?.[1];
+assert(crowdRef, 'Version the stadium recording with the app assets');
+const crowd = new Request(new URL(crowdRef, scope));
+assert.deepEqual(Buffer.from(await (await dispatch('fetch', crowd)).arrayBuffer()), read('crowd.mp3'));
+assert.equal(dispatch('fetch', new Request(crowd, {headers:{Range:'bytes=0-1023'}})), undefined);
 
 // A broken release must leave the entire previous version playable offline.
 online = true;
 page = html.replace('./mark.svg', './missing.svg');
 assert.equal(await (await navigate('')).text(), html);
-page = html.replaceAll('./mark.svg', './mark.svg?v=2');
+page = html.replace(crowdRef, './missing-crowd.mp3?v=1').replaceAll('./mark.svg', './mark.svg?v=2');
+assert.equal(await (await navigate('')).text(), html);
+assert(!files.has(scope + 'mark.svg?v=2'), 'A missing recording must not partially update the cache');
+online = false;
+assert.equal(await (await navigate('')).text(), html);
+assert.deepEqual(Buffer.from(await (await dispatch('fetch', crowd)).arrayBuffer()), read('crowd.mp3'));
+online = true;
+const nextCrowd = crowdRef.replace(/\d+$/, v => Number(v) + 1);
+page = html.replace(crowdRef, nextCrowd).replaceAll('./mark.svg', './mark.svg?v=2');
 assert.equal(await (await navigate('')).text(), page);
 assert(!files.has(scope + 'mark.svg'));
 assert(files.has(scope + 'mark.svg?v=2'));
 online = false;
 assert.equal(await (await navigate('')).text(), page);
+assert(!files.has(crowd.url), 'Discard the previous recording after a successful update');
+const updated = new Request(new URL(nextCrowd, scope));
+assert.deepEqual(Buffer.from(await (await dispatch('fetch', updated)).arrayBuffer()), read('crowd.mp3'));
 online = true;
 unavailable = true;
 page = html;
 assert.equal(await (await navigate('')).text(), html);
-console.log('✓ PWA icons, scoped offline routes, whistle, atomic shell updates and storage fallback');
+console.log('✓ PWA icons, scoped offline routes, whistle, crowd, atomic shell updates and storage fallback');
 
 // An installed app left in the background can check without a reload.
 // Use the same service worker routing as above, including its offline cache.

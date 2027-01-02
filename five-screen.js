@@ -90,15 +90,16 @@ window.FiveScreen=(()=>{
     const label=document.createElement('span');
     label.className='five-perf';
     canvas.parentNode.append(label);
-    let count=0,elapsed=0,sim=0,draw=0,used=0;
-    return (gap,dt,start,moved)=>{
-      if(!gap){count=elapsed=sim=draw=used=0;return}
-      count++;elapsed+=gap;used+=dt;
+    let count=0,elapsed=0,sim=0,draw=0,used=0,delivered=0,filled=false;
+    return (gap,dt,start,moved,native,extra)=>{
+      if(!gap){count=elapsed=sim=draw=used=delivered=0;filled=false;return}
+      count++;elapsed+=gap;used+=dt;delivered+=native;filled||=extra;
       sim+=moved-start;draw+=performance.now()-moved;
       if(elapsed<1000)return;
       label.textContent=(count*1000/elapsed).toFixed(1)+' fps  '+canvas.width+'×'+canvas.height+
+        (filled?'  補完中 rAF '+(delivered*1000/elapsed).toFixed(1):'')+
         '  計算 '+(sim/count).toFixed(1)+' ms  描画JS '+(draw/count).toFixed(1)+' ms  進行 '+Math.round(used*100000/elapsed)+'%';
-      count=elapsed=sim=draw=used=0;
+      count=elapsed=sim=draw=used=delivered=0;filled=false;
     };
   }
   let leave;
@@ -327,7 +328,7 @@ window.FiveScreen=(()=>{
       if(rec.sound&&!Match.enableAudio(true))rec.sound=false;
       const easy=cfg.level===0;
       const bulletin=eleven&&!drill;
-      let raf=0,paused=false,last=0,ending;
+      let raf=0,paused=false,last=null,ending;
       const opening=()=>s.phase==='play'&&s.kickoffTaker===s.user;
       const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
       document.body.classList.add('match-focus');
@@ -586,19 +587,20 @@ window.FiveScreen=(()=>{
       function resume(){
         if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
         if(s.phase==='half'){modal.classList.remove('ft-half');Match.stopWhistle();F.start(s)}
-        cameraUI();paused=false;last=0;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
+        cameraUI();paused=false;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
+        startClock();
       }
       function pause(){
         if(paused){resume();return}
         if(s.phase==='half'||s.phase==='end')return;
-        paused=true;input.clear();Match.stopWhistle();panel();
+        paused=true;stopWatch();input.clear();Match.stopWhistle();panel();
       }
       let inspected,live;
       const refit=()=>{if(live&&modal.open)B.fit(modal,s)};
       if(eleven)window.addEventListener('resize',refit,{signal});
       function openBoard(index=s.user.slot,current=!s.kickoffTaker&&s.phase==='play'){
         if(!eleven||s.phase==='half'||s.phase==='end')return;
-        paused=true;input.clear();Match.stopWhistle();setLiveTouch(false);inspected=index;live=current;
+        paused=true;stopWatch();input.clear();Match.stopWhistle();setLiveTouch(false);inspected=index;live=current;
         modal.classList.add('xi-modal');
         modal.innerHTML=B.inspect(kid,s,index,current);
         if(!modal.open)modal.showModal();
@@ -633,12 +635,70 @@ window.FiveScreen=(()=>{
       window.addEventListener('blur',hide,{signal});
       document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()},{signal});
       const measure=frameMeter(canvas);
-      let lastPaint=0;
-      function frame(ms){
+      // Some foreground tabs deliver one RAF per second even when a
+      // complete match frame takes just a few ms. Keep one RAF pending.
+      // A single watchdog fills sustained gaps only while work is cheap.
+      const monitor=!drill&&typeof document.hasFocus==='function';
+      const foreground=()=>!document.hidden&&document.hasFocus();
+      const running=()=>!paused&&!signal.aborted&&s.phase!=='half'&&s.phase!=='end';
+      const interval=40,late=100;
+      let lastPaint=0,native=0,arrival=null,timer=null,delayed=false,fill=false,healthy=0;
+      function stopWatch(){
+        if(timer!==null)clearTimeout(timer);
+        timer=arrival=null;delayed=fill=false;native=healthy=0;
+      }
+      function watch(delay){
+        if(timer===null&&running())timer=setTimeout(wake,Math.max(1,Math.ceil(delay)));
+      }
+      function startClock(){
+        stopWatch();last=null;
+        if(monitor&&foreground()&&running()){
+          arrival=performance.now();
+          watch(2*late);
+        }
+      }
+      signal.addEventListener('abort',stopWatch,{once:true});
+      function wake(){
+        timer=null;
+        if(!running()||!foreground()){stopWatch();return}
+        const ms=performance.now();
+        if(!fill){
+          // Two missed 100 ms windows, either consecutive or in the
+          // same stall. A single uneven frame leaves RAF in charge.
+          const wait=(delayed?late:2*late)-(ms-arrival);
+          if(wait>0){watch(wait);return}
+          fill=true;last??=arrival;
+        }
+        if(ms-last>=interval)frame(ms,true);
+        if(signal.aborted||s.phase==='end')cancelAnimationFrame(raf);
+        if(fill)watch(interval-(performance.now()-last));
+      }
+      function animate(stamp){
+        if(signal.aborted||s.phase==='end')return;
+        // RAF stamps describe the browser's frame, which can precede
+        // the most recent timer. Use one monotonic clock for both paths.
+        const ms=monitor?performance.now():stamp;
+        if(monitor&&document.hidden){
+          stopWatch();last=null;
+        }else{
+          // Embedded previews can report hasFocus() === false even as
+          // their normal RAF stream runs. Only the timer needs focus.
+          if(monitor&&!document.hasFocus())stopWatch();
+          else if(monitor&&running()){
+            const gap=arrival===null?0:ms-arrival;
+            arrival=ms;native++;delayed=gap>=late;
+            healthy=fill&&gap<=65?healthy+1:0;
+            if(healthy>=2&&ms-last>=6)fill=false;
+          }
+          if(!fill||ms-last>=interval)frame(ms,false);
+        }
+        if(!signal.aborted&&s.phase!=='end')raf=requestAnimationFrame(animate);
+      }
+      function frame(ms,extra){
         input.poll(ms);
-        const gap=last?ms-last:0,dt=Math.min(.25,gap/1000);
+        const gap=last===null?0:Math.max(0,ms-last),dt=Math.min(.25,gap/1000);
         last=ms;
-        if(!paused&&s.phase!=='half'&&s.phase!=='end'){
+        if(running()){
           const phase=s.phase;
           const timing=measure&&phase==='play'&&!s.setPiece&&!s.kickoffTaker&&!waitingForCross();
           const start=timing&&performance.now();
@@ -657,12 +717,17 @@ window.FiveScreen=(()=>{
           if((!opening()&&!waitingForCross())||s.aim||shownGoal||ms-lastPaint>=65){
             paint(ms);lastPaint=ms;
           }
-          measure?.(timing?gap:0,dt,start,moved);
-          if(s.phase==='half'||s.phase==='end')panel();
+          measure?.(timing?gap:0,dt,start,moved,native,extra);native=0;
+          if(s.phase==='half'||s.phase==='end'){stopWatch();panel()}
+          else if(monitor&&foreground()){
+            // Leave headroom for input, layout and compositing. A slow
+            // callback disarms the timer until a cheap native frame.
+            if(performance.now()-ms>28)stopWatch();
+            else if(!fill)watch(2*late);
+          }
         }
-        if(!signal.aborted&&s.phase!=='end')raf=requestAnimationFrame(frame);
       }
-      F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
+      F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});startClock();raf=requestAnimationFrame(animate);
     }
   }
   return {start,dispose,settings};

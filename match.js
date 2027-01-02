@@ -38,15 +38,16 @@ window.Match=(()=>{
     quietStand();
     stopCues();
   }
-  function stopCues(){
+  function stopCues(keepTail=false){
     sequence++; // Also invalidate a pending load on mute, replay or navigation.
-    for(const sound of [playing,crowd]){
+    for(const sound of [playing,keepTail?null:crowd]){
       if(!sound)continue;
       sound.gain.gain.cancelScheduledValues?.(audio.currentTime);
       sound.gain.gain.setTargetAtTime(0,audio.currentTime,.004);
       sound.source.stop(audio.currentTime+.025);
     }
-    playing=crowd=null;
+    playing=null;
+    if(!keepTail)crowd=null;
   }
   async function loadWhistle(){
     const response=await fetch(document.documentElement.dataset.whistle);
@@ -58,7 +59,7 @@ window.Match=(()=>{
     return whistleBuffer??=loadWhistle().catch(()=>{whistleBuffer=null;return null});
   }
   async function whistle(rec,cue){
-    stopCues(); // Keep the stands audible across a free kick.
+    stopCues(cue===whistles.fullTime&&crowd?.late);
     const id=sequence,requested=audio.currentTime;
     try{
       const buffer=await prepareWhistle();
@@ -78,6 +79,35 @@ window.Match=(()=>{
   // Broad resonant noise makes a bank of distant voices, or a sharp
   // handclap with a shorter decay. Render everything into one stereo cue.
   const crowdRate=16000,crowdLength=3.75;
+  // An optional stereo recording, independent of the referee's whistle.
+  // Decode only on a sound gesture. A late result may populate the cache
+  // but cannot start a voice after a pause, a mute or leaving the match.
+  let terraces,loadingTerraces=false;
+  async function loadTerraces(){
+    const url=window.document?.documentElement?.dataset?.crowd;
+    if(!url||loadingTerraces||terraces)return;
+    loadingTerraces=true;
+    try{
+      const response=await fetch(url);
+      if(!response.ok)return;
+      const tape=await audio.decodeAudioData(await response.arrayBuffer());
+      if(tape.numberOfChannels!==2||tape.duration<14.6)return;
+      // Room tone occupies the first 8.9 seconds. Overlap two quiet
+      // sections away from the MP3 padding and the swell at 9 seconds.
+      const rate=tape.sampleRate,n=Math.round(rate*7.2),overlap=Math.round(rate*.55);
+      const bed=audio.createBuffer(2,n,rate),offset=Math.round(rate*.12);
+      for(let side=0;side<2;side++){
+        const src=tape.getChannelData(side).subarray(offset),dst=bed.getChannelData(side);
+        dst.set(src.subarray(0,n));
+        for(let i=0;i<overlap;i++){
+          const a=i/overlap;
+          dst[i]=(src[i]*a+src[n+i]*(1-a))/Math.hypot(a,1-a);
+        }
+      }
+      terraces={bed,tape};
+    }catch{ /* Built-in ambience also works offline and on older decoders. */ }
+    finally{loadingTerraces=false}
+  }
   function crowdBand(data,start,end,k,amp,lift,decay){
     let low=0,band=0;
     for(let i=start;i<end;i++){
@@ -120,15 +150,35 @@ window.Match=(()=>{
       return crowdBuffer=buffer;
     }catch{return null}
   }
-  function applause(rec,level,goal=false){
+  const finalLevels=[.14,.09,.055]; // Win, draw, defeat.
+  function applause(rec,level,goal=false,lateScore){
     if(!rec.sound||!audio||audio.state!=='running'||crowd)return;
     try{
-      const buffer=prepareCrowd();
+      const buffer=terraces?.tape||prepareCrowd();
       if(!buffer)return;
       const source=audio.createBufferSource(),gain=audio.createGain();
       source.buffer=buffer;
+      const now=audio.currentTime;
+      const late=!!(terraces&&lateScore);
       gain.gain.value=level;
-      if(goal){
+      if(terraces){
+        // The referee has the foreground until the last blast. Let the
+        // stand peak on the score reveal and clear before the menu.
+        const shape=goal?[[.22,level],[1.04,level*.92]]:[];
+        if(late||!goal){
+          // With no restart after an added-time goal, carry the roar
+          // across the 1.65 s celebration and under the final whistle.
+          const delay=late?1.65:0;
+          const [home,away]=lateScore||[0,0];
+          const result=home===away?1:home>away?0:2;
+          const closing=late?1.25*finalLevels[result]:level;
+          if(late)shape.push([delay,closing*.43]);
+          for(const [t,k] of [[.58,.30],[1.85,.42],[2.42,1],[2.73,.93],[crowdLength,0]])
+            shape.push([delay+t,closing*k]);
+        }else shape.push([1.64,0]);
+        gain.gain.setValueAtTime(0,now);
+        for(const [t,g] of shape)gain.gain.linearRampToValueAtTime(g,now+t);
+      }else if(goal){
         // At a goal, go straight to the clapping part of the cue.
         gain.gain.setValueAtTime(0,audio.currentTime);
         gain.gain.linearRampToValueAtTime(level,audio.currentTime+.19);
@@ -138,12 +188,13 @@ window.Match=(()=>{
         source.disconnect();gain.disconnect();
         if(crowd?.source===source)crowd=null;
       };
-      source.start(audio.currentTime,goal?1.68:0);
-      crowd={source,gain};
+      if(terraces)source.start(now,9.11,late?1.65+crowdLength:goal?1.65:crowdLength);
+      else source.start(now,goal?1.68:0);
+      crowd={source,gain,late};
     }catch{ /* The referee's recording can play without the crowd. */ }
   }
   function finalCrowd(rec,result){
-    applause(rec,[.14,.09,.055][result]); // Win, draw, defeat.
+    applause(rec,finalLevels[result]);
   }
   // One looping stereo bed. Lower, darker vowel bands than the applause,
   // with an overlap at the seam so a long spell in midfield has no clicks.
@@ -167,24 +218,42 @@ window.Match=(()=>{
   }
   function quietStand(){
     if(!stands)return;
-    const {gain,effects,source}=stands,now=audio.currentTime;
+    const {gain,effects,source,outgoing}=stands,now=audio.currentTime;
     stands=null;
+    if(outgoing){
+      outgoing.gain.gain.setTargetAtTime(0,now,.006);
+      outgoing.source.stop(now+.04);
+    }
     gain.gain.setTargetAtTime(0,now,.006);
     effects.gain.setTargetAtTime(0,now,.006);
     source.stop(now+.04);
   }
-  function openStand(now){
-    const source=audio.createBufferSource(),gain=audio.createGain(),effects=audio.createGain();
-    source.buffer=prepareStand();
-    source.loop=true;source.loopEnd=source.buffer.duration-.25;
+  function openStand(now,previous){
+    const source=audio.createBufferSource(),gain=audio.createGain();
+    const effects=previous?.effects||audio.createGain();
+    source.buffer=terraces?.bed||prepareStand();
+    source.loop=true;source.loopEnd=source.buffer.duration-(terraces?0:.25);
     gain.gain.value=0;
-    source.connect(gain);gain.connect(audio.destination);effects.connect(audio.destination);
+    source.connect(gain);gain.connect(audio.destination);
+    if(!previous)effects.connect(audio.destination);
+    const layer={...previous,source,gain,effects,natural:!!terraces,next:0,target:0,
+      peak:previous?.peak||0,until:previous?.until||0,lastTap:previous?.lastTap??now};
     source.onended=()=>{
-      source.disconnect();gain.disconnect();effects.disconnect();
+      source.disconnect();gain.disconnect();
+      if(!layer.replaced)effects.disconnect();
       if(stands?.source===source)stands=null;
     };
-    source.start(now);
-    return {source,gain,effects,next:0,peak:0,until:0,lastTap:now};
+    source.start(now,terraces?Math.random()*source.loopEnd:0);
+    if(previous){
+      // Crossfade only the ambience. Kicks and catches keep their bus.
+      previous.replaced=true;
+      previous.gain.gain.setTargetAtTime(0,now,.16);
+      previous.source.stop(now+.8);
+      layer.outgoing=previous;
+      const ended=previous.source.onended;
+      previous.source.onended=()=>{layer.outgoing=null;ended()};
+    }
+    return layer;
   }
   const reactions={shot:.13,save:.18,parry:.21,block:.14,post:.24,bar:.24,goal:.27,against:.16};
   function liveCrowd(rec,s){
@@ -192,7 +261,9 @@ window.Match=(()=>{
       quietStand();return;
     }
     try{
-      const now=audio.currentTime,a=stands??=openStand(now);
+      const now=audio.currentTime;
+      if(!stands||terraces&&!stands.natural)stands=openStand(now,stands);
+      const a=stands;
       // Use actual changes of the dribbler's striking foot. A sprint can
       // carry the ball for several strides without another contact.
       const c=s.ballControl,p=s.owner;
@@ -217,7 +288,7 @@ window.Match=(()=>{
       const rise=target>a.target;
       a.target=target;
       a.gain.gain.setTargetAtTime(target,now,rise?(a.peak ? .085:.24):.47);
-      a.source.playbackRate.setTargetAtTime(.91+target*1.25,now,.36);
+      a.source.playbackRate.setTargetAtTime(a.natural?.99+target*.16:.91+target*1.25,now,.36);
     }catch{
       // An optional audio layer must never stop the match or retry per frame.
       noStand=true;quietStand();
@@ -227,6 +298,8 @@ window.Match=(()=>{
   let noise;
   function ping(rec,what,s){
     if(!rec.sound||!audio||audio.state!=='running')return;
+    // The queued kick itself is the first touch of a one-touch pass.
+    if(what==='receive'&&(s?.flight?.kind==='pass'||s?.flight?.kind==='shot'))return;
     if(Object.hasOwn(whistles,what)){whistle(rec,whistles[what]);return}
     const now=audio.currentTime;
     let output=stands?.effects||audio.destination;
@@ -293,7 +366,8 @@ window.Match=(()=>{
       }
       if(!s.drill&&(what==='goal'||what==='against')){
         rustle(780,.15,.43,.04);
-        applause(rec,what==='goal' ? .22:.105,true);
+        const late=s.half===2&&s.clock>=s.seconds*2;
+        applause(rec,what==='goal' ? .22:.105,true,late?s.score:null);
         return;
       }
     }
@@ -318,7 +392,7 @@ window.Match=(()=>{
       audio=audio||new Audio();
       if(audio.state==='suspended')audio.resume().catch(()=>{});
       // Build the stadium cue once, before play, not on the final frame.
-      if(inMatch){noStand=false;prepareWhistle();prepareCrowd()}
+      if(inMatch){noStand=false;prepareWhistle();loadTerraces();if(!terraces)prepareCrowd()}
       return true;
     }catch{return false}
   }

@@ -5,7 +5,7 @@ const cacheName = 'pitch-note:' + scope;
 async function refresh(cache, page) {
   const html = await page.clone().text();
   const files = new Set(['./icon-192.png', './icon-512.png']);
-  for (const [, path] of html.matchAll(/\b(?:href|src|data-whistle)="(\.\/[^"]+)"/g)) {
+  for (const [, path] of html.matchAll(/\b(?:href|src|data-whistle|data-crowd)="(\.\/[^"]+)"/g)) {
     files.add(path);
   }
   const assets = [...files].map(path => new URL(path, scope).href);
