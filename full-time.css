@@ -214,6 +214,62 @@ dialog.five-panel.ft-reviewing{overflow:hidden}
 }
 .five-call.major.goal-away{background:linear-gradient(105deg,#af4013,#221729 53%);border-color:#ffb574}
 @keyframes ft-goal{from{opacity:0;transform:translateX(-30px) scale(.9)}to{opacity:1;transform:none}}
+/* During an XI goal, reuse the instruction row. The board stays accessible,
+   and the expanded view keeps its score, radar and touch controls clear. */
+.xi-goal:empty,.xi-goal-say{
+  position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap
+}
+.match-focus .game-shell.xi-match .five-strip.goal-strip{grid-template-columns:minmax(0,1fr) auto}
+.match-focus .game-shell.xi-match .goal-strip>:is(strong,.xi-active,.xi-cue,span){display:none}
+.match-focus .game-shell.xi-match .goal-strip>[data-board]{grid-area:1/2}
+.xi-goal{grid-area:1/1;min-width:0;justify-self:center;max-width:100%;pointer-events:none}
+.xi-goal-card{
+  --team:#164faa;--trim:#88dcff;
+  display:grid;grid-template-columns:auto auto auto auto minmax(0,1fr);
+  gap:0 .62em;align-items:center;height:34px;padding-right:.86em;
+  font-size:clamp(13px,1.23vw,17px);line-height:1.15;font-weight:800;color:white;white-space:nowrap;
+  background:linear-gradient(105deg,var(--team) 28%,#081c39 76%);border-radius:5px;
+  box-shadow:0 3px 12px #020d2538,inset 0 -2px var(--trim);overflow:hidden
+}
+.xi-goal-away{--team:#a63f12;--trim:#ffbf77}
+.xi-goal-card i{
+  align-self:stretch;display:grid;place-items:center;padding:0 .85em 0 .64em;
+  background:#ffe572;color:#071c39;clip-path:polygon(0 0,100% 0,90% 100%,0 100%);
+  font:italic 950 1.16em/1 Arial,sans-serif;letter-spacing:.035em
+}
+.xi-goal-card .five-badge{width:1.25em;height:1.46em}
+.xi-goal-score{
+  align-self:stretch;display:grid;align-items:center;padding:0 .53em;
+  box-shadow:inset 3px 0 #549dff,inset -3px 0 #ff883c;
+  background:#061931;color:#fff;font:900 1.35em/1 Arial,sans-serif;font-variant-numeric:tabular-nums
+}
+.xi-goal-card small{font-size:1em;overflow:hidden;text-overflow:ellipsis}
+@media(orientation:landscape){
+  .match-focus .game-shell.pitch-expanded.xi-match .five-strip.goal-strip{
+    top:var(--header);bottom:auto;padding:0;gap:6px;background:transparent
+  }
+  .pitch-expanded .xi-goal-card{height:var(--tool)}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .xi-match:not(.pitch-expanded) .xi-goal-card{height:26px}
+}
+@media(max-width:720px){
+  .xi-goal-card{font-size:12px;gap:0 .4em;padding-right:.6em}
+}
+@media(max-width:539px){
+  .xi-match .xi-goal-card{
+    height:40px;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-rows:1fr 1fr
+  }
+  .xi-goal-card i{grid-area:1/1/3/2;font-size:1em;padding-inline:.35em .56em}
+  .xi-goal-card .five-badge{height:1.24em;width:1.1em}
+  .xi-goal-card small{grid-area:2/2/3/5;align-self:start}
+  .xi-goal-score{font-size:1.22em}
+}
+@media(prefers-reduced-motion:no-preference){
+  .xi-goal-card{animation:xi-goal-in .23s cubic-bezier(.18,.75,.34,1) both}
+  .xi-goal-score{animation:ft-in .19s .09s both}
+  @keyframes xi-goal-in{from{opacity:0;clip-path:inset(0 75% 0 0)}to{opacity:1;clip-path:inset(0)}}
+}
 dialog.ft-half[open]{animation:ft-rise .42s both}
 dialog.ft-half[open]::backdrop{animation:ft-in .45s both}
 .ft-half .five-result{background:linear-gradient(100deg,#154bc0,#081d40 40% 60%,#a23d1e)}

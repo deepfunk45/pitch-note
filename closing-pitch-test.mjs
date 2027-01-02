@@ -69,3 +69,38 @@ for(const xi of [true,false])for(const result of [-1,0,1])for(const reduced of [
   render.resize();near(shot(3.8).x,end.x);
 }
 console.log('✓ Full-time pitch, result gestures, continuous framing, skip, resize and reduced motion');
+
+// A goal at the end of added time has no intervening kick-off. Verify
+// the last display copies and camera feed directly into the closing shot.
+for(const team of [0,1])for(const tie of [false,true]){
+  const s=Five.make(false,1,30,Object.values(Squad.lineup(false)),711);
+  Five.start(s);
+  const hero=s.teams[team][9],dir=team?-1:1,net=team?82:918;
+  Object.assign(s,{phase:'goal',half:2,clock:60,phaseTime:1.62,scorer:team,kickoffTaker:null,
+    possession:team,owner:null,flight:{kind:'shot',from:hero,vx:dir*170,vy:0}});
+  s.score[team]=1;s.score[1-team]=+tie;
+  s.goals.push({team,num:hero.num,clock:60});
+  Object.assign(hero,{x:net-dir*112,y:330});
+  Object.assign(s.user,{x:net-dir*107,y:300});
+  Object.assign(s.ball,{x:net,y:350,z:0});
+  const canvas={clientWidth:920,clientHeight:500,dataset:{immersive:'true',xiView:'follow'},getContext:()=>ctx};
+  const draw=makeFiveField(canvas,false);
+  const scene=(t)=>{
+    actors.length=0;
+    if(t==null)draw(s,9,false);else draw.finish(s,t,false);
+    const item=actors.find(a=>a.p.team===team&&a.p.slot===hero.slot);
+    return {position:[item.p.x,item.p.y,draw.lens.zoom,draw.lens.x,draw.lens.y],pose:item.pose};
+  };
+  const last=scene();
+  assert(last.pose.hero);
+  s.phase='end';s.phaseTime=0;
+  const frozen=JSON.stringify([s.players,s.score,s.stats,s.ball]);
+  for(const frame of [scene(),scene(0)]){
+    last.position.forEach((value,i)=>near(value,frame.position[i]));
+    assert.equal(frame.pose.hero,true);
+  }
+  const end=scene(3.8);
+  assert.equal(end.pose.outcome,tie?0:1);
+  assert.equal(JSON.stringify([s.players,s.score,s.stats,s.ball]),frozen);
+}
+console.log('✓ Added-time winner and equaliser continue through the final whistle');

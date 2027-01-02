@@ -45,6 +45,7 @@ window.MatchReplay=(()=>{
       }
       if(goal&&!active){
         active={frames,squad,kid:s.kid,eleven:s.eleven,radius:s.radius,team:s.scorer,line:at};
+        if(s.eleven)active.goal={...s.goals.at(-1)};
         clips.set(s.goals.length-1,active);
         if(clips.size>limit)clips.delete(clips.keys().next().value);
       }
@@ -144,6 +145,7 @@ window.MatchReplay=(()=>{
         phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple),waves},
         owner:players[a.owner],flight,user:a.load?players[a.owner]:null,
         aim:a.load?{power:b.load?blend(a.load,b.load):a.load}:null};
+      if(goal&&clip.goal)scene.goals=[clip.goal];
       paint(scene,1+(at-first)/hz,reduced);
     }
     return {duration,draw,resize:paint.resize};

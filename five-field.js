@@ -194,17 +194,87 @@
     stroke('#fff',Math.max(1.35,2*g.postR*a.k));
     c.restore();
   }
+  // The recorded poses already include the run-out after crossing the
+  // line. Add only the steps taken in celebration, in pitch coordinates.
+  // No state carries over between paints, including a seek in a replay.
+  function afterGoal(s){
+    const g=window.PitchScale,m=g.unit,t=s.phaseTime||0;
+    const goal=s.goals?.at(-1),dir=s.scorer?-1:1,x=s.scorer?g.left:g.right;
+    const ease=u=>u*u*(3-2*u);
+    const players=s.players.map(p=>({...p}));
+    const attackers=players.filter(p=>p.team===s.scorer);
+    // Estimate where the existing deceleration will finish, so the other
+    // runners aim for a stable point even while the scorer is slowing down.
+    const stop=p=>{
+      const vx=p.vx||0,vy=p.vy||0,dt=Math.hypot(vx,vy)/(21*m);
+      return {x:clamp(p.x+vx*dt,g.left+1,g.right-1),y:clamp(p.y+vy*dt,g.top+1,g.bottom-1)};
+    };
+    const distance=p=>{const q=stop(p);return Math.hypot(q.x-x,q.y-g.mid)};
+    const hero=(!goal?.own&&attackers.find(p=>p.num===goal?.num))||
+      attackers.filter(p=>!p.gk).sort((a,b)=>distance(a)-distance(b))[0];
+    if(!hero)return s;
+    const start=stop(hero),end={x:clamp(start.x+dir*1.25*m,g.left+1,g.right-1),
+      y:start.y+(start.y>g.bottom-3*m?-1.55:1.55)*m};
+    function stride(q,dx,dy,delay,span){
+      const u=clamp((t-delay)/span,0,1),k=ease(u),v=6*u*(1-u)/span;
+      const length=Math.hypot(dx,dy);
+      if(!u||!length)return;
+      q.x=clamp(q.x+k*dx,g.left+1,g.right-1);
+      q.y=clamp(q.y+k*dy,g.top+1,g.bottom-1);
+      q.vx=(q.vx||0)+v*dx;q.vy=(q.vy||0)+v*dy;
+      q.speed=Math.min(1,Math.hypot(q.vx,q.vy)/(7.6*m));
+      q.step=(q.step||0)+Math.PI*k*length/(.72*m+.185*length/span);
+      const heading=Math.atan2(q.dy,q.dx),turn=Math.atan2(dy,dx)-heading;
+      const a=heading+ease(clamp(u*2.2,0,1))*Math.atan2(Math.sin(turn),Math.cos(turn));
+      q.dx=Math.cos(a);q.dy=Math.sin(a);
+    }
+    stride(hero,end.x-start.x,end.y-start.y,.12,1.06);
+    for(const q of players){
+      const win=q.team===s.scorer,lead=q===hero,offset=((q.slot||0)*7+q.team)%5;
+      const delay=lead?.12:q.gk?.61:.2+.067*offset;
+      const reaction=clamp((t-delay)/(lead?.36:.54),0,1);
+      const pose=q.goalPose={reaction,outcome:win?1:-1,goalAge:t,hero:lead,
+        dive:q.dive,trap:q.trap,age:q.saveAge};
+      if(q.gk&&!win&&q.dive){
+        pose.landing=ease(clamp((t-.05)/.31,0,1));
+        pose.dive=q.dive+.25*Math.sin(Math.PI*q.dive)*pose.landing;
+      }
+      if(!win||q.gk)continue;
+      if(lead){pose.goalLook=Math.atan2(q.dy,q.dx);continue}
+      const from=stop(q),dx=end.x-from.x,dy=end.y-from.y,r=Math.hypot(dx,dy);
+      const distance=Math.min(4.7*m,Math.max(0,r-1.28*m))*ease(clamp((21-r/m)/7,0,1));
+      pose.goalLook=Math.atan2(dy,dx);
+      if(!distance)continue;
+      pose.join=true;
+      stride(q,dx*distance/r,dy*distance/r,delay,1.15+.04*offset);
+    }
+    return {...s,players,owner:null,user:players[s.players.indexOf(s.user)],goalHero:hero,goalSource:s};
+  }
   window.makeFiveField=(canvas,kid)=>{
     const cam=window.Broadcast.create(canvas,kid,true),pt=cam.pt;
-    let finish,lastTime=0;
+    let finish,lastTime=0,lastGoal;
     function draw(s,t,reduceMotion,closing){
-      if(!closing){lastTime=t;finish=null}
+      if(!closing){
+        lastTime=t;finish=null;
+        // A late goal can run straight into the final whistle without a
+        // kick-off. Keep that last composition until the closing shot
+        // takes over instead of restoring the on-field coordinates.
+        if(!reduceMotion&&s.phase==='end'&&lastGoal?.goalSource===s)s=lastGoal;
+        else{
+          lastGoal=null;
+          if(!reduceMotion&&s.eleven&&s.phase==='goal'&&s.players?.length&&!s.drill){
+            s=afterGoal(s);
+            if(!s.replay&&s.goalHero)lastGoal=s;
+          }
+        }
+      }
       const b=s.ball,p=s.user,aim=s.aim,hint=s.hint,f=s.flight;
       const receiver=aim?.receiver||f?.receiver||hint?.receiver;
       const penalty=s.setPiece?.kind==='penalty';
       const live=!closing&&['play','ready','restart'].includes(s.phase);
       const c=cam.begin(s,t,reduceMotion,s.phase==='goal'?s.phaseTime:-1,closing);
       if(reduceMotion)t=0;
+      else if(s.goalHero)t=s.phaseTime;
       if(s.eleven){
         goal(c,pt,s,0,reduceMotion,cam.lens.height);goal(c,pt,s,1,reduceMotion,cam.lens.height);
       }
@@ -243,7 +313,14 @@
         }
       }
       cam.players(s,t,p,live,q=>{
-        if(closing)return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive};
+        if(closing){
+          if(q.goalPose&&closing.elapsed<.4){
+            const fade=1-closing.elapsed/.4;
+            return {...q.goalPose,reaction:fade*q.goalPose.reaction,goalAge:q.goalPose.goalAge+closing.elapsed};
+          }
+          return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive};
+        }
+        if(q.goalPose)return q.goalPose;
         if(s.eleven&&s.phase==='goal'){
           const delay=(q.gk?.58:.12)+.04*((q.slot*3+q.team)%6);
           return {reaction:clamp((s.phaseTime-delay)/.48,0,1),outcome:q.team===s.scorer?1:-1,
@@ -280,19 +357,21 @@
       if(!finish||finish.match!==s){
         const {zoom,x,y,height}=cam.lens;
         const winner=s.score[0]===s.score[1]?null:Number(s.score[1]>s.score[0]);
+        const start=!reduced&&lastGoal?.goalSource===s?lastGoal:s;
         // Favour a nearby winner without cutting across the whole pitch.
         const cost=p=>{
-          const q=pt(p),favoured=winner===null?p===s.user:p.team===winner;
+          const q=pt(p),favoured=winner===null?p===start.user:p.team===winner;
           return Math.hypot(q.x-500,(q.y-height*.46)*640/height)-(favoured?190:0);
         };
-        const subject=s.players.reduce((a,b)=>cost(a)<=cost(b)?a:b);
-        const players=s.players.map(p=>({...p}));
-        finish={match:s,eleven:s.eleven,zoom,cx:(500-x)/zoom,cy:(height/2-y)/zoom,
-          subject:players[s.players.indexOf(subject)],winner,players,ball:{...s.ball}};
+        const subject=start.players.reduce((a,b)=>cost(a)<=cost(b)?a:b);
+        const players=start.players.map(p=>({...p}));
+        finish={match:s,start,eleven:s.eleven,zoom,cx:(500-x)/zoom,cy:(height/2-y)/zoom,
+          subject:players[start.players.indexOf(subject)],winner,players,ball:{...s.ball}};
       }
       const t=reduced?0:elapsed,age=reduced?4:t,u=clamp(t/3.35,0,1);
       finish.progress=u*u*(3-2*u);
-      for(const [i,p] of s.players.entries()){
+      finish.elapsed=age;
+      for(const [i,p] of finish.start.players.entries()){
         const q=finish.players[i],stop=.24+.55*p.speed;
         const fraction=Math.min(1,t/stop),glide=stop*fraction*(1-.5*fraction);
         q.x=p.x+p.vx*glide;q.y=p.y+p.vy*glide;
@@ -306,11 +385,11 @@
         q.celebrate=age<.12&&p.celebrate;q.throwIn=age<.12&&p.throwIn;
         q.throwTime=Math.max(0,p.throwTime-age);
         q.outcome=finish.winner===null?0:p.team===finish.winner?1:-1;
-        const delay=.18+stop*.55+((p.slot*7+p.team)%5)*.075;
+        const delay=(p.goalPose?.42:.18)+stop*.55+((p.slot*7+p.team)%5)*.075;
         q.reaction=p.celebrate&&q.outcome>0?1:clamp((age-delay)/.64,0,1);
       }
       // Let a loose pass coast and an airborne ball fall to the turf.
-      const b=s.ball,f=s.flight||s.owner,ball=finish.ball;
+      const b=s.ball,f=finish.start===s?s.flight||s.owner:null,ball=finish.ball;
       const travel=Math.min(t,.92),glide=travel*(1-travel/1.84);
       ball.x=b.x+(f?.vx||0)*glide;ball.y=b.y+(f?.vy||0)*glide;
       const g=9.81*(s.eleven?window.PitchScale.unit:35);

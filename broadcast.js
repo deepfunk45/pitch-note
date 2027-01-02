@@ -130,7 +130,7 @@ window.Broadcast=(()=>{
     let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
     let height=H,close=3.7,fromX=0,fromY=0;
     let padX=W,padY=H,fitPad=1;
-    let passZoom,hold=0,flight;
+    let passZoom,hold=0,flight,celebration;
     const focus={};
     // Keep the horizontal field of view and vary the vertical one. The
     // camera, touch inverse and radar all use the same logical viewport.
@@ -360,6 +360,26 @@ window.Broadcast=(()=>{
       tx=frame(shot.cx,q.x,W,W);
       ty=frame(shot.cy,q.y+height*.06/zoom,height,H);
     }
+    // Hold the net through impact, then follow the scorer. Compose the
+    // entire move from the first frame, including any touch-pad inset.
+    // A very distant goal stays with the beaten keeper rather than
+    // panning the length of the pitch during a short celebration.
+    function goalShot(s){
+      const start=celebration;
+      const hero=project(s.goalHero);
+      const p=start.near?hero:project(s.ball);
+      const n=clamp((s.phaseTime-.31)/1.25,0,1),u=n*n*(3-2*n);
+      const targetZoom=Math.min(start.zoom*1.74,Math.max(start.zoom,close*1.65));
+      zoom=start.zoom*(targetZoom/start.zoom)**u;
+      fitPad=1;
+      function frame(origin,aim,size,span){
+        const offset=size*.5-(origin+(aim-origin)*u)*zoom;
+        const min=size-span*zoom;
+        return offset+u*((min>0?min*.5:clamp(offset,min,0))-offset);
+      }
+      tx=frame(start.cx,p.x,W,W);
+      ty=frame(start.cy,p.y-(start.near?8:4)*p.k,height,H);
+    }
     function move(s,t,reduce,shot){
       // Goal replays have their own deterministic framing. Seeking to the
       // same instant must produce the same shot regardless of frame rate.
@@ -372,8 +392,12 @@ window.Broadcast=(()=>{
       }
       if(shot&&!reduce)return closeUp(shot);
       const next=fixed||reduce?'wide':view(kid,s.eleven);
-      const reset=s!==previous||next!==mode;
-      previous=s;mode=next;
+      const source=s.goalSource||s;
+      const show=next==='follow'&&s.eleven&&s.phase==='goal'&&s.goalHero&&!s.drill;
+      const reset=source!==previous||next!==mode||!!celebration&&!show;
+      previous=source;mode=next;
+      if(reset)celebration=null;
+      if(show&&celebration){last=t;return goalShot(s)}
       const pass=full&&s.flight?.kind==='pass'?s.flight:null;
       // Kickoff idles at a lower draw rate. Time spent waiting for the
       // button is not part of the camera's first frame of motion.
@@ -382,6 +406,13 @@ window.Broadcast=(()=>{
       flight=pass;
       last=t;
       framePlay(s,dt,reset);
+      if(show){
+        const q=point(s.goalHero),z=zoom*fitPad;
+        celebration={cx:(W/2-tx*fitPad)/z,cy:(height/2-ty*fitPad)/z,zoom:z,
+          near:Math.hypot((q.x-W/2)/W,(q.y-height/2)/height)<.78&&
+            Math.hypot(s.goalHero.x-s.ball.x,s.goalHero.y-s.ball.y)<42*window.PitchScale.unit};
+        return goalShot(s);
+      }
       // Clear the touch pad immediately but release its correction slowly.
       // Keep it independent of the camera pan, including on a quick return pass.
       if(padX===W){fitPad=1;return}

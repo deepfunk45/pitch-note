@@ -26,6 +26,19 @@ window.FiveScreen=(()=>{
     '<path d="M2 4 Q24 -2 46 4 V26 Q45 41 24 52 Q3 41 2 26Z" fill="'+(side?'#ff9144':'#306bff')+'" stroke="#fff" stroke-width="2.5"/>'+
     (side?'<path d="M5 15 24 27 43 15V24L24 37 5 24Z" fill="#132346"/><circle cx="24" cy="12" r="4" fill="#fff"/>':
       '<path d="M4 21 h40v6H4z" fill="#fff"/><path d="M4 27h40l-2 6H6Z" fill="#fc4352"/><path d="m24 5 2 5 6 1-4 4 1 5-5-3-5 3 1-5-4-4 6-1Z" fill="#fff"/>')+'</svg>';
+  // Use the recorded scorer, including a shot deflected in by a keeper.
+  // The other club has numbers but no names in the home squad database.
+  function goalBanner(g,score,kid){
+    const team=g.team?'ベイシティ':'マリノス';
+    const player=!g.team&&!g.own&&Q.byNum.get(g.num);
+    const number=g.num==null?'':g.num+(kid?'ばん':'番');
+    const who=g.own?'オウンゴール':number+(player?' '+(kid?player.kana:player.name):'');
+    const say=team+'、ゴール！'+(who?who+'。':'')+'マリノス '+score[0]+' 対 '+score[1]+' ベイシティ';
+    return '<div class="xi-goal-say">'+say+'</div>'+
+      '<div class="xi-goal-card'+(g.team?' xi-goal-away':'')+'" aria-hidden="true">'+
+      '<i>'+(kid?'ゴール！':'GOAL')+'</i>'+badge(g.team)+'<b>'+team+'</b>'+
+      '<b class="xi-goal-score">'+score.join(' – ')+'</b><small>'+who+'</small></div>';
+  }
   // A small full-pitch view keeps the far side legible during a camera pan.
   function radarMarkup(s,kid){
     const g=window.PitchScale,xi=s.eleven;
@@ -295,18 +308,19 @@ window.FiveScreen=(()=>{
       const rec=Playbook.read(kid),reduced=matchMedia('(prefers-reduced-motion: reduce)');
       if(rec.sound&&!Match.enableAudio(true))rec.sound=false;
       const easy=cfg.level===0;
+      const bulletin=eleven&&!drill;
       let raf=0,paused=false,last=0,ending;
       const opening=()=>s.phase==='play'&&s.kickoffTaker===s.user;
       const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
       document.body.classList.add('match-focus');
       main.innerHTML='<div class="game-shell five-shell'+(eleven?' xi-match':'')+'"><div class="five-bar">'+
-        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="polite"><span>'+
+        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="'+(bulletin?'off':'polite')+'"><span>'+
         badge(0)+'マリノス</span><b></b><span>ベイシティ'+badge(1)+'</span></div>'+
         '<div class="five-tools">'+(eleven?'<button class="game-tool xi-camera" type="button" data-view></button>':'')+
         '<button class="game-tool" data-sound></button><button class="game-tool" data-pause aria-label="'+txt('一時停止','とめる')+'">'+icon('pause')+'</button></div></div>'+
         '<div class="five-strip"><strong></strong>'+
         (eleven?'<b class="xi-active"></b><em class="xi-cue"></em><button type="button" data-board>'+icon('field',16)+txt('配置','ならび')+'</button>':'')+
-        '<span></span></div>'+
+        '<span></span>'+(bulletin?'<div class="xi-goal" role="status" aria-atomic="true"></div>':'')+'</div>'+
         '<div class="game-card"><div class="ground"><canvas tabindex="0" aria-label="'+txt('青がマリノス。右ゴールに攻めます','あおが きみだよ。みぎに せめよう')+'"></canvas>'+
         '<div class="five-call" role="status" hidden></div></div>'+radarMarkup(s,kid)+'<div class="match-pad"></div></div>'+
         '<dialog class="five-panel" aria-labelledby="five-status"></dialog></div>';
@@ -353,6 +367,8 @@ window.FiveScreen=(()=>{
         else Match.stopWhistle();
       };
       const call=$('.five-call'),score=$('.five-score b'),time=$('.five-clock b'),half=$('.five-clock span');
+      const banner=bulletin&&$('.xi-goal');
+      let shownGoal=null;
       const player=$('.five-strip strong'),status=$('.five-strip span');
       const active=$('.xi-active'),cue=$('.xi-cue');
       const pending={pass:txt('ダイレクトパス','すぐ パス'),through:txt('ダイレクトスルー','すぐ スルー'),
@@ -428,6 +444,14 @@ window.FiveScreen=(()=>{
           easy&&s.possession&&s.phase==='play'&&!s.press&&!s.contain&&!s.target&&!s.input.x&&!s.input.y?txt('守備サポート中','いっしょに まもる'):'';
         const guidance=help||(loose?txt('こぼれ球を拾おう','ボールを とろう'):s.possession?txt('← 守備','← まもる'):txt('攻撃 →','せめる →'));
         const goal=s.phase==='goal',restart=s.phase==='restart';
+        // Mount once per goal so repainting never restarts the entrance
+        // or announces it again. Follow the match clock through pauses.
+        const news=banner&&goal?s.goals.at(-1):null;
+        if(banner&&news!==shownGoal){
+          shownGoal=news;
+          banner.parentNode.classList.toggle('goal-strip',!!news);
+          banner.innerHTML=news?goalBanner(news,s.score,kid):'';
+        }
         const piece=s.setPiece;
         const foul=restart&&piece&&!piece.boundary;
         const label=foul?(piece.team?'マリノス':'ベイシティ')+'　'+(piece.kind==='indirect'?
@@ -458,15 +482,15 @@ window.FiveScreen=(()=>{
         if(eleven)cue.classList.toggle('xi-range',!!range);
         const emphasis=intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':'';
         if(status.dataset.cue!==emphasis)status.dataset.cue=emphasis;
-        call.hidden=stripOnly||!label;call.classList.toggle('major',goal||restart);
+        call.hidden=!!news||stripOnly||!label;call.classList.toggle('major',goal||restart);
         call.classList.toggle('offence',!!foul);
-        call.classList.toggle('goal-ribbon',goal);
-        call.classList.toggle('goal-away',goal&&!!s.scorer);
+        call.classList.toggle('goal-ribbon',goal&&!news);
+        call.classList.toggle('goal-away',goal&&!news&&!!s.scorer);
         if(foul){
           const line=piece.kind==='indirect'?(piece.team?'ベイシティ':'マリノス')+'　'+restartName(piece):
             calls[piece.reason]+' → '+restartName(piece)+(piece.recalled?txt('に戻る','に もどる'):'');
           if(call.textContent!==label+line)call.innerHTML='<strong>'+label+'</strong><small>'+line+'</small>';
-        }else update(call,label);
+        }else update(call,news?'':label);
         draw(s,ms*.001,reduced.matches);
         updateRadar(ms);
       }
@@ -608,7 +632,7 @@ window.FiveScreen=(()=>{
           }
           s.events.length=0;
           // Poll inputs every frame, even when only the idle poses are moving.
-          if((!opening()&&!waitingForCross())||s.aim||ms-lastPaint>=65){
+          if((!opening()&&!waitingForCross())||s.aim||shownGoal||ms-lastPaint>=65){
             paint(ms);lastPaint=ms;
           }
           if(s.phase==='half'||s.phase==='end')panel();

@@ -344,7 +344,7 @@
   function divePose(x,y,height,p,home,pose){
     const depth=pose.depth||.9,skew=pose.skew||0;
     const lateral=(y+height)/depth,forward=(x-lateral*skew)*home;
-    const land=smooth((25-forward)/65);
+    const land=Math.max(smooth((25-forward)/65),pose.landing||0);
     const read=clamp((p.vy||0)*.73,-20,20)*smooth((forward-10)/74);
     const aim=clamp((lateral+read)/48,-1,1);
     const reach=home*(.88-.39*Math.abs(aim));
@@ -358,7 +358,7 @@
     const shift=10+7*land,span=Math.sqrt(Math.max(140,22*22-(chest-waist)**2));
     const hip=ground(shift,0,waist),neck=ground(shift+span,0,chest);
     const target=ground(shift+span+29,0,hand);
-    const high=smooth((height-46)/24)*(1-smooth(-forward/40))*(1-smooth((forward-25)/64));
+    const high=smooth((height-46)/24)*(1-smooth(-forward/40))*(1-smooth((forward-25)/64))*(1-(pose.landing||0));
     if(high){
       const catchPose=savePose(x,y,height);
       if(high===1)return catchPose;
@@ -482,14 +482,21 @@
     // Ease out of the ready stance after the whistle. Defeated players
     // fold at the hips, others catch their breath or salute the stand.
     const reaction=smooth(pose.reaction||0);
-    const bow=pose.outcome<0?reaction*(.77+.11*(num%3)):0;
+    const goal=pose.goalAge!=null,hero=pose.hero,age=pose.goalAge;
+    // One short jump from the scorer. Load the legs on the last step,
+    // tuck the knee in flight and compress again on landing.
+    const flight=hero?clamp((age-.57)/.46):0,leap=4*flight*(1-flight);
+    const dip=hero?Math.sin(Math.PI*clamp(age<.8?(age-.34)/.23:(age-1.03)/.27))**2:0;
+    const sink=goal&&gk&&pose.outcome<0?6*smooth((age-.32)/.4):0;
+    const dismay=goal&&!gk&&pose.outcome<0&&id%3===1;
+    const bow=pose.outcome<0?reaction*(dismay?.14:.77+.11*(num%3)):0;
     const salute=pose.outcome>0?reaction:0;
     const stance=gk ? (.32+ready*.68)*(1-reaction) : load*.36+meet*.3;
     const strideSpeed=pose.receive!=null ? .18 : .29-.11*meet-.17*mark;
     const action=kick&&p.strike?strikePose(p,kick,eleven,dx,dy):null;
     const footSide=action?.side||1;
     const strike=action?.weight??kick;
-    const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-strike)*(1-overhead)*(1-lunge);
+    const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-strike)*(1-overhead)*(1-lunge)*(1-leap);
     const phase=p.step||0,wave=Math.sin(phase);
     // Project actual momentum onto the facing axes. A change of direction
     // starts with a braking step, often sideways or backwards, while the
@@ -525,7 +532,7 @@
     // The impact height distinguishes a stooping header from a jumping
     // one. Fold the knees for a low ball and land both feet after a rise.
     const rise=action?nod*action.rise:0;
-    const jump=cheer&&t?Math.max(0,Math.sin(t*8+num))*7:Math.max(0,rise);
+    const jump=cheer&&t?Math.max(0,Math.sin(t*8+num))*7:Math.max(0,rise)+9.8*leap;
     const breath=t ? .35*Math.sin(t*3+num) : 0;
     const bounce=run*(.8+.65*speed)*((1-quick)*Math.cos(2*phase-1.47)+quick*.56*Math.cos(4*phase-1.47));
     // A small shift of weight keeps stationary teammates from all holding
@@ -533,11 +540,11 @@
     const still=cheer||contact?0:1-clamp(run+strike+swing+windup+trap+dive+overhead+lunge+stumble);
     const rest=still*Math.sin(.84*t+num*1.76+team);
     const hipHeight=34+bounce*(1-.29*jog-.33*stop)+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
-      1.7*drive-4.3*stop-1.8*bank*bank-
+      1.7*drive-4.3*stop-1.8*bank*bank-4.4*dip-sink-
       2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*3:0)-2*nod-3.5*mark;
     const style=(id%5-2)*.5;
     const lean=1.8+rest*1.1+run*(1.8+(3.3+.73*style)*speed)+stance*3+windup*4.5+(action?action.lean*strike:-5*swing)+
-      6.3*pitch+1.5*drive-1.95*jog+.35*sprint-.6*support*support+
+      6.3*pitch+1.5*drive-1.95*jog+.35*sprint-.6*support*support+3.4*dip-1.9*leap+
       overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute-6*brake+7*stumble+mark*(3.1-1.6*run);
     const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing+mark*turn*3.2+.95*quick*run*Math.sin(2*phase)
       +1.65*support+1.45*bank;
@@ -589,8 +596,12 @@
     // Check the passing lane between strides. Tie a glance to distance,
     // so a stopped player or a paused replay never keeps turning his head.
     const check=scan?run*(1-mark)*smooth((Math.cos(phase*.39+id*1.6)-.05)/.86):0;
-    const gaze=heading+(scan?clamp(look,-1.22,1.22)*(1-.16*speed-.63*check)*smooth((Math.PI-Math.abs(look))/.47):
+    let gaze=heading+(scan?clamp(look,-1.22,1.22)*(1-.16*speed-.63*check)*smooth((Math.PI-Math.abs(look))/.47):
       clamp(look,-.86,.86)*(ball||tossing||cheer?0:gk?.46:.82-.38*speed));
+    if(pose.goalLook!=null){
+      const angle=pose.goalLook-heading;
+      gaze+=reaction*(heading+clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-1.2,1.2)-gaze);
+    }
     const gx=Math.cos(gaze),gy=Math.sin(gaze);
     let skull=offset(neck,(neck.x-hip.x)*.17+gx*1.27+dx*bow*3,-6.1+gy*.5+trap*1.3+overhead*.5+bow*3);
     const span=save?Math.hypot(neck.x-hip.x,neck.y-hip.y)||1:1;
@@ -627,13 +638,13 @@
       const hitting=side===footSide;
       // Recover the heel higher under the hips at speed. Lower and widen
       // the recovery step to regain balance when slowing or changing lane.
-      const lift=jump+run*foot.lift*(shuffle?.24:1-.62*brake)*
+      const lift=jump+leap*(side>0?11:3)+run*foot.lift*(shuffle?.24:1-.62*brake)*
         (1-.25*jog+.19*sprint-.28*stop)+(side===trapSide?trap*2:0)+
         (hitting?strikeLift+windup*12+lunge*1.3:0);
       const stagger=(num%5-2)*.5;
       const spread=5.5+stance*4.8-(shuffle?.4:2.6)*run+stagger*.51*(1-run)+overhead*1.1+
         3.25*mark+4.65*sideStep;
-      let travel=run*foot.travel*along+side*Math.abs(turn)*5+
+      let travel=run*foot.travel*along+leap*(side>0?9:-7)+side*Math.abs(turn)*5+
         (hitting?-16*windup+24*lunge:1.7*windup-15*lunge);
       let lateral=side*spread+turn*foot.travel+side*foot.curl*(4*stop+5*Math.abs(bank));
       if(action&&!action.header){
@@ -754,7 +765,28 @@
       let elbow=offset(shoulder,upper.x,upper.y);
       let wrist=offset(elbow,lower.x,lower.y);
       let fist=offset(wrist,.26*lower.x,.26*lower.y-.74*run);
-      if(salute){
+      if(goal&&salute){
+        // Open both arms on the run. The scorer drives a fist up opposite
+        // the raised knee, then pulls it down into the landing.
+        const pump=hero?smooth((age-.36)/.35)*(1-smooth((age-.85)/.32)):0;
+        const wave=Math.sin(age*5.3+id);
+        const signal=side===(id%2?1:-1);
+        const angle=hero?(side<0?1.52+1.2*pump:1.38-.39*pump):
+          pose.join?1.43+.16*wave+(signal?.27:0):signal?2.24+.24*wave:.64;
+        const fore=hero?(side<0?2.14+1.13*pump:1.69-.24*pump):
+          pose.join?1.7+(signal?.54:.08):signal?2.9+.32*wave:1.18;
+        // Foreshorten the span as the runner turns through a side view.
+        const outward=-side*clamp(Math.sin(heading+dx*.42)*1.85,-1,1);
+        const raise=(joint,a,len)=>offset(joint,outward*Math.sin(a)*len,Math.cos(a)*len);
+        elbow=mid(elbow,raise(shoulder,angle*salute,11),salute);
+        wrist=mid(wrist,raise(elbow,fore*salute,10),salute);
+        fist=mid(fist,raise(wrist,fore*salute,3.1),salute);
+      }else if(dismay&&reaction){
+        const outward=front>0?-side:side;
+        elbow=mid(elbow,offset(shoulder,outward*10,-3),reaction);
+        fist=mid(fist,offset(skull,outward*4.8,-1),reaction);
+        wrist=mid(elbow,fist,.78);
+      }else if(salute){
         // A staggered lift with a short fist pump. Swing the joints through
         // arcs so the upper arm and forearm retain their lengths.
         const pulse=Math.sin(5*t+num+side*.4);

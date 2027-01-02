@@ -248,7 +248,17 @@ window.Five=(()=>{
       }
     }
     s.kickoffWing=s.kickoffTaker=null;s.defence=null;
-    if(s.eleven)s.previousPass=!restart&&f?.kind==='pass'&&f.from.team===p.team?f.from:null;
+    if(s.eleven){
+      s.previousPass=!restart&&f?.kind==='pass'&&f.from.team===p.team?f.from:null;
+      // Count two completed ground passes, never an aim preview or a
+      // deflection. Kick-off resets the history and can start a new pair.
+      if(s.level===1){
+        const last=s.shortPass,from=s.previousPass;
+        s.shortPass=from&&!p.team&&old===0&&!s.drill&&!p.gk&&!from.gk&&
+          from!==p&&f.receiver===p&&!f.restart&&!f.loft&&!f.through?
+          {from,to:p,returned:last?.from===p&&last.to===from}:null;
+      }
+    }
     p.tackle=p.recover=p.kick=0;
     p.trap=restart?0:1;
     p.touchX=s.ball.x-p.x;p.touchY=s.ball.y-p.y;
@@ -341,6 +351,11 @@ window.Five=(()=>{
     const forward=(assist||standard)&&mag>.2&&ux/mag>.9;
     const directed=mag>.2&&(!forward||s.teams[0].some(q=>
       !q.gk&&q.x>carrier.x+.65*pitch.unit&&!window.Referee.isOffside(s,carrier,q)));
+    // A → B → A has already worked. If holding forward now leaves no
+    // forward outlet, look for a third player while there is time to turn.
+    const rotate=standard&&forward&&!directed&&s.shortPass?.returned&&
+      s.shortPass.to===carrier&&!s.teams[1].some(e=>!e.gk&&dist(e,carrier)<2.5*pitch.unit);
+    let third,other=-Infinity;
     let best=-Infinity,pick;
     for(const q of s.teams[carrier.team]){
       if(q===carrier||s.eleven&&(assist||forward||!directed)&&window.Referee.isOffside(s,carrier,q))continue;
@@ -358,11 +373,21 @@ window.Five=(()=>{
         (Math.abs(carrier.y-mid)-Math.abs(q.y-mid))*.16:0;
       const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
         -(blocked?95:0)-repeat+switchSide-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
+      // Keep the original choice if either the lane to feet or the
+      // runner's next stride is covered, or if it costs too much ground.
+      if(rotate&&q!==s.previousPass&&value>other&&!q.gk&&q.recover<=0&&
+         dx>-9*pitch.unit&&d<24*pitch.unit){
+        const x=q.x+q.vx*.33,y=q.y+q.vy*.33;
+        if(lane(s,q.x,q.y)>2.4*pitch.unit&&lane(s,x,y)>2.4*pitch.unit&&
+           !s.teams[1].some(e=>Math.hypot(x-e.x,y-e.y)<3*pitch.unit)){
+          other=value;third=q;
+        }
+      }
       // Near-symmetric routes can trade places by a fraction of a point
       // on alternate footfalls. Keep a neutral recommendation stable.
       if(value>best+(s.eleven&&easy&&!directed?.5:0)){pick=q;best=value}
     }
-    return pick;
+    return third&&pick===s.previousPass&&best-other<3?third:pick;
   }
   // A neutral cross from the flank looks for a central runner. Elsewhere
   // prioritise a free, distant teammate. A directed pass follows the stick.
