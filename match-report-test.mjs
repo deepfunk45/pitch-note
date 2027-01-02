@@ -113,6 +113,11 @@ globalThis.DOMPoint=class{
 for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0,1,3]){
   const shotLog=[{team:1,num:10,x:168,y:344},{team:0,num:9,x:832,y:344,goal:true},
     {team:0,num:40,x:832,y:344}].slice(0,n);
+  if(n===3){
+    shotLog[1].route={lead:[680,313,720,340],ball:[850,344,916,344],clock:29,added:0};
+    shotLog[2].route={lead:[],ball:[870,355],clock:60,added:1};
+    if(eleven){shotLog[1].route.speed=91;shotLog[2].route.speed=102}
+  }
   const s={shotLog,eleven,score:[+(n>1),0],goals:n>1?[{team:0,clock:30,num:9}]:[],
     stats:[0,1].map(team=>({shots:shotLog.filter(p=>p.team===team).length,time:25,saves:0,completed:0,passes:0,lofts:0,fouls:0}))};
   const modal=new Node(),root=new Node(),ctrl=new AbortController();
@@ -126,6 +131,10 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   if(n<2){ctrl.abort();continue}
   assert.match(html,/data-index="1"/);
   assert.match(html,/class="ft-scored"/);
+  assert.match(html,/class="ft-lead"/);
+  assert.match(html,/class="ft-flight"/);
+  assert.match(html,/>0:29</);
+  assert.equal(html.includes('91 km/h'),eleven);
   const map=modal.querySelector('.ft-report').querySelector('.ft-map');
   const row=map.querySelector('.ft-attempts'),pitch=map.querySelector('svg');
   const caption=map.querySelector('.ft-selection'),cursor=map.querySelector('.ft-target');
@@ -134,10 +143,16 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   step.dataset.ftShot='1';step.focus();row.dispatchEvent(new Event('click'));
   assert.equal(row.dataset.index,'2');assert.equal(focus,step);
   assert.match(caption.innerHTML,/>40<\/span>/);
+  const path=map.querySelector('.ft-trace'),meta=map.querySelector('.ft-trace-info');
+  assert(!path.innerHTML.includes('ft-lead'));
+  assert(path.innerHTML.includes('ft-flight'));
+  assert(meta.innerHTML.includes('1:00 +1'));
+  assert.equal(meta.innerHTML.includes('102 km/h'),eleven);
   assert.equal(caption.innerHTML.includes('10.5m'),eleven);
   assert.equal(cursor.transform,'translate(378 136)');
   row.dispatchEvent(new Event('click'));assert.equal(row.dataset.index,'0');
   assert.match(caption.innerHTML,/ベイシティ/);
+  assert.equal(path.innerHTML,'');assert.equal(meta.innerHTML,'');
   const key=Object.assign(new Event('keydown',{cancelable:true}),{key:'ArrowLeft'});
   row.dispatchEvent(key);assert(key.defaultPrevented);assert.equal(row.dataset.index,'2');
   pitch.getScreenCTM=()=>({a:.5,d:.5,e:80,f:35});
@@ -147,6 +162,7 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   assert.equal(cursor.transform,'translate(42 136)');
   tap(269);assert.equal(row.dataset.index,'1');
   assert.match(caption.innerHTML,/ゴール！/);
+  assert(path.innerHTML.includes('ft-lead')&&meta.innerHTML.includes('0:29'));
   ctrl.abort();tap(101);assert.equal(row.dataset.index,'1');
   assert.equal(JSON.stringify(s),before);
 }

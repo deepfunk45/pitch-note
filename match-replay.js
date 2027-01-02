@@ -46,6 +46,34 @@ window.MatchReplay=(()=>{
         receiver:s.players.indexOf(f.receiver),elapsed:f.elapsed,duration:f.duration,
         vx:f.vx,vy:f.vy,loft:f.loft}:null};
   }
+  // The report can show a short path for every attempt, even if another
+  // stop was picked for the video. Keep no references to the pose buffer
+  // and never write into the match simulation or the shot log.
+  const routes=new WeakMap();
+  const point=b=>[Math.round(b.x),Math.round(b.y)];
+  function buildUp(s,frames,squad,shot){
+    const before=[],now=s.clock+s.addedTime;
+    let next=now,prior=null;
+    for(let i=frames.length-1;i>=0&&before.length<80;i--){
+      const pose=frames[i];
+      if(pose.squad!==squad||now-pose.matchTime>3)break;
+      const team=pose.flight==='pass'?pose.team:pose.squad[pose.owner]?.team;
+      if(team!==shot.team)break;
+      // Include changes of possession within the same team so the corner
+      // of a one-touch combination does not get rounded off.
+      if(pose.matchTime<=next||pose.owner!==prior){
+        before.push(...point(pose.ball));
+        next=pose.matchTime-.1;prior=pose.owner;
+      }
+    }
+    // Samples above are in reverse order; keep each x/y pair intact.
+    const lead=[];
+    for(let n=before.length;n;n-=2)lead.push(before[n-2],before[n-1]);
+    const path={lead,ball:[],clock:Math.floor(s.clock),added:Math.floor(s.addedTime||0)};
+    if(s.eleven&&Number.isFinite(s.lastShotKmh))path.speed=s.lastShotKmh;
+    routes.set(shot,path);
+    return path;
+  }
   function recorder(s){
     // Indexes into the pose buffer are valid for exactly one lineup.
     // Take a fresh snapshot only on a roster change and keep old clips intact.
@@ -56,7 +84,20 @@ window.MatchReplay=(()=>{
       squad=s.players.map(({num,slot,gk,team,eleven,reach})=>({num,slot,gk,team,eleven,reach}));
     }
     const clips=new Map();
-    let at=0,frames=[],lastFlight,lastOwner,active;
+    let at=0,frames=[],lastFlight,lastOwner,active,route;
+    function followShot(){
+      if(!route)return;
+      const {flight,path,shot}=route;
+      // Never extend the line to an intended target, the next player or
+      // the ball's reset position after a whistle. Stop at actual contact.
+      const live=s.phase==='play'&&s.flight===flight&&flight.kind==='shot';
+      const goal=s.phase==='goal'&&shot.goal;
+      if((live&&at>=route.next||goal)&&path.ball.length<96){
+        path.ball.push(...point(s.ball));
+        route.next=at+8;
+      }
+      if(!live||path.ball.length>=96)route=null;
+    }
     // Keep one standout stop per keeper, in match order. Share the same
     // immutable pose samples as goal clips, never the rolling frame array.
     const saves=[],ranks=[-1,-1];
@@ -93,6 +134,7 @@ window.MatchReplay=(()=>{
       if(stopped){pending.frames.push(sample(s,at,squad));keep()}
     }
     function tick(){
+      followShot();
       const goal=s.phase==='goal';
       const stopped=s.phase!=='play'||s.kickoffTaker||s.setPiece;
       trackSave(stopped);
@@ -124,6 +166,7 @@ window.MatchReplay=(()=>{
           const p=s.flight.from,shot=s.shotLog?.at(-1);
           if(shot&&p&&p.team===shot.team&&p.num===shot.num){
             pose.release={x:shot.x,y:shot.y,team:p.team,num:p.num};
+            route={shot,flight:s.flight,path:buildUp(s,frames,squad,shot),next:at+8};
             if(s.eleven&&Number.isFinite(s.lastShotKmh))pose.release.speed=s.lastShotKmh;
           }
         }
@@ -307,5 +350,5 @@ window.MatchReplay=(()=>{
     }
     return {duration,draw,resize:paint.resize,dispose:paint.dispose};
   }
-  return {recorder,player,timeline};
+  return {recorder,player,timeline,route:shot=>routes.get(shot)};
 })();

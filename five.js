@@ -455,7 +455,34 @@ window.Five=(()=>{
     s.addedTime=0;s.lastPlay=null;
     phase(s,'play');message(s,'whistle');
   }
-  function outlet(s,carrier,v,standard){
+  // Estimate a moving defender's nearest approach to a neutral ground
+  // pass. Use the same point in front of the receiver as the actual kick.
+  // Limit the look-ahead to a stride or two. Do not read opponent targets.
+  function crossing(s,q,power){
+    const b=s.ball,m=pitch.unit;
+    const t=Math.max(Math.min(.39,dist(q,b)/440),Math.hypot(q.vx,q.vy)/(2*pace(8)));
+    const dx=clamp(q.x+t*q.vx,91,909)-b.x,dy=clamp(q.y+t*q.vy,pitch.top+6,pitch.bottom-6)-b.y;
+    const d=Math.hypot(dx,dy);
+    if(d<5*m)return 0;
+    const speed=pace(passPace(s,d/m,power,false)),vx=dx*speed/d,vy=dy*speed/d;
+    let risk=0;
+    for(const e of s.teams[1]){
+      if(e.gk||e.recover>0)continue;
+      const x=e.x-b.x,y=e.y-b.y,u=vx-e.vx,v=vy-e.vy;
+      // Start with closest approach at release speed, then account for
+      // rolling resistance as the ball travels over the grass.
+      const time=(x*u+y*v)/(u*u+v*v||1);
+      if(time<.12||time>Math.min(.94,d/speed)||Math.hypot(x-time*u,y-time*v)>5*m)continue;
+      const at=window.BallPhysics.ground(b,{vx,vy},time);
+      const gap=Math.hypot(at.x-e.x-time*e.vx,at.y-e.y-time*e.vy)/m;
+      // Static markers already count in the original lane cost. Only
+      // add risk for the space an opponent is actively closing.
+      const gain=(Math.hypot(at.x-e.x,at.y-e.y)/m-gap);
+      risk=Math.max(risk,clamp((3.6-gap)/2.3,0,1)*clamp(gain/1.4,0,1));
+    }
+    return risk;
+  }
+  function outlet(s,carrier,v,standard,watch){
     const easy=!carrier.team&&s.level===0;
     const ux=v?.x||0,uy=v?.y||0,mag=Math.hypot(ux,uy);
     const assist=s.eleven&&easy&&!s.setPiece&&!s.kickoffTaker&&!s.drill;
@@ -481,6 +508,7 @@ window.Five=(()=>{
         const t=clamp(((e.x-carrier.x)*dx+(e.y-carrier.y)*dy)/(d*d),0,1);
         risk+=Math.max(0,(s.eleven?36:72)-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
       }
+      if(watch!=null)risk+=18*crossing(s,q,watch);
       const blocked=easy&&(!directed||forward)&&lane(s,q.x,q.y)<(s.eleven?15:34);
       // Do not keep recommending the same two players exchanging backward
       // passes on a crowded flank when there is another open lane.
@@ -948,7 +976,9 @@ window.Five=(()=>{
     // On a throw prefer a player within the thrower's actual range.
     if(!q&&s.eleven&&!loft&&(throwing||s.setPiece?.kind==='corner')&&Math.hypot(v?.x||0,v?.y||0)<.2)
       q=s.teams[p.team].filter(t=>t!==p&&!t.gk).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-    if(!q)q=loft?highOutlet(s,p,v,power):outlet(s,p,v,standard);
+    const watch=s.eleven&&s.level===2&&!p.team&&kind==='pass'&&!receiver&&
+      Math.hypot(v?.x||0,v?.y||0)<=.2&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&!s.ballControl?.corner;
+    if(!q)q=loft?highOutlet(s,p,v,power):outlet(s,p,v,standard,watch?power:null);
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
     let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);

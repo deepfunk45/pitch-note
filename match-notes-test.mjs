@@ -26,6 +26,17 @@ for(const kid of [true,false]){
   assert.equal(loaded.note.goals.length,s.goals.length);
   assert.equal(loaded.note.stats[1].completed,s.stats[1].completed);
   assert.equal(loaded.note.light,2);
+  const recorded=loaded.note.shots.find(p=>p.route);
+  assert(recorded?.route.ball.length);
+  assert.equal(Number.isFinite(recorded.route.speed),size===11);
+  for(const change of [{ball:[1]},{lead:[0,641]},{lead:['<',0]},{speed:'bad'},{added:-1},{clock:NaN}]){
+    const broken=structuredClone(loaded);
+    Object.assign(broken.note.shots.find(p=>p.route).route,change);
+    assert(!M.valid(broken));
+  }
+  const legacy=structuredClone(loaded);
+  for(const shot of legacy.note.shots)delete shot.route;
+  assert(M.valid(legacy));
   const data=structuredClone(M.select(replay));
   const {clips,saves}=M.unpack(loaded,kid,data);
   assert(clips.size<=1&&saves.length<=1);

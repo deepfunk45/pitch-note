@@ -162,6 +162,31 @@ dialog.ft-screen::backdrop{background:transparent}
 .ft-map .scored{stroke:white;stroke-width:3.5}
 .ft-map .ft-target{fill:none;pointer-events:none}
 .ft-map:has([data-ft-shot])>svg :is(.home,.away){cursor:pointer}
+.ft-trace{pointer-events:none;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.ft-trace .ft-lead{color:#93fff5}
+.ft-trace .ft-flight{color:#ffe768}
+.ft-trace .ft-shadow{stroke:#052334;stroke-width:7}
+.ft-trace .ft-segment{stroke:currentColor;stroke-width:3.8}
+.ft-trace circle{fill:currentColor;stroke:#072338;stroke-width:2}
+.ft-trace-info:empty{display:none}
+.ft-trace-key{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 12px;
+  min-height:21px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums
+}
+.ft-trace-key time,.ft-kmh{font:italic 800 14px Arial,sans-serif;color:#fff}
+.ft-before{color:#93fff5}.ft-after{color:#ffe768}
+.ft-before:before,.ft-after:before{
+  display:inline-block;content:"";width:13px;border-top:3px solid currentColor;vertical-align:middle;margin-right:4px
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes ft-route{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  .ft-trace .ft-segment{stroke-dasharray:1;animation:ft-route .55s ease-out both}
+  .ft-trace .ft-lead+.ft-flight .ft-segment{animation-delay:.48s}
+}
+@media(max-width:370px),(max-height:540px){
+  .ft-trace-key{font-size:11px;gap:1px 7px}
+  .ft-trace-key time,.ft-kmh{font-size:12px}
+}
 .ft-attempts{
   display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;margin:7px auto 3px;
   width:min(100%,380px);font-variant-numeric:tabular-nums;line-height:1.25

@@ -6,7 +6,12 @@ window.MatchNotes=(()=>{
   const whole=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
   const range=(n,max)=>Number.isFinite(n)&&n>=0&&n<=max;
   const validScorer=p=>p&&whole(p.team,1)&&whole(p.num,99)&&range(p.clock,10000)&&whole(p.added,1000);
-  const validShot=p=>p&&whole(p.team,1)&&whole(p.num,99)&&range(p.x,1000)&&range(p.y,640);
+  const pairs=(a,max)=>Array.isArray(a)&&a.length<=max&&a.length%2===0&&
+    a.every((n,i)=>whole(n,i%2?640:1000));
+  const validRoute=a=>a&&whole(a.clock,10000)&&whole(a.added,1000)&&
+    (a.speed==null||whole(a.speed,500))&&pairs(a.lead,80)&&pairs(a.ball,96);
+  const validShot=p=>p&&whole(p.team,1)&&whole(p.num,99)&&range(p.x,1000)&&range(p.y,640)&&
+    (p.route==null||validRoute(p.route));
   const bounded=(list,max,test)=>Array.isArray(list)&&list.length<=max&&list.every(test);
   function valid(row){
     const a=row?.note;
@@ -21,7 +26,14 @@ window.MatchNotes=(()=>{
     const id=window.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.round(performance.now()*100);
     const stats=s.stats.map(t=>Object.fromEntries(fields.map(k=>[k,t[k]??0])));
     return {v:1,id,stats,drill:Number(drill),light:cfg.lighting??0,render:cfg.renderer??0,
-      shots:s.shotLog.map(({x,y,num,team,goal,chip})=>({x,y,num,team,goal:!!goal,chip:!!chip})),
+      shots:s.shotLog.map((shot,i)=>{
+        const {x,y,num,team,goal,chip}=shot,row={x,y,num,team,goal:!!goal,chip:!!chip};
+        // Keep old notes readable and put a bound on the storage per game.
+        const route=window.MatchReplay?.route?.(shot);
+        if(i>=s.shotLog.length-32&&validRoute(route))
+          row.route={...route,lead:route.lead.slice(),ball:route.ball.slice()};
+        return row;
+      }),
       goals:s.goals.map(({team,num,own,clock,added})=>({team,num,own:!!own,clock,added:added||0}))};
   }
 
