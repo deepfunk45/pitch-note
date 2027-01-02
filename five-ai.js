@@ -182,17 +182,28 @@ window.FiveAI=(()=>{
       // a runner and the goal, close the angle. Keep the exposed far side
       // open to a square ball and differentiate a wide cross from a break.
       const m=pitch.unit,angle=.5*(Math.atan2(dy-pitch.halfGoal,gap)+Math.atan2(dy+pitch.halfGoal,gap));
-      const open=s.owner&&gap<24*m&&Math.abs(dy)<14*m&&!s.teams[p.team].some(q=>{
+      // A square pass in front of a set keeper calls for a shuffle, not
+      // an instant retreat. Judge only the visible ball, never its target.
+      const square=live&&f.kind==='pass'&&!f.through&&!f.bounces&&!b.z&&!f.vz&&
+        f.elapsed<.45&&gap>7*m&&Math.abs(f.vx)<.5*Math.abs(f.vy);
+      const open=(s.owner||square)&&gap<24*m&&Math.abs(dy)<14*m&&!s.teams[p.team].some(q=>{
         if(q.gk)return false;
         const d=local(q,q.x)-pitch.left;
         return d<gap&&Math.abs(q.y-mid-d*dy/gap)<3.3*m;
       });
       const drive=open?clamp((24-gap/m)/10,0,1)*clamp((14-Math.abs(dy)/m)/7,0,1):0;
       const base=clamp(1.1+.065*gap/m,1.5,4);
-      const depth=Math.min(gap,m*(base+drive*(3.35+skill*.15))*Math.cos(angle));
+      let depth=Math.min(gap,m*(base+drive*(3.35+skill*.15))*Math.cos(angle));
+      if(square&&drive){
+        // Hold only ground already gained. Ease back if the ball keeps
+        // travelling, a defender covers, or the angle widens.
+        const line=m*base*Math.cos(angle),held=local(p,p.x)-pitch.left;
+        const t=clamp((.45-f.elapsed)/.30,0,1);
+        depth=line+Math.max(0,Math.min(held,depth)-line)*t*t*(3-2*t);
+      }
       const retreat=rolling&&local(p,p.x)>pitch.left+depth+pitch.unit;
       return {x:local(p,pitch.left+depth),y:mid+clamp((gap-depth)*-Math.tan(angle)+dy,-4*m,4*m),
-        speed:retreat?rateFor(4.8):118+drive*47};
+        speed:retreat?rateFor(4.8):118+(s.owner?drive*47:0)};
     }
     const delay=(p.team&&s.kid ? .31 : .26)-skill*.021+
       (p.team?[.15,.121,0][s.level]:0);

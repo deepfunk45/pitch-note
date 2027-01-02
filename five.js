@@ -823,28 +823,42 @@ window.Five=(()=>{
     const firm=!through&&s.tempo>1?1.1:1;
     return Math.min(26,(8+6*power+distance*.26)*firm);
   }
-  // A quick return to a teammate already running forward should reach
-  // his next stride. Only use a clear channel, otherwise play to feet.
-  function rollingLead(s,p,q,power){
+  // Keep both a clear passing lane and room for the first touch.
+  function openStride(s,x,y){
+    const m=pitch.unit,b=s.ball;
+    if(x>pitch.right-8*m||Math.hypot(x-b.x,y-b.y)<6*m||
+        y<pitch.top+2*m||y>pitch.bottom-2*m||lane(s,x,y)<2*m)return false;
+    return !s.teams[1].some(a=>Math.hypot(x-a.x-.45*a.vx,y-a.y-.45*a.vy)<3.2*m||
+      Math.hypot(x-a.x,y-a.y)<2.5*m);
+  }
+  // For a quick return, try to meet the runner on their next stride.
+  function rollingLead(s,p,q,power,anticipation){
     const m=pitch.unit,b=s.ball;
     if(s.held>=.5||b.z||q.gk||q.recover>0||q.slot<6||q.vx<3*m||q.x<b.x-9*m||
-        q.x>pitch.right-12*m||Math.abs(q.vy)>q.vx)return 0;
+        q.x>pitch.right-12*m||Math.abs(q.vy)>q.vx)return null;
     const d=dist(b,q)/m;
-    if(d<6||d>32)return 0;
+    if(d<6||d>32)return null;
     const speed=passPace(s,d,kickPower(s,p,false,power),false);
-    // Aim for contact about one step short of the endpoint. Allow for
-    // grass drag and taper the lead as the passer settles on the ball.
-    // Cap it at 5 m so this does not replace a deliberate through ball.
-    const time=Math.min(1.12,(d-.9)/speed+.15,5*m/Math.hypot(q.vx,q.vy));
-    const lead=clamp((.5-s.held)/.22,0,1)*time;
+    // Allow for grass drag. Taper the lead as the passer settles on the
+    // ball and cap the displacement at 5 m in every direction.
+    const time=Math.min(1.12,(d-.9)/speed+.15),fade=clamp((.5-s.held)/.22,0,1);
+    const lead=fade*Math.min(time,5*m/Math.hypot(q.vx,q.vy));
     const x=q.x+lead*q.vx,y=q.y+lead*q.vy;
-    if(x>pitch.right-8*m||Math.hypot(x-b.x,y-b.y)<6*m||
-        y<pitch.top+2*m||y>pitch.bottom-2*m||lane(s,x,y)<2*m)return 0;
-    for(const a of s.teams[1]){
-      if(Math.hypot(x-a.x-.45*a.vx,y-a.y-.45*a.vy)<3.2*m||
-          Math.hypot(x-a.x,y-a.y)<2.5*m)return 0;
+    if(lead>anticipation&&openStride(s,x,y))return {x,y};
+    // On a wide cutback the straight run may lead into the far centre
+    // back. Test a step towards the passer, accounting for lateral drift
+    // and the receiver's 9.5 m/s² braking limit before contact.
+    if(q.x<right-27*m||Math.abs(q.y-mid)>7*m||Math.abs(b.y-mid)<16*m||Math.abs(q.y-b.y)<16*m)return null;
+    const dy=Math.sign(b.y-q.y)*1.9*m*fade;
+    const ahead=Math.min(Math.sqrt((5*m)**2-dy**2),q.vx*fade*time);
+    for(const factor of [1,.85,.7]){
+      const dx=ahead*factor;
+      if(dx<=q.vx*anticipation+.3*m)break;
+      const tx=q.x+dx,ty=q.y+dy;
+      const t=(Math.hypot(tx-b.x,ty-b.y)/m-1.2)/speed;
+      if(Math.abs(dy-q.vy*t)<=.5*pace(9.5)*t*t&&openStride(s,tx,ty))return {x:tx,y:ty};
     }
-    return lead;
+    return null;
   }
   function insideLead(s,p,q,power){
     const run=s.wideRuns.runs[q.slot];
@@ -932,12 +946,12 @@ window.Five=(()=>{
     }
     const quick=s.eleven&&s.level===0&&!p.team&&kind==='pass'&&!receiver&&!s.setPiece&&
       !s.kickoffTaker&&!s.drill&&!s.ballControl?.corner&&s.previousPass&&Math.hypot(v?.x||0,v?.y||0)<=.2;
-    const stride=quick?rollingLead(s,p,q,power):
-      neutral&&s.wideRuns?.carrier===p?insideLead(s,p,q,power):0;
-    const onRun=stride>anticipation;
-    if(onRun)anticipation=stride;
-    const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
-      y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
+    const run=quick?rollingLead(s,p,q,power,anticipation):null;
+    const stride=neutral&&s.wideRuns?.carrier===p?insideLead(s,p,q,power):0;
+    const onRun=!!run||stride>anticipation;
+    anticipation=Math.max(anticipation,stride);
+    const a={kind,x:clamp(run?.x??(q.x+lead*dir+q.vx*anticipation),s.eleven?91:105,s.eleven?909:895),
+      y:clamp(run?.y??(q.y+q.vy*anticipation),s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
     if(onRun)a.onRun=true;
     if(throwing)return throwPlan(s,a);
     if(!loft)return a;
