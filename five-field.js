@@ -551,6 +551,12 @@
         const marking=s.eleven&&!q.gk&&(s.phase==='play'||s.phase==='replay')&&!s.setPiece&&
           (s.owner?.team??f?.from?.team)===1-q.team?Math.hypot(q.x-b.x,q.y-b.y)/window.PitchScale.unit:undefined;
         const gloves=q.gk&&s.eleven&&!reduceMotion&&!s.drill?gloveAction(q,b,f):null;
+        // The 3D keeper reads the flight relative to his own stride.
+        // These values are also available in the recorded approach.
+        const delivery=shot&&!gloves?.upright&&s.eleven&&!reduceMotion&&!s.drill&&!q.parry&&!q.contact&&
+          !q.feetOnly&&f.noHandsFor!==q&&f.vx*(q.team?1:-1)>0&&
+          Math.abs(b.x-q.x)<12*window.PitchScale.unit?
+          {x:b.x-q.x,y:b.y-q.y,z:b.z||0,vx:f.vx-(q.vx||0),vy:(f.vy||0)-(q.vy||0),vz:f.vz||0}:null;
         // Choose the same instep as the release. The ball can be on
         // either side of the line of the shot while the player winds up.
         let windup;
@@ -558,7 +564,7 @@
           const dir=q.team?-1:1,x=dir*Math.max(6,dir*(aim.x-b.x)),y=aim.y-b.y;
           windup={heading:Math.atan2(y,x),side:Math.sign(x*(b.y-q.y)-y*(b.x-q.x))||1};
         }
-        return {receive,watch,marking,gloves,windup,motionTime:s.motionTime,
+        return {receive,watch,marking,gloves,delivery,windup,motionTime:s.motionTime,
           load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28+.72*rise*rise*(3-2*rise):0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};

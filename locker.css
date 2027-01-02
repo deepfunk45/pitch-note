@@ -92,6 +92,8 @@ body[data-page=match]:not(.match-focus) .layout{
   .five-lobby .five-title{margin-bottom:10px}
   .five-lobby .five-board .five-lower{grid-template-columns:minmax(0,1fr);grid-template-areas:"tabs" "config" "action";gap:12px;padding:6px 16px 14px}
   .config-nav [data-config=team]{display:flex}
+  .kid .five-lobby .config-nav{gap:2px}
+  .kid .five-lobby .config-nav button{flex:1 1 auto;padding-inline:0}
   .five-lower .five-lineup{grid-area:config;display:none}
   .five-lower[data-config-page=team] .five-lineup{display:block;animation:walk-on .22s ease-out}
   .five-lower[data-config-page=team] .five-config{display:none}
@@ -142,7 +144,7 @@ body[data-page=match]:not(.match-focus) .layout{
   .five-lobby .five-config .five-group strong{width:66px;line-height:1.2;font-size:12px;white-space:normal}
   .five-lobby .five-config .five-group div{flex:1;margin:0;padding:3px;gap:3px;min-width:0}
   .five-config .five-group div button{min-height:36px;font-size:12px}
-  .five-lobby .config-nav button{min-height:38px}
+  .five-lobby .config-nav button{min-height:40px}
   .five-level-hint{font-size:12px;margin:4px 0}
   .five-lobby .five-config p{font-size:12px;margin:4px 0}
   .five-lobby .kick-dock{position:sticky;bottom:env(safe-area-inset-bottom);z-index:3;padding:4px 0;background:var(--deck)}
@@ -339,7 +341,8 @@ body[data-page=match]:not(.match-focus) .layout{
 
 /* Narrow lineup only. Never rearrange markers on the live board. */
 .xi-lines .xi-compact{display:none}
-@media (max-width:370px) and (orientation:portrait){
+@media (max-width:370px) and (orientation:portrait),
+       (min-width:560px) and (max-width:750px) and (orientation:landscape) and (max-height:540px){
   .five-lobby .xi-field{margin-inline:-8px;padding-inline:3px}
   .five-lobby .xi-lines .xi-normal{display:none}
   .five-lobby .xi-lines .xi-compact{display:inline}
@@ -375,4 +378,56 @@ body[data-page=match]:not(.match-focus) .layout{
 @media(max-width:370px),(max-height:450px){
   .xi-labels button{font-size:12px}
   .xi-labels svg{height:38px}
+}
+
+/* On short phones keep the format switch above the team, and the three
+   decisions above kickoff. The recap scrolls after the action. */
+@media(orientation:landscape) and (min-width:560px) and (max-height:420px){
+  body[data-page=match]:not(.match-focus) .layout{padding-top:4px}
+  .five-lobby{--sheet:43%;--space:10px}
+  .five-lobby .five-title{
+    position:absolute;z-index:2;top:9px;left:10px;width:calc(var(--sheet) - 13px);
+    flex-wrap:wrap;justify-content:center;gap:4px;margin:0
+  }
+  .five-lobby .five-title h1{font-size:15px;line-height:1.35;justify-content:center;width:100%}
+  .five-lobby .five-title .xi-switch{width:100%;padding:2px}
+  .five-lobby .five-title .xi-switch button{flex:1;min-width:0;padding-inline:2px}
+  .five-lobby .five-board .five-lower{
+    grid-template-columns:minmax(0,var(--sheet)) minmax(0,1fr);padding:4px 8px 8px;gap:3px var(--space)
+  }
+  .five-lobby .five-lower .five-lineup{padding-top:76px;min-width:0}
+  .five-lobby .five-board .five-lower[data-config-page=base]{
+    grid-template-areas:"lineup tabs" "lineup level" "lineup help" "lineup time"
+      "lineup pace" "lineup action" "lineup recap" "lineup note";
+    grid-template-rows:repeat(7,auto) 1fr
+  }
+  .five-lobby [data-config-page=base] :is(.five-config,[data-panel=base]){display:contents}
+  .five-lobby [data-panel=base] .five-group:has([data-choice=level]){grid-area:level}
+  .five-lobby [data-panel=base] .five-group:has([data-choice=seconds]){grid-area:time}
+  .five-lobby [data-panel=base] .five-group:has([data-choice=tempo]){grid-area:pace}
+  .five-lobby [data-panel=base] .five-level-hint{grid-area:help;margin:0;font-size:12px;line-height:1.35}
+  .five-lobby [data-panel=base] .setup-summary{grid-area:recap;margin-top:5px;font-size:12px}
+  .five-lobby .five-config [data-panel=base] p{grid-area:note;margin-top:0}
+  .five-lobby .five-config [data-panel=base] .five-group{gap:3px;margin:0}
+  .five-lobby .five-config [data-panel=base] .five-group strong{width:61px;flex:none}
+  .kid .five-lobby .five-config [data-panel=base] .five-group strong{width:50px}
+  .five-lobby .five-config [data-panel=base] .five-group div{padding:2px;gap:3px}
+  .five-lobby .five-config [data-panel=base] .five-group button{min-height:40px;padding-inline:0}
+  .five-lobby [data-config-page=base] .kick-dock{padding:0;position:static}
+  .five-lobby [data-config-page=base] .kick-dock .kick-primary{min-height:44px;padding-block:7px}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-width:640px) and (max-height:420px){
+  .five-lobby{--sheet:45%;--space:8px}
+  .five-lobby .config-nav{gap:3px}
+  .five-lobby .five-config [data-panel=base] .five-group button{font-size:12px;letter-spacing:-.035em;word-spacing:-.15em}
+}
+
+@media (orientation:landscape) and (min-width:560px) and (max-width:750px) and (max-height:540px){
+  .five-lobby .xi-field{margin-inline:-5px}
+  .five-lobby .xi-key{display:grid;grid-template-columns:1fr 1fr;font-size:12px;gap:4px;margin-top:4px}
+  .five-lobby .xi-caption{min-height:28px}
+  .five-lobby .xi-field:not(.is-snapshot) .xi-player small{max-width:none}
+  .five-lobby .xi-field[data-xi-system="1"] small[data-length="5"]{transform:scaleX(.78)}
+  .five-lobby .xi-field[data-xi-system="1"] small[data-length="6"]{transform:scaleX(.65)}
+  .five-lobby .xi-field:not([data-xi-system="1"]) small[data-length="6"]{transform:scaleX(.83)}
 }

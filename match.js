@@ -298,6 +298,35 @@ window.Match=(()=>{
   const reactions={shot:.13,save:.18,parry:.21,block:.14,post:.24,bar:.24,goal:.27,against:.16};
   const unitRange=x=>Math.min(1,Math.max(0,x));
   const pitchUnit=s=>s.eleven?(window.PitchScale?.unit||830/105):35;
+  function frameForce(s){
+    // The last shot can be stale after a deflection. Walk back from the
+    // loose ball to the last whole 120 Hz interval before the rebound.
+    // Its change of velocity includes the frame's .68 restitution.
+    const f=s.flight,path=s.trail,m=pitchUnit(s);
+    let speed=(s.lastShotKmh||76)/3.6;
+    if(f?.kind==='loose'&&Number.isFinite(f.vx)&&Number.isFinite(f.vy)){
+      const j=(path?.length||0)-1-Math.floor((f.elapsed||0)*120);
+      const a=path?.[j-1],b=path?.[j];
+      speed=a&&b?Math.hypot(120*(b.x-a.x)-f.vx,120*(b.y-a.y)-f.vy,
+        120*((b.z||0)-(a.z||0))-(f.vz||0))/(1.68*m):
+        Math.hypot(f.vx,f.vy,f.vz||0)/(.8*m);
+    }
+    return Math.sqrt(unitRange(speed/24));
+  }
+  function netImpact(s){
+    const n=s.net,w=n?.waves,m=pitchUnit(s);
+    if(!w)return {panel:0,force:Math.sqrt(unitRange(Math.abs(n?.vx||0)/(19*m)))||.72};
+    let impulse=0,panel=0;
+    for(let i=0;i<16;i+=4){
+      if(!(w[i+3]>0))continue;
+      // The net may still be stretching on this frame. Include remaining
+      // inward speed so a different display cadence gives the same attack.
+      const velocity=i===0?(s.scorer?-1:1)*n.vx:i===4?n.vz:i===8?-n.vy:n.vy;
+      const strength=w[i+3]+Math.max(0,velocity||0)/m;
+      if(strength>impulse){impulse=strength;panel=i/4}
+    }
+    return {panel,force:Math.sqrt(unitRange(impulse/26))};
+  }
   let lastMesh;
   // The microphone nearest the play picks up boot studs between touches.
   // Strides and bounces come from the simulation, never the audio clock.
@@ -329,7 +358,7 @@ window.Match=(()=>{
   }
   // One short reaction from behind the threatened goal. A rebound can
   // lift the same bank again. The goal and final calls take precedence.
-  function crowdRise(a,s,evt,now){
+  function crowdRise(a,s,evt,now,impact){
     if(!a.natural||a.light||crowd)return;
     try{
       if(a.rise&&now-a.rise.at>.87)quietRise(a,now);
@@ -339,19 +368,22 @@ window.Match=(()=>{
         const side=(s.ball.x-500)/415;
         const pan=stereo(audio.destination,.34*side);
         source.buffer=terraces.tape;
-        source.playbackRate.value=shot?.84:.91;
+        source.playbackRate.value=shot?.84:frame?.82:.91;
         gain.gain.value=0;source.connect(gain);gain.connect(pan||audio.destination);
         source.onended=()=>{
           source.disconnect();gain.disconnect();pan?.disconnect();
           if(a.rise?.source===source)a.rise=null;
         };
-        source.start(now+.055,10.94+.71*Math.random(),2.1);
-        a.rise={source,gain,at:now};
+        const start=frame?9.31+.23*Math.random():10.94+.71*Math.random();
+        source.start(now+.055,start,2.1);
+        a.rise={source,gain,at:now,swell:frame};
       }
       const env=a.rise.gain.gain;
       env.cancelScheduledValues?.(now);
-      env.setTargetAtTime(shot?.063:frame?.169:.128,now+.065,.078);
-      env.setTargetAtTime(0,now+(shot?.22:.34),.183);
+      // Let the impact reach the goal microphone before the short gasp.
+      const level=shot?.063:frame?(.114+.076*impact)*(a.rise.swell?.68:1):.128;
+      env.setTargetAtTime(level*(s.kid?.88:1),now+(frame?.104:.065),frame?.053:.078);
+      env.setTargetAtTime(0,now+(shot?.22:frame?.39:.34),frame?.21:.183);
     }catch{ /* The looping crowd continues without the extra reaction. */ }
   }
   function liveCrowd(rec,s){
@@ -368,16 +400,21 @@ window.Match=(()=>{
       if(now>=a.until)a.peak=0;
       // A parry, post and goal can all happen on a single animation frame.
       // Let only the largest reaction through, without stacking voices.
-      let cue;
+      let cue,impact;
       for(const evt of s.events){
         let level=reactions[evt==='goal'&&s.scorer?'against':evt];
         if(!level)continue;
+        if(evt==='bar'||evt==='post'){
+          impact??=frameForce(s);
+          level*=.73+.27*impact;
+        }
+        if(s.kid)level*=.92;
         const stop=evt==='save'||evt==='parry';
         if(stop||evt==='shot')level+=.021*unitRange(((s.lastShotKmh||60)-60)/48);
         if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:stop ? .49:.34);cue=evt}
       }
       if(s.phase==='goal'||cue==='goal')quietRise(a,now);
-      else if(cue)crowdRise(a,s,cue,now);
+      else if(cue)crowdRise(a,s,cue,now,impact);
       const distance=(s.possession?s.ball.x-85:915-s.ball.x)+.55*Math.abs(s.ball.y-344);
       const threat=s.phase==='play'?unitRange(1-distance/280):0;
       // A line-breaking pass into the box lifts the same bed as the
@@ -392,7 +429,8 @@ window.Match=(()=>{
       if(Math.abs(target-(a.target||0))<.002)return;
       const rise=target>a.target;
       a.target=target;
-      a.gain.gain.setTargetAtTime(target,now,rise?(a.peak ? .085:.24):.47);
+      const opening=cue==='goal'||cue==='post'||cue==='bar';
+      a.gain.gain.setTargetAtTime(target,now,rise?(opening?.15:a.peak?.085:.24):.47);
       a.source.playbackRate.setTargetAtTime(a.natural?.99+target*.16:.96+target*.54,now,.42);
     }catch{
       // An optional audio layer must never stop the match or retry per frame.
@@ -448,6 +486,12 @@ window.Match=(()=>{
       // The far touchline is quieter and loses more of the boot's
       // high frequencies. Keep both speakers audible at the posts.
       level=.68+.43*near;air=.68+.52*near;
+      if(group==='frame'||kind==='mesh'){
+        // A second perspective within the width of the goal mouth.
+        const side=unitRange(.5+((point.y??344)-344)/(s.eleven?7.32*pitchUnit(s):148));
+        level*=.92+.16*side;air*=.89+.22*side;
+      }
+      if(s.kid&&(kind==='shot'||group==='frame'||kind==='mesh')){level*=.86;air*=.82}
       pan=stereo(out,Math.max(-.52,Math.min(.52,((point.x??500)-500)*(.00097+.00043*near))));
       if(pan)out=pan;
     }
@@ -472,39 +516,63 @@ window.Match=(()=>{
   // milliseconds (start, decay, level), each resonance in Hz, ms, level.
   // The live player adds the low shell note, air loss and field position.
   let materials;
+  // Isolate the two long sample loops from clip setup. Their only
+  // state is the current material, even while building the first bank.
+  function resonance(a,i,x,c,d){
+    let y=0;
+    for(;i<a.length;i++){
+      a[i]+=x;
+      const z=c*x-d*y;
+      y=x;x=z;
+    }
+  }
+  function normalizeClip(a){
+    let peak=.001;
+    for(let i=0;i<a.length;i++)peak=Math.max(peak,Math.abs(a[i]));
+    const gain=.92/peak;
+    for(let i=0;i<a.length;i++)a[i]*=gain;
+  }
   function impactBank(){
     if(materials)return materials;
     const rate=22050,clips={};
     let seed=173,offset=0;
     const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const samples=ms=>Math.round(ms*rate/1000);
-    const buffer=audio.createBuffer(1,Math.round(rate*3.4),rate),data=buffer.getChannelData(0);
-    function make(name,ms,bursts,rings=[]){
+    const buffer=audio.createBuffer(1,Math.round(rate*3.9),rate),data=buffer.getChannelData(0);
+    function burst(a,i,g,k){
+      for(;i<a.length&&g>.001;i++,g*=k)a[i]+=g*(2*random()-1);
+    }
+    function sweep(a,i,hz,to,k,gain){
+      const step=2*Math.PI/rate;
+      let phase=0;
+      for(;i<a.length&&gain>.001;i++,gain*=k){
+        phase+=step*hz;hz=to+(hz-to)*k;
+        a[i]+=gain*Math.sin(phase);
+      }
+    }
+    function echo(a,d,g){
+      for(let i=Math.min(a.length,d+samples(47))-1;i>=d;i--)a[i]+=g*a[i-d];
+    }
+    function make(name,ms,bursts,rings=[],cords=[]){
       const n=samples(ms),a=data.subarray(offset,offset+n);
       for(const [start,decay,amp] of bursts){
-        const k=Math.exp(-1000/(rate*decay));
-        let g=amp;
-        for(let i=samples(start);i<n&&g>.001;i++,g*=k)a[i]+=g*(2*random()-1);
+        burst(a,samples(start),amp,Math.exp(-1000/(rate*decay)));
       }
-      for(const [hz,decay,amp] of rings){
+      for(const [hz,decay,amp,start=0] of rings){
         const k=Math.exp(-1000/(rate*decay)),w=2*Math.PI*hz/rate;
-        const c=2*k*Math.cos(w),d=k*k;
-        let x=amp*Math.sin(w),y=0;
-        for(let i=0;i<n;i++){
-          a[i]+=x;
-          const z=c*x-d*y;
-          y=x;x=z;
-        }
+        resonance(a,samples(start),amp*Math.sin(w),2*k*Math.cos(w),k*k);
+      }
+      // Each row of cords tightens then falls in pitch as the ball
+      // comes to rest. These short sweeps cost no live oscillators.
+      for(const [delay,from,to,decay,amp] of cords){
+        sweep(a,samples(delay),from,to,Math.exp(-1000/(rate*decay)),amp);
       }
       // Diffuse early returns from the turf and hoardings, before
       // the much later shared reflection from the opposite stand.
       for(const [t,g] of [[17,.139],[28,-.106],[39,.087],[49,.058],[78,-.041]]){
-        const d=samples(t);
-        for(let i=Math.min(n,d+samples(47))-1;i>=d;i--)a[i]+=g*a[i-d];
+        echo(a,samples(t),g);
       }
-      let peak=.001;
-      for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(a[i]));
-      for(let i=0;i<n;i++)a[i]*=.92/peak;
+      normalizeClip(a);
       clips[name]={at:offset/rate,time:n/rate};
       offset+=n+32;
     }
@@ -520,9 +588,12 @@ window.Match=(()=>{
       [[250,16,.62],[455,11,.47],[822,7,.36]]);
     make('punch',160,[[0,3,.93],[1,8,1.1],[12,6,.76],[26,9,.88],[51,12,.36]],
       [[303,14,.4],[655,9,.39],[1300,8,.35],[2464,6,.26]]);
+    // Short, bright modes of the upright. The closely spaced upper
+    // pair beats briefly as the vibration reaches the post socket.
     make('metal',420,[[0,3,1.4],[3,12,.56],[17,7,.21],[38,5,.23]],
-      [[298,40,.34],[732,38,.29],[1095,57,.21],[1541,76,.25],
-       [1753,67,.13],[2211,46,.18],[2731,31,.29],[3704,16,.18]]);
+      [[292,35,.43],[473,58,.3],[712,46,.25],[1095,65,.23],
+       [1481,93,.25],[1498,87,.14,1.6],[1848,61,.14,2.8],[2221,51,.18],[2731,30,.23],
+       [3640,16,.17],[812,55,.17,19],[1481,49,.086,61]]);
     // A succession of contacts in the grass or along a net panel.
     const ticks=(count,length,decay,spring=false)=>Array.from({length:count},(_,i)=>{
       const f=(i+random())/count;
@@ -530,8 +601,22 @@ window.Match=(()=>{
       return [time*length,decay*(.45+random()),(.18+.82*random())*(1-.75*f)];
     });
     make('turf',180,[[1,36,.23],...ticks(19,135,3)],[[176,22,.27],[311,18,.17]]);
-    make('net',408,[[0,13,.42],[15,78,.24],[84,18,.35],[147,17,.21],...ticks(64,316,5,true)],
-      [[206,34,.46],[325,26,.23],[514,13,.17],[847,17,.19]]);
+    // Tension spreads across the cords. A slack snap at the far edge
+    // returns as shorter, quieter clicks at irregular spacings.
+    make('net',480,[[0,3,.53],[2,10,.53],[11,5,.34],[19,5,.34],[30,4,.36],[44,6,.38],
+      [56,7,.38],[76,3,.54],[94,4,.33],[111,4,.41],[130,7,.29],[164,5,.19],[188,3,.17],
+      [215,3,.12],[253,4,.095],...ticks(62,353,3,true)],
+      [[152,26,.56],[258,20,.31,4],[941,12,.15,32],[367,21,.22,66],[218,39,.19,83],
+       [618,13,.18,74],[1304,7,.14,91],[411,18,.16,112],[1090,7,.11,145]],
+      [[6,329,238,24,.29],[17,542,426,17,.21],[55,682,473,13,.17],[84,419,309,18,.21]]);
+    // The longer top rail rings lower. A wave travelling to the joints
+    // sets the net hooks rattling after the shell has sprung away.
+    make('bar',630,[[0,3,1.1],[3,11,.53],[18,5,.21],[39,5,.5],[63,5,.32],
+      [86,4,.19],[95,2,.15],[126,3,.18],[173,6,.095],[249,3,.062]],
+      [[172,42,.4],[307,112,.24],[318,92,.16,2.1],[496,67,.31],[731,93,.35],
+       [956,44,.24],[1213,51,.19],[1591,46,.18],[2097,32,.21],[2968,11,.19],
+       [307,83,.105,48],[584,75,.15,78],[1617,36,.16,37],[1934,57,.12,39],
+       [1166,44,.095,92],[855,39,.06,153]]);
     // Leave the final 1.2 seconds of the same buffer for training cues.
     for(let i=offset;i<data.length;i++)data[i]=random()*2-1;
     return materials={buffer,clips};
@@ -546,7 +631,7 @@ window.Match=(()=>{
       // goal. The compact pitch instead has an immediate damped rebound.
       if(!s.eleven||!s.net)ping(rec,'mesh',s);
       const late=s.half===2&&s.clock>=s.seconds*2;
-      applause(rec,what==='goal' ? .22:.105,true,late?s.score:null);
+      applause(rec,(what==='goal'?.22:.105)*(s.kid?.9:1),true,late?s.score:null);
       return;
     }
     const now=audio.currentTime;
@@ -601,12 +686,13 @@ window.Match=(()=>{
       const bank=impactBank(),clip=bank.clips[name];
       const src=audio.createBufferSource(),eq=audio.createBiquadFilter();
       src.buffer=bank.buffer;
-      const speed=src.playbackRate?rate*(.962+.076*Math.random()):1;
+      const variation=name==='bar'||name==='metal'?.007:.038;
+      const speed=src.playbackRate?rate*(1+variation*(2*Math.random()-1)):1;
       if(src.playbackRate)src.playbackRate.value=speed;
       eq.type='lowpass';eq.frequency.value=hz*voice.air;eq.Q.value=.2;
       src.connect(eq);
       const time=clip.time/speed;
-      const start=sound(eq,level,delay,time,name==='net'?.008:.0008,src,true);
+      const start=sound(eq,level,delay,time,name==='net'?.002:.0008,src,true);
       src.start(start,clip.at);src.stop(start+time);
     }
     if(s){
@@ -639,15 +725,15 @@ window.Match=(()=>{
         contact('turf',1350,.065+.075*hard,0,1.28);return;
       }
       if(what==='mesh'){
-        const w=s.net?.waves,impact=w?Math.max(w[3],w[7],w[11],w[15]):0;
-        const force=w?.6+.4*unitRange(impact/13):.52+.48*speed;
-        contact('net',3620,.218*force,s.eleven?0:.033);return;
+        const {panel,force}=netImpact(s);
+        const rate=(panel===0?.91:panel===1?1.15:1.05)*(.95+.09*force);
+        contact('net',2770+1480*force,.302*(.37+.63*force),s.eleven?0:.033,rate);return;
       }
       if(what==='bar'||what==='post'){
-        const high=what==='post',force=.78+.24*speed;
-        pitch(high?537:399,high?531:395,.053*force,high?.47:.59,0,.001);
-        pitch(high?1157:812,high?1155:810,.026*force,.38,0,.001);
-        contact('metal',7040,.365*force,0,high?1:.81);
+        const high=what==='post',impact=frameForce(s),force=.33+.67*impact;
+        pitch((high?181:145)*tint,high?111:94,(high?.094:.088)*force,high?.111:.164,0,.0015);
+        pitch(high?678:304,high?673:299,(high?.021:.023)*force,high?.44:.63,.002,.002);
+        contact(high?'metal':'bar',(high?3950:3120)+2380*impact,(high?.318:.385)*force);
         return;
       }
       if(what==='receive'||what==='tap'){

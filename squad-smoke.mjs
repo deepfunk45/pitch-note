@@ -79,6 +79,8 @@ async function device(name,width,height,touch,kid){
           test(find('.sp-copy b').textContent===String(num),'number');
           test(find('.sp-copy strong').textContent===(kid?p.kana:p.name),'name');
           test(rect(row).height>=44,'row height');
+          const status=find('.sp-copy small');
+          test(rect(status).height<parseFloat(getComputedStyle(status).fontSize)*2,'split status '+num);
           test(rect(find('.sp-copy')).bottom<=rect(poster).bottom+2,'portrait clipped '+num);
           // The stadium artwork bleeds past the poster edge. Check actual
           // words, including both lines of long names, against the silhouette.

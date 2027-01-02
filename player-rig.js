@@ -243,6 +243,17 @@
       const bend=unit(plus(pole,n,-dot(n,pole)),abs(n.y)<.8?UP:X);
       return plus(plus(a,n,along),bend,curve);
     }
+    // Turn a planted knee or elbow around the line through its sockets.
+    // Clamping only its height would shorten both bones as the body lands.
+    function onTurf(a,b,joint,level){
+      if(joint.y>=level)return joint;
+      const n=unit(sub(b,a)),centre=plus(a,n,dot(sub(joint,a),n));
+      const bend=sub(joint,centre),radius=len(bend);
+      const up=unit(plus(UP,n,-n.y)),side=cross(n,up);
+      const h=clamp((level-centre.y)/max(.0001,up.y*radius),-1,1);
+      const k=(dot(bend,side)<0?-1:1)*sqrt(1-h*h);
+      return plus(plus(centre,up,radius*h),side,radius*k);
+    }
     const body={legs:[{},{}],arms:[{},{}]},local={depth:1,skew:0};
     const forecast={strike:{kind:'shoot'}};
     const releaseAngle=(a,b,w)=>w===1?b:a+atan2(sin(b-a),cos(b-a))*w;
@@ -251,6 +262,93 @@
     function glance(angle,limit,full){
       const a=atan2(sin(angle),cos(angle));
       return clamp(a,-limit,limit)*(full?1:1-smooth((abs(a)-2.27)/(PI-2.27)));
+    }
+    // Swing the pad around the ball while respecting the shoulder reach.
+    // Clipping only the wrist would put a fully extended glove inside it.
+    function aroundBall(shoulder,centre,normal,span,reach,align){
+      const ray=sub(shoulder,centre),distance=max(.001,len(ray)),axis=scale(ray,1/distance);
+      const needed=clamp((distance*distance+span*span-reach*reach)/(2*distance*span),-1,1);
+      const portion=dot(axis,normal);
+      if(!align&&needed<=portion)return normal;
+      const tangent=unit(plus(normal,axis,-portion));
+      return plus(scale(axis,needed),tangent,sqrt(1-needed*needed));
+    }
+    // Orient the pad from its elbow and the height of the ball. Keep
+    // the fingers clear of the grass, including on a low skidding shot.
+    function padNormal(shoulder,centre,normal,pole,saveSide,side,span){
+      const wanted=plus(centre,normal,span);
+      const joint=solve(shoulder,wanted,pole,.303,.37);
+      const elbow=unit(sub(joint,centre));
+      const bend=dot(elbow,normal);
+      const limit=clamp(bend,.02,.74);
+      if(limit!==bend){
+        const outside=unit(cross(UP,elbow),saveSide);
+        const bias=side*.6*smooth((abs(bend)-.63)/.3);
+        const tangent=unit(plus(plus(normal,elbow,-bend),outside,bias),scale(saveSide,side));
+        normal=plus(scale(elbow,limit),tangent,sqrt(1-limit*limit));
+      }
+      const minimum=clamp((.112-centre.y)/span,-1,1);
+      if(normal.y<minimum){
+        const level=unit(v(normal.x,0,normal.z),saveSide);
+        normal=plus(scale(level,sqrt(1-minimum*minimum)),UP,minimum);
+      }
+      return aroundBall(shoulder,centre,normal,span,.671,false);
+    }
+    // First solve with the glove in line with the forearm, then rotate
+    // the fingers onto the tangent without overextending the wrist.
+    function saveWrist(arm,shoulder,hand,pole,front,sweep,wrap,reading){
+      const ray=unit(sub(hand,shoulder));
+      const armLine=solve(shoulder,hand,pole,.303,.37);
+      const reachLine=unit(sub(hand,armLine));
+      const n=arm.palm?unit(arm.palm):front;
+      const finger=unit(plus(reachLine,n,-clamp(dot(reachLine,n),-.66,.66)),sweep);
+      let line=unit(blend(reachLine,finger,reading?wrap*wrap:wrap));
+      if(wrap)arm.palm=blend(front,n,wrap);
+      const length=len(sub(hand,shoulder)),forward=dot(line,ray);
+      const reach=clamp((length*length+.103**2-.589**2)/(.206*max(.01,length)),-1,1);
+      if(forward<reach){
+        const tangent=unit(plus(line,ray,-forward));
+        line=plus(scale(ray,reach),tangent,sqrt(1-reach*reach));
+      }
+      const wrist=plus(hand,line,-.103);
+      wrist.y=max(wrist.y,.047);
+      return wrist;
+    }
+    // Reach for the crossing point on the shot line. A fixed radial
+    // projection would swing the torso around the ball at a grazing save.
+    function readShot(p,a){
+      const x=a.x/metre,z=a.y/metre,h=a.z/metre;
+      const vx=a.vx/metre,vz=a.vy/metre,rise=a.vz/metre;
+      const speed=Math.hypot(vx,vz);
+      if(!(speed>2)||!Number.isFinite(p.reach))return;
+      const along=-(x*vx+z*vz)/speed,wide=abs(x*vz-z*vx)/speed;
+      if(along>speed*.31+1.8)return;
+      // Estimate the current extension, then refine the arrival using
+      // the ball height on the low and high reaches of the hands.
+      const dive=p.dive||0,top=p.reach/metre+radius;
+      const lead=smooth((along-.24)/(speed*.148));
+      const line=z+vz*clamp(-x/(vx||1),0,.32);
+      const stretch=.58*mix(dive,smooth(abs(line)/1.18),lead);
+      let t=max(0,(along-.5)/speed),y=h,reach=top;
+      for(let i=0;i<3;i++){
+        y=max(0,h+t*(rise-4.905*t))+radius;
+        const low=clamp((y-1.08)/(.27+radius)),high=clamp((y-1.76)/(.32+radius));
+        reach=max((top+stretch)*sqrt(1-low*low),(.84+radius+stretch)*sqrt(1-high*high));
+        const span=reach*reach-wide*wide;
+        const front=sqrt(.5*(span+sqrt(span*span+.017)));
+        t=max(0,mix(t,(along-front)/speed,i===2?1:.75));
+      }
+      const off=smooth((along+2)/(3.08-1.04*dive));
+      const attack=smooth(1-t/.323)*smooth((reach+.84-wide)/.594)*smooth((2.71-y)/.48);
+      const weight=max(dive*.8,attack*off);
+      if(!weight)return;
+      // Carry a fingertip reach through a grazing shot on the goal line.
+      const skim=smooth((.71-along)/.81)*smooth((weight-.75)/.235);
+      const slide=min((along-.16)/speed,t)+.13*skim/speed;
+      const tx=x+vx*slide,tz=z+vz*slide;
+      const limit=min(1,1.76/(Math.hypot(tx,tz)||1));
+      return {x:tx*limit*metre,y:tz*limit*metre,z:max(0,h+t*(rise-4.905*t))*metre,
+        reading:true,weight};
     }
     function posePlayer(p,t,contact,pose,ground){
       const gk=!!p.gk,team=p.team===1?1:0,home=team?-1:1;
@@ -319,8 +417,8 @@
         const hold=1-smooth(load/.36);
         intake.extend*=hold;intake.shiftF*=hold;intake.shiftS*=hold;intake.dip*=hold;
       }
-      const gloves=gk&&!p.feetOnly&&pose.gloves;
-      const dive=gloves?(gloves.age!=null?gloves.weight:max(pose.dive||0,gloves.weight)):
+      const gloves=gk&&!p.feetOnly&&(pose.delivery&&readShot(p,pose.delivery)||pose.gloves);
+      const dive=gloves?(gloves.reading||gloves.age!=null?gloves.weight:max(pose.dive||0,gloves.weight)):
         gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
       const strideSpeed=!ground&&pose.receive!=null?.18:.29-.11*meet-.17*mark;
       const run=(contact?0:smooth(speed/strideSpeed))*(1-stance*.49)*(1-weight)*(1-overhead)*(1-tackle)*(1-leap);
@@ -339,7 +437,7 @@
       const stride=sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
       // The replay camera starts its own clock. An idle shoulder sway must
       // stay in phase with the recorded stride as the action fades out.
-      const rhythm=t&&plant?(pose.motionTime??t):t;
+      const rhythm=t&&(plant||gk)?(pose.motionTime??t):t;
       const breath=t?.0093*sin(rhythm*3+num)*(1-dive)*(1-weight):0;
       const rest=(1-clamp(run+weight+swing+load+trap+dive+overhead+tackle+recover))*sin(.84*rhythm+num*1.76+team);
       const bounce=run*(.8+.65*speed)*((1-quick)*cos(2*phase-1.47)+quick*.56*cos(2*shufflePhase-1.47));
@@ -385,31 +483,60 @@
         neck=blend(neck,tip,nod);
         spine=unit(sub(neck,hip));hip=plus(neck,spine,-spineLength);
       }
-      let save,saveTarget,sweep,saveSide;
-      const supportPose=gloves?.age>0&&!gloves.hold&&!gloves.upright?motion.bracePose(p.parry||gloves,gloves,home):null;
-      const supportPoint=q=>v(root.x+q.x*M,q.z*M,root.z+q.y*M);
+      let save,saveTarget,sweep,saveSide,launch=0;
+      const parry=gloves&&!gloves.upright&&!gloves.hold&&p.parry;
+      const read=pose.delivery;
+      const visible=ballWorld||read&&v(root.x+read.x/metre,radius+read.z/metre,root.z+read.y/metre);
+      const supportPose=dive&&gloves?.age>0&&!gloves.hold&&!gloves.upright?motion.bracePose(p.parry||gloves,gloves,home):null;
+      const follow=parry? .218*smooth(abs(parry.y)/metre)*(1-smooth((parry.age-.2)/.29)):0;
+      const supportPoint=q=>v(root.x+q.x*M+follow*sweep.x,q.z*M,root.z+q.y*M+follow*sweep.z);
+      if(parry&&supportPose){
+        const high=smooth((parry.z/metre-.41)/1.35);
+        supportPose.weight=smooth((parry.age-.025)/(.212+.079*high))*
+          (1-smooth((parry.age-.39)/.16))*(1-(gloves.follow||0));
+      }
       if(dive){
         // A missed shot goes past the keeper. Keep the original dive
         // instead of dragging the hips after the departing ball.
         const a=gloves||contact&&{x:ball.x-p.x,y:ball.y-p.y,z:ball.z||0,age:p.saveAge||0,hold:true};
-        save=a?motion.glovePose(a,local,home,ballX,ballY,height,p):
+        if(a?.reading)local.dive=0;
+        save=a?motion.glovePose(parry?{...a,age:0}:a,local,home,ballX,ballY,height,p):
           motion.divePose(ballX,ballY,height,p,home,local);
         sweep=unit(v(save.ux,0,save.uy),f);
         saveSide=cross(sweep,UP);
         const footpoint=(pt,h)=>v(root.x+pt.x*M,h*M,root.z+(pt.y+h)*M);
         const waist=footpoint(save.hip,save.waist),collar=footpoint(save.neck,save.chest);
-        const reach=unit(sub(collar,waist),spine);
+        let reach=unit(sub(collar,waist),spine);
+        saveTarget=footpoint(save.target,save.hand);
+        if(save.grip&&ballWorld)saveTarget=blend(saveTarget,ballWorld,save.grip);
+        const gather=a?.hold&&!a.upright?1-smooth((a.age-.012)/.163):0;
+        if(parry||a?.reading||gather){
+          // Send the whole body across the goal. A high, wide save
+          // inclines the spine before asking either arm to straighten.
+          const h=saveTarget.y,d=Math.hypot(a.x,a.y)/metre;
+          launch=smooth((abs(a.y)/metre-.48)/.84)*(a.hold?gather:1);
+          const high=smooth((h-.14)/1.51);
+          const up=.104+high*(.84-.297*launch);
+          const level=.204+.718*high+.085*launch+.41*max(0,h-1.73);
+          const forward=sqrt(1-up*up),above=h-level-spineLength*up;
+          const slide=max(.02,d-spineLength*forward-sqrt(max(.08,.603**2-above*above)));
+          waist.x=mix(waist.x,root.x+sweep.x*slide,launch);
+          waist.z=mix(waist.z,root.z+sweep.z*slide,launch);
+          waist.y=mix(waist.y,level,launch);
+          reach=unit(blend(reach,plus(scale(sweep,forward),UP,up),launch));
+          const tilt=smooth((h-.18)/1.31);
+          saveSide=unit(blend(saveSide,v(saveSide.x*.14,sweep.z*home*tilt,home),a.hold?gather:1));
+        }
         hip=blend(hip,waist,dive);
         spine=unit(blend(spine,reach,dive),UP);
         neck=plus(hip,spine,spineLength);
-        saveTarget=footpoint(save.target,save.hand);
-        if(save.grip&&ballWorld)saveTarget=blend(saveTarget,ballWorld,save.grip);
         const ballRay=sub(saveTarget,neck),range=len(ballRay);
         if(range>.785){
           const move=scale(ballRay,(range-.785)*dive/range);
           hip=plus(hip,move);neck=plus(neck,move);
         }
       }
+      const lowSave=save&&!save.upright;
       // Push away from the pitch on the same beat as the 2D replay.
       // Keep the two-bone solves in world space to preserve limb lengths.
       if(supportPose){
@@ -545,11 +672,22 @@
           }
           ankle=blend(ankle,blend(flat,high,wide),dive);
           tilt-=.57*dive*(1-wide);
+          if(launch){
+            // Trail the outside leg. Bend the other knee before landing.
+            const trail=side*home*sweep.z<0;
+            const weight=dive*launch;
+            const target=plus(plus(hip,sweep,trail?-.67:-.5),cross(sweep,UP),side*.128);
+            target.y=.215+max(0,hip.y-.53)*.65+(trail?-.04:.063);
+            ankle=blend(ankle,target,weight);
+            tilt=mix(tilt,trail?-.87:-.56,weight);
+          }
         }
         if(supportPose){
-          const leg=supportPose.legs[home>0?i:1-i];
-          ankle=blend(ankle,supportPoint(leg.ankle),supportPose.weight);
-          tilt=mix(tilt,-.05-.05*leg.lift,supportPose.weight);
+          const leg=supportPose.legs[i];
+          const target=supportPoint(leg.ankle),point=-.085-.15*leg.lift;
+          if(side*home*(parry?.y||0)<0)target.y=.081*cos(point)-.183*sin(point);
+          ankle=blend(ankle,target,supportPose.weight);
+          tilt=mix(tilt,point,supportPose.weight);
         }
         if(plant){
           const d=len(sub(ankle,leg.ankle));
@@ -582,7 +720,12 @@
       const look=unit(plus(dir(gaze),UP,-dive*.68*(1-(save?.high||0))));
       const track=ball&&!gk&&!nod&&!toss?smooth((1.25-height*M)/.92)*.14:0;
       const headDrop=bow*.35+trap*.17+load*.08+nod*.19+track;
-      const headAxis=unit(plus(blend(UP,spine,.38+.61*dive),look,headDrop));
+      let headAxis=unit(plus(blend(UP,spine,.38+.61*dive),look,headDrop));
+      if(launch){
+        const track=saveTarget.y-neck.y-.11;
+        const up=unit(plus(UP,dir(gaze),-clamp(1.34*track,-.63,.38)));
+        headAxis=unit(blend(headAxis,up,.82*launch*dive*(1-(supportPose?.weight||0))));
+      }
       const skull=plus(plus(neck,headAxis,.163*heightScale),look,.033);
       const head=frame(skull,headAxis,look);
       for(let i=0;i<2;i++){
@@ -607,15 +750,22 @@
           const n=unit(limb);
           pole=plus(spread,sub(n,UP),-dot(n,spread)/max(.01,1-n.y));
           pole.y+=.34*dive;
+          if(supportPose){
+            const knee=supportPoint(supportPose.legs[i].knee);
+            const under=unit(sub(knee,ha));
+            pole=blend(pole,under,supportPose.weight);
+          }
         }
         l.hip=ha;l.knee=solve(ha,l.ankle,pole,thigh,shin);
-        l.knee.y=max(.067,l.knee.y);
+        if(supportPose)l.knee=onTurf(ha,l.ankle,l.knee,.074);
+        l.knee.y=max(lowSave? .074:.067,l.knee.y);
         const aim=dir(l.heading);
         l.ankle.y=max(l.ankle.y,.081*cos(l.tilt)+(l.tilt<0?-.183:.073)*sin(l.tilt));
         const up=plus(scale(UP,cos(l.tilt)),aim,-sin(l.tilt));
         l.boot=frame(l.ankle,up,aim);
         l.toe=at(l.boot,0,-.045,.181);
         const arm=body.arms[i];
+        arm.palm=null;
         const shoulder=at(chest,.191*side*bulk,spineLength-.066-.017*support*side-.024*side*bank,.002);
         const armStep=side*(-stride*(1-.23*jog+.17*sprint+.37*drive-.37*stop)+.29*quick*run*sin(shufflePhase+.64));
         const guard=gk?(.46+.54*(pose.ready||0))*(1-reaction):0;
@@ -664,21 +814,66 @@
           const reach=sub(grip,shoulder);
           const end=plus(shoulder,reach,min(1,(gk?.709:.662)/max(.001,len(reach))));
           hand=blend(hand,blend(end,plus(shoulder,UP,-.4),brace),held);
-          if(gloves&&ballWorld&&dive>.9){
-            // A parry can move the ball within this same 120 Hz tick.
-            // Keep the palm outside its new surface at the contact.
+          let pole=plus(scale(chest.r,side),UP,toss?-.56:-.78);
+          if(supportPose){
+            const elbow=supportPoint(supportPose.arms[i].elbow);
+            pole=blend(pole,unit(sub(elbow,shoulder)),supportPose.weight);
+          }
+          if(lowSave&&held<.4)pole=blend(upper,pole,smooth(held/.4));
+          const contactTime=gloves?.age||0;
+          const wrap=lowSave&&gloves?smooth((held-.52)/.43)*
+            (gloves.hold?1:1-smooth((contactTime-.009)/.088)):0;
+          if(wrap){
+            // Keep the glove pad tangent to the ball. The original hit
+            // and the rebounding centre can differ within a single step.
+            const span=radius+.0465;
+            let normal=unit(sub(grip,target),scale(saveSide,side));
+            let centre=target;
+            if(gloves.age!=null&&!gloves.hold&&ballWorld){
+              const delta=sub(ballWorld,target),distance=len(delta);
+              const follow=1-smooth((contactTime-.012)/.066);
+              const axis=unit(delta);
+              // The near pad gives with the ball while the far hand
+              // stays behind its original point of contact.
+              const lead=smooth(.5+side*(dot(saveSide,axis)*3+home*sweep.z*.51));
+              centre=plus(target,delta,min(lead,.147/(distance||1))*follow);
+              normal=unit(plus(normal,axis,-dot(axis,normal)*.44*follow*smooth(distance/.105)));
+            }
+            normal=padNormal(shoulder,centre,normal,pole,saveSide,side,span);
+            const gripPoint=plus(centre,normal,span),ray=sub(gripPoint,shoulder);
+            const pad=plus(shoulder,ray,min(1,.698/max(.001,len(ray))));
+            hand=plus(hand,sub(pad,end),wrap*held);
+            arm.palm=scale(normal,-1);
+          }else if(gloves&&ballWorld&&dive>.9){
+            // Keep the established overhead catch and punch reach.
             const gap=sub(hand,ballWorld),span=len(gap);
             if(span<radius+.022)hand=plus(ballWorld,unit(gap,scale(saveSide,side)),radius+.022);
           }
           if(supportPose){
-            const target=supportPoint(supportPose.arms[home>0?i:1-i].fist);
+            const target=supportPoint(supportPose.arms[i].fist);
             const reach=sub(target,shoulder);
             hand=blend(hand,plus(shoulder,reach,min(1,.685/max(.001,len(reach)))),supportPose.weight);
+            const press=sin(PI*supportPose.weight)*smooth((.54-len(sub(hand,shoulder)))/.243);
+            hand=plus(hand,sweep,.215*press);
+          }
+          if((parry||gloves?.reading)&&visible&&wrap){
+            const delta=sub(hand,visible),distance=len(delta);
+            if(distance<radius+.102){
+              const n=unit(delta,scale(saveSide,side));
+              const clear=radius+(parry? .046+.03*smooth(contactTime/.016):.081);
+              if(distance<clear){
+                const around=parry?n:aroundBall(shoulder,visible,n,clear,len(sub(hand,shoulder)),true);
+                hand=plus(visible,around,clear);
+              }
+              if(parry)arm.palm=blend(arm.palm,scale(n,-1),smooth((radius+.102-distance)/.042));
+            }
           }
           hand.y=max(hand.y,gk?.112:.068);
-          wrist=plus(hand,unit(sub(shoulder,hand)),gk?.103:.078);
-          const pole=plus(scale(chest.r,side),UP,toss?-.56:-.78);
-          elbow=solve(shoulder,wrist,pole,.303,.267);elbow.y=max(elbow.y,.061);
+          wrist=lowSave&&gloves?saveWrist(arm,shoulder,hand,pole,chest.f,sweep,wrap,gloves.reading):
+            plus(hand,unit(sub(shoulder,hand)),gk?.103:.078);
+          elbow=solve(shoulder,wrist,pole,.303,.267);
+          if(lowSave)elbow=onTurf(shoulder,wrist,elbow,.061);
+          elbow.y=max(elbow.y,.061);
         }
         const gesture=official?.arms[i];
         if(gesture?.weight){
@@ -947,7 +1142,7 @@
       row(L+.028,.068*q,.069*q,k.shirt,1,.63);
       if(detail>1)row(L+.057,.044*q,.044*q,k.shirt,.94,1.02);
       cap(L+(detail>1?.062:.045),1,k.shirt);
-      const palmAxis=frame(a.wrist,sub(a.hand,a.wrist),body.chest.f);
+      const palmAxis=frame(a.wrist,sub(a.hand,a.wrist),a.palm||body.chest.f);
       const hand=gk?white:c;
       start(palmAxis,gk?6:sides);
       if(gk){

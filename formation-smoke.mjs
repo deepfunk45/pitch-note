@@ -48,6 +48,8 @@ async function exercise(name,w,h,kid=false){
               bad.push('narrow pitch gap '+i+' '+j);
           }
         }
+        if(j>i&&el.closest('.five-lobby')&&matchMedia('(orientation:landscape) and (max-height:420px)').matches&&
+          overlap(r,rect(other)))bad.push('overlapping buttons '+i+' '+j);
         if(overlap(rect(label),rect(other.querySelector('svg'))))bad.push('name '+i+' shirt '+j);
         if(j>i&&overlap(rect(label),rect(other.querySelector('small'))))bad.push('names '+i+' '+j);
       }
@@ -59,6 +61,18 @@ async function exercise(name,w,h,kid=false){
   try{
     await p.goto(base+'#match/'+(kid?'tactics':'intro'));
     const tests=[];
+    if(h<=420&&w>=560){
+      const controls=await p.evaluate(()=>{
+        const grid='.five-lobby [data-panel=base] button,.five-title button,.config-nav button,.kick-dock button';
+        return [...document.querySelectorAll(grid)].filter(el=>el.offsetWidth).filter(el=>{
+          const r=el.getBoundingClientRect();
+          return r.top<0||r.bottom>innerHeight||r.height<40||el.scrollWidth>el.clientWidth+1||
+            !el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }).map(el=>el.innerText);
+      });
+      assert.deepEqual(controls,[],name+' whole setup in reach');
+      await shot('choices');
+    }
     for(const id of [0,2,1]){
       await act('[data-config=plans]');await act(choice(id));
       assert.equal(await p.locator(choice(id)).getAttribute('aria-pressed'),'true');
@@ -132,7 +146,7 @@ async function exercise(name,w,h,kid=false){
 }
 try{
   for(const spec of [['pc',1440,900],['phone',390,844,true],['wide',844,390],['small',320,568],
-    ['small-kid',320,568,true],['compact',667,375,true],['laptop',1280,720],['tablet',768,1024,true]]){
+    ['small-kid',320,568,true],['compact',667,375,true],['pocket',568,320,true],['pocket-adult',568,320],['laptop',1280,720],['tablet',768,1024,true]]){
     if(process.argv.length<3||process.argv.slice(2).includes(spec[0]))await exercise(...spec);
   }
 }finally{await browser.close()}

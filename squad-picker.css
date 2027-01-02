@@ -52,6 +52,10 @@
   font-weight:780;letter-spacing:.065em
 }
 .sp-copy small:before{content:"";display:block;width:5px;height:1em;background:var(--sp-pop);margin-left:10px;transform:skewX(-22deg);box-shadow:-9px 0 #ff435b}
+@container (max-width:340px){
+  .sp-copy small{gap:5px;letter-spacing:0;word-break:keep-all}
+  .sp-copy small:before{flex:none;margin-left:7px;width:3px;box-shadow:-6px 0 #ff435b}
+}
 .sp-copy>div{margin:auto 0 .35em;display:flex;align-items:baseline;gap:3.4cqw}
 .sp-copy b{font:italic 1000 clamp(52px,min(18cqw,12dvh),112px)/.87 Arial,sans-serif;letter-spacing:-.06em}
 .sp-copy i{font:italic 900 clamp(19px,5.2cqw,32px) Arial,sans-serif;color:#6cffdd}

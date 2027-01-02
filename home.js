@@ -257,28 +257,69 @@ window.Club=(()=>{
     const step=i===r.last?r.frame:0;
     return {i,type:step?'resume':i||r.passed.length?'next':'first',href:'#learn/'+c+'/'+(i+1)+(step?'/step'+step:'')};
   }
+  // Draw the actual scene behind the resume link. The ball and both teams
+  // share the same projection. Never reveal the solution or the next move.
+  function lessonField(item,next,record){
+    const quiz=next.type==='quiz'||next.type==='review';
+    const phase=quiz?window.practice.choose(record,next.i):0;
+    const data=quiz&&window.quizDiagram?window.quizDiagram(item,phase):item;
+    const step=quiz?(phase?item.transfer:item).frame:next.type==='resume'?record.frame:0;
+    const fix=n=>+n.toFixed(2);
+    const at=(x,y)=>[fix(200+(x-50)*(2.92+.0084*y)),fix(18+1.54*y)];
+    const line=points=>'M'+points.map(p=>at(...p).join(' ')).join('L');
+    const stripe=(x,w)=>line([[x,0],[x+w,0],[x+w,100],[x,100]])+'Z';
+    const box=(x,d)=>line([[x,20],[x+d,20],[x+d,80],[x,80]])+
+      line([[x,37],[x+d/3,37],[x+d/3,63],[x,63]])+
+      line([[x,44],[x-d/6,44],[x-d/6,56],[x,56]]);
+    const tokens=data.players.slice().sort((a,b)=>a[3+step*2]-b[3+step*2]).map(p=>{
+      const [x,y]=at(p[2+step*2],p[3+step*2]);
+      const side=p[1],shape=side?'<rect x="-8" y="-8" width="16" height="16" rx="4"':'<circle r="8.6"';
+      return '<g transform="translate('+x+' '+y+') scale('+fix(.85+y*.0017)+')">'+
+        '<ellipse rx="10" ry="5" cx="2" cy="4" fill="#002036" opacity=".55"/>'+
+        shape+' fill="'+(side?'#8b3014':'#061f7c')+'" stroke-width="2" stroke="#072749"/>'+
+        shape+' transform="translate(0 -4)" fill="'+(side?'#ff7231':'#175dff')+'" stroke-width="2" stroke="white"/></g>';
+    }).join('');
+    const ball=data.balls[step];
+    return '<svg class="lesson-field" viewBox="0 0 400 196" aria-hidden="true" data-frame="'+step+'">'+
+      '<path d="'+stripe(0,100)+'" transform="translate(0 8)" fill="#051d38"/>'+
+      '<path d="'+stripe(0,100)+'" transform="translate(0 4)" fill="#178677"/>'+
+      '<path d="'+stripe(0,100)+'" fill="#09675a"/>'+
+      '<path d="'+Array.from({length:6},(_,i)=>stripe(100*i/6,100/12)).join('')+'" fill="#10806a"/>'+
+      '<g fill="none" stroke="#b7ffeb" stroke-width="1.55" opacity=".84" stroke-linejoin="round">'+
+      '<path d="'+stripe(0,100)+line([[50,0],[50,100]])+box(0,16)+box(100,-16)+'"/>'+
+      '<path d="M86.4 76q19 19 6 38M313.6 76q-19 19 -6 38"/>'+
+      '<ellipse cx="200" cy="95" rx="29" ry="21"/></g>'+tokens+
+      (ball?'<g transform="translate('+at(...ball).join(' ')+')"><ellipse cy="2" rx="6" ry="3" fill="#002136" opacity=".55"/>'+
+        '<circle cy="-3" r="5.5" fill="white" stroke="#07182b" stroke-width="1.6"/><circle cy="-3" r="2" fill="#154066"/></g>':'')+'</svg>';
+  }
   function study(main,kid,state,c,icon){
     const txt=(a,b)=>kid?b:a,r=state[c],P=window.practice;
     const next=nextLesson(c,r),item=window[c][next.i];
     const label={review:txt('復習する','おさらい'),quiz:txt('クイズの続き','クイズの つづき'),resume:txt('続きから','つづきから'),
       next:txt('次のレッスン','つぎの レッスン'),first:txt('ここから始める','ここから スタート'),again:txt('もう一度見る','もういちど みる')}[next.type];
     const tool=(name,title,href)=>href?`<a href="${href}">${icon(name,17)}${title}</a>`:`<button type="button" data-act="shape">${icon(name,17)}${title}</button>`;
-    const tabs=courses(kid).map(key=>`<a href="#study/${key}" ${c===key?'aria-current="page"':''}>${names[key]}<small>${cleared(state,key)}/12</small></a>`).join('');
+    const tabs=courses(kid).map(key=>`<a href="#study/${key}" ${c===key?'aria-current="page"':''}>${names[key]}<small>${cleared(state,key)}/12</small>
+      <span class="lesson-progress" aria-hidden="true">${indices(key).map(i=>'<i class="'+(P.complete(state[key],i)?'complete':state[key].passed.includes(i)?'half':'')+'"></i>').join('')}</span></a>`).join('');
     const chapter=chapters[c],size=12/chapter.length;
     const groups=chapter.map((head,j)=>{
       const rows=window[c].slice(j*size,(j+1)*size).map((l,k)=>{
         const i=j*size+k,review=r.retry.includes(i)||P.due(r,i),done=P.complete(r,i);
         const badge=review?txt('復習','おさらい'):done?icon('check',16):r.passed.includes(i)?'1/2':'';
-        return `<li><a href="#learn/${c}/${i+1}"><b>${pad(i+1)}</b><span>${l.title}</span>
+        return `<li${i===next.i?' class="upcoming"':''}><a href="#learn/${c}/${i+1}"><b>${pad(i+1)}</b><span>${l.title}</span>
           <em class="${done&&!review?'finished':''}" ${done&&!review?'aria-label="クリア"':''}>${badge}</em>${icon('right',15)}</a></li>`;
       }).join('');
       return `<section class="chapter"><h2><i>${pad(j+1)}</i>${head}</h2><ol>${rows}</ol></section>`;
     }).join('');
     main.innerHTML=`<div class="hub-heading"><h1>${txt('レッスン','まなぶ')}</h1>
       <div class="study-tools">${kid?tool('field','11にんの ならび'):''}${tool('terms',txt('用語集','ことば'),'#terms/'+c)}${tool('saved',txt('保存・復習','しおり・おさらい'),'#saved/'+c)}</div></div>
-      <p class="hub-intro">${txt('3つの場面で選手の動きと理由を確認。クイズに2問正解すると、1レッスン完了です。','3つの ばめんを みて、なぜ うごいたか かんがえよう。2もん せいかいで クリア！')}</p>
-      <div class="track-choice">${tabs}</div>
-      <a class="next-study" href="${next.href}"><div><small>${label}</small><strong>${pad(next.i+1)}　${item.title}</strong><p>${item.lead}</p></div><div class="next-board">${boardArt()}</div><i>${icon('arrow',22)}</i></a>
+      <div class="lesson-track"><div class="track-choice">${tabs}</div>
+        <p class="hub-intro">${txt('3つの場面で動きを追い、クイズに2問正解するとクリア。','3つの ばめんを みよう。クイズに 2もん せいかいで クリア！')}</p></div>
+      <a class="next-study" href="${next.href}">
+        <small class="lesson-tag"><b>${pad(next.i+1)}</b>${names[c]}<span>${item.category}</span></small>
+        <strong>${item.title}</strong><p>${item.lead}</p>
+        <span class="lesson-start">${label}${icon('arrow',19)}</span>
+        ${lessonField(item,next,r)}
+      </a>
       <div class="chapters" style="--groups:${chapter.length}">${groups}</div>`;
   }
   function games(main,kid,state,course,icon){
