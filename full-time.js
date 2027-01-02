@@ -151,13 +151,13 @@ window.FullTime=(()=>{
       ((replay?.clips.size||replay?.saves?.length)&&window.MatchReplay?.player?
         '<section class="ft-review" hidden><div class="ft-review-top">'+
         '<em>REPLAY</em><h2 id="ft-review-title"></h2>'+
-        '<button type="button" data-ft-angle hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="2">'+
+        '<button type="button" data-ft-angle aria-keyshortcuts="C" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="2">'+
         '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4z"/></svg><span></span>'+icon('down',13)+'</button>'+
-        '<button type="button" data-ft-return>'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
+        '<button type="button" data-ft-return aria-keyshortcuts="Escape">'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
         '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('試合のリプレイ','しあいの リプレイ')+'"></canvas></div>'+
         '<div class="ft-review-controls"><button type="button" data-ft-toggle></button>'+
         '<input type="range" min="0" max="1000" value="0" aria-label="'+txt('再生位置','みたい ところ')+'">'+
-        '<span></span></div></section>':'');
+        '<span></span></div><section class="review-notes" hidden></section></section>':'');
   }
   // One player at a time, on explicit selection. Keep the report mounted
   // so both its scroll position and the scorer list survive each replay.
@@ -168,7 +168,7 @@ window.FullTime=(()=>{
     const camera=find('[data-ft-angle]');
     const options=['flat','side','goal','track'];
     const angles=kid?['2D','3D','ゴールよこ','おいかけ']:['2D','3D 中継','ゴール横','追走'];
-    let player,trigger,t,playing,last,raf,axis=0;
+    let player,trigger,t,playing,last,raf,desk,axis=0;
     function showAngle(){
       if(camera.hidden)return;
       if(canvas.dataset.world==='fallback'){
@@ -204,12 +204,14 @@ window.FullTime=(()=>{
     function draw(){
       player.draw(t,reduced.matches);
       range.value=String(Math.round(1000*t/player.duration));
+      desk?.sync(t);
       const time=t.toFixed(1)+' / '+player.duration.toFixed(1)+' s';
       if(clock.textContent!==time){clock.textContent=time;range.setAttribute('aria-valuetext',time)}
     }
     function close(){
       if(!trigger)return;
       cancelAnimationFrame(raf);raf=null;player?.dispose?.();player=null;
+      desk?.close();desk=null;
       view.hidden=true;report.inert=false;
       modal.classList.remove('ft-reviewing');
       modal.setAttribute('aria-labelledby','five-status');
@@ -234,10 +236,12 @@ window.FullTime=(()=>{
       if(g.down.includes('cancel')||g.down.includes('loft')){close();return}
       const dir=Math.abs(g.x)>.5?Math.sign(g.x):0;
       if(g.down.includes('switch'))switchAngle();
+      else if(desk&&g.down.includes('through'))desk.next(t);
+      else if(desk&&g.down.includes('shoot'))desk.speed();
       else if(dir&&dir!==axis)seek(t+dir*.3);
       else if(g.down.includes('pass')||g.down.includes('pause'))playPause();
       else if(playing){
-        t=Math.min(player.duration,t+Math.max(0,(ms-last)/1000));
+        t=Math.min(player.duration,t+Math.max(0,(ms-last)/1000)*(desk?.rate()??1));
         if(t>=player.duration){playing=false;controls()}
         draw();
       }
@@ -265,6 +269,7 @@ window.FullTime=(()=>{
           canvas.dataset.angle='side';
         }
         player=window.MatchReplay.player(canvas,clip);
+        desk=window.ReplayDesk?.open(view,clip,kid,seek,signal);
         t=axis=0;playing=true;last=performance.now();
         player.resize();controls();draw();showAngle();last=performance.now();schedule();
         toggle.focus({preventScroll:true});
@@ -282,8 +287,14 @@ window.FullTime=(()=>{
     canvas.addEventListener('renderfallback',showAngle,{signal});
     range.addEventListener('input',()=>seek(+range.value/1000*player.duration),{signal});
     view.addEventListener('keydown',e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey)return;
       if(e.key==='c'||e.key==='C'){
         e.preventDefault();if(!e.repeat)switchAngle();
+      }else if(desk&&(e.key==='m'||e.key==='M'||e.key==='j'||e.key==='J')){
+        e.preventDefault();
+        if(!e.repeat){
+          if(e.key.toLowerCase()==='m')desk.speed();else desk.next(t);
+        }
       }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
         e.preventDefault();seek(t+(e.key==='ArrowLeft'?-.25:.25));
       }else if(e.key===' '&&e.target===range){
@@ -294,7 +305,7 @@ window.FullTime=(()=>{
     window.addEventListener('resize',resize,{signal});
     window.addEventListener('gamepadconnected',schedule,{signal});
     window.addEventListener('blur',()=>{if(player&&playing)playPause()},{signal});
-    signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);player?.dispose?.();player=null},{once:true});
+    signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);player?.dispose?.();player=null;desk?.close();desk=null},{once:true});
     return resize;
   }
   function start(options){

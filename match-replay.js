@@ -83,7 +83,7 @@ window.MatchReplay=(()=>{
         (kind==='parry'?.25:0)+(s.half===2&&Math.abs(s.score[0]-s.score[1])<=1?.3:0);
       if(rank<ranks[team])return;
       pending={frames:frames.slice(),squad,kid:s.kid,eleven:s.eleven,radius:s.radius,
-        team:1-team,line:at,save};
+        team:1-team,line:at,save,score:s.score.slice()};
       if(stopped){pending.frames.push(sample(s,at,squad));keep()}
     }
     function tick(){
@@ -100,7 +100,7 @@ window.MatchReplay=(()=>{
       }
       if(goal&&!active){
         active={frames,squad,kid:s.kid,eleven:s.eleven,radius:s.radius,team:s.scorer,line:at};
-        if(s.eleven)active.goal={...s.goals.at(-1)};
+        active.goal={...s.goals.at(-1)};active.score=s.score.slice();
         clips.set(s.goals.length-1,active);
         if(clips.size>limit)clips.delete(clips.keys().next().value);
       }
@@ -111,6 +111,16 @@ window.MatchReplay=(()=>{
           (active&&s.net?.waves&&!frames.at(-1).waves)||
           lastOwner!==s.owner||lastFlight!==s.flight)){
         const pose=sample(s,at,squad);
+        // Keep the measured origin and speed on the release frame alone.
+        // Even a subsequent block, change of scorer or a long seek cannot
+        // substitute the next shot's data for this kick.
+        if(s.flight!==lastFlight&&s.flight?.kind==='shot'){
+          const p=s.flight.from,shot=s.shotLog?.at(-1);
+          if(shot&&p&&p.team===shot.team&&p.num===shot.num){
+            pose.release={x:shot.x,y:shot.y,team:p.team,num:p.num};
+            if(s.eleven&&Number.isFinite(s.lastShotKmh))pose.release.speed=s.lastShotKmh;
+          }
+        }
         frames.push(pose);
         if(pending&&at-pending.line<=tail)pending.frames.push(pose);
         // Hard cap even if many touches happen between normal samples.
@@ -164,23 +174,36 @@ window.MatchReplay=(()=>{
     });
   }
 
+  // The slow-motion segment must stay identical for drawing, the slider
+  // and the event buttons. Tick numbers remain in simulation time.
+  function timeline({frames,line}){
+    const first=frames[0].at,last=frames.at(-1).at;
+    const slow=Math.max(first,line-hz),normal=(slow-first)/hz;
+    const duration=when(last);
+    function when(tick){
+      const t=clamp(tick,first,last);
+      return (t-first+Math.max(0,t-slow))/hz;
+    }
+    function tick(seconds){
+      const t=clamp(seconds,0,duration);
+      const n=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
+      // A timestamp a few ulps below the release would show the frame
+      // before the kick, or a parry without the goalkeeper's contact.
+      return Math.abs(Math.round(n)-n)<1e-9?Math.round(n):n;
+    }
+    return {first,last,duration,when,tick};
+  }
   function player(canvas,clip){
     const {frames,squad,team,eleven,kid,radius,line}=clip;
     const fields=eleven?xiKeys:keys;
-    const first=frames[0].at,last=frames.at(-1).at;
-    // The last second and the net reaction play at half speed.
-    const slow=Math.max(first,line-hz),normal=(slow-first)/hz;
-    const duration=normal+2*(last-slow)/hz;
+    const time=timeline(clip),{first,last,duration}=time;
     const path=framing(clip),paint=window.makeFiveField(canvas,kid);
     const lead=frames.find(p=>p.at>=line-.65*hz)||frames[0];
     // Stay on the same side throughout, even on a reverse seek.
     const flank=lead.ball.y>=344?-1:1;
     function draw(seconds,reduced=false){
       const t=clamp(seconds,0,duration);
-      const tick=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
-      // An exact seek can be a few ulps below the sample on which the
-      // gloves made contact. Use that sample's discrete catch/parry data.
-      const at=(eleven||clip.save)&&Math.abs(Math.round(tick)-tick)<1e-9?Math.round(tick):tick;
+      const at=time.tick(t);
       let i=0;
       while(i+1<frames.length&&frames[i+1].at<=at)i++;
       const a=frames[i],b=frames[i+1]||a;
@@ -245,5 +268,5 @@ window.MatchReplay=(()=>{
     }
     return {duration,draw,resize:paint.resize,dispose:paint.dispose};
   }
-  return {recorder,player};
+  return {recorder,player,timeline};
 })();
