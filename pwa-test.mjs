@@ -22,11 +22,13 @@ for (const icon of [...manifest.icons, {src:'./apple-touch-icon.png', sizes:'180
 const scope = 'https://example.org/pitch-note/';
 const files = new Map();
 const events = {};
-let online = true, page = html, unavailable = false, claimed = false;
+let online = true, page = html, unavailable = false, claimed = false, directory, checks=0;
 const url = input => input.url || input;
 async function fetch(input) {
   if (!online) throw Error('offline');
   const path = url(input).slice(scope.length).split(/[?#]/)[0];
+  if (!path && directory) return new Response(directory);
+  if (path === 'index.html' && url(input).includes('?check=')) checks++;
   if (!path || path === 'index.html') return new Response(page);
   return new Response(read(path));
 }
@@ -116,11 +118,32 @@ console.log('✓ PWA icons, scoped offline routes, whistle, crowd, atomic shell 
 const release = Number(html.match(/data-release="(\d+)"/)?.[1]);
 assert(Number.isSafeInteger(release));
 assert(release >= Math.max(...[...html.matchAll(/\?v=(\d+)"/g)].map(m=>Number(m[1]))));
+// A stale directory response must not undo a completed update. If the
+// checked index is also stale, retry once and keep the playable version.
+unavailable=false;
+directory=html;
+const newer=html.replace('data-release="'+release+'"','data-release="'+(release+1)+'"');
+const route='?v='+(release+1)+'#home/intro';
+assert.equal(await (await navigate(route)).text(),html);
+assert.equal(checks,1);
+page=newer.replace('./mark.svg','./missing.svg');
+assert.equal(await (await navigate(route)).text(),html);
+assert.equal(checks,2);
+page=newer;
+assert.equal(await (await navigate(route)).text(),newer);
+assert.equal(checks,3);
+assert.equal(await (await navigate('')).text(),newer);
+assert.equal(await (await navigate(route)).text(),newer);
+assert.equal(checks,3);
+online=false;
+assert.equal(await (await navigate('')).text(),newer);
+online=true;directory=undefined;page=html;
 const app = read('pwa.js').toString();
 const window = {}, navigation = [];
 let playing = false, forcedPage;
 const location = {
   protocol:'https:', href:scope+'?v='+release+'&source=home#match/intro',
+  reload:()=>navigation.push('reload'),
   replace:href=>navigation.push(href)
 };
 const document = {
@@ -177,5 +200,19 @@ for(const kid of [false,true]){
   row.isConnected=true;await button.onclick();
   assert.equal(navigation.length,count+1);
   assert.equal(navigation.at(-1),scope+'?v='+(release+1)+'&source=home#match/intro');
+  // Same hash, same target release, but the old document was served.
+  const before=location.href;
+  location.href=navigation.at(-1);
+  const retry=footer(kid);
+  assert.match(retry.status.textContent,kid?/まえの/:/完了していません/);
+  assert.equal(navigation.length,count+1);
+  await retry.button.onclick();
+  assert.equal(navigation.length,count+1);
+  playing=true;await retry.button.onclick();playing=false;
+  assert.equal(navigation.length,count+1);
+  await retry.button.onclick();
+  assert.equal(navigation.at(-1),'reload');
+  assert.equal(navigation.length,count+2);
+  location.href=before;
 }
 console.log('✓ In-app version checks, offline recovery, newer releases, explicit reload and active-match guard');

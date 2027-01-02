@@ -30,12 +30,35 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
+function release(html) {
+  return Number(html.match(/<html\b[^>]*\bdata-release="(\d+)"/i)?.[1]) || 0;
+}
+
 async function navigate(cache, request, saved) {
   let page;
   try {
     page = await fetch(request, { cache: 'no-cache' });
     if (!page.ok) return saved || page;
-    if (!saved || (await saved.clone().text()) !== (await page.clone().text())) {
+    const current = saved && await saved.clone().text();
+    let html = await page.clone().text();
+    const requested = Number(new URL(request.url).searchParams.get('v'));
+    // The version check can see a newer index than the directory URL
+    // during publication. Retry that index once before using the fallback.
+    if (Number.isSafeInteger(requested) && requested > release(html) &&
+        (!current || requested > release(current))) {
+      const fresh = new URL('index.html', scope);
+      fresh.searchParams.set('check',Date.now());
+      const retry = await fetch(fresh.href, {cache:'no-store'}).catch(() => null);
+      if (retry?.ok) {
+        const candidate = await retry.clone().text();
+        if (release(candidate) > release(html)) {
+          page = retry;
+          html = candidate;
+        }
+      }
+    }
+    if (current && release(current) > release(html)) return saved;
+    if (current !== html) {
       await refresh(cache, page);
     }
     return page;

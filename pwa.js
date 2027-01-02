@@ -22,6 +22,11 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
     button.textContent = txt('更新を確認','あたらしい ばんを さがす');
     const status = document.createElement('span');
     status.setAttribute('role','status');
+    const expected = Number(new URL(location.href).searchParams.get('v'));
+    if (Number.isSafeInteger(expected) && expected > version) {
+      status.textContent = txt('更新が完了していません。もう一度「更新を確認」を押してください。',
+        'まだ まえの ばんだよ。もういちど さがしてね。');
+    }
     row.append(label,button,status);
     footer.append(row);
     let next;
@@ -30,7 +35,11 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       if (next) {
         const page = new URL(location.href);
         page.searchParams.set('v',next);
-        location.replace(page.href);
+        // After a fallback to the offline shell the URL may already
+        // contain the requested version. Replacing the same hash can
+        // leave the document untouched. Reload only on an explicit tap.
+        if (page.href === location.href) location.reload();
+        else location.replace(page.href);
         return;
       }
       button.disabled = true;
