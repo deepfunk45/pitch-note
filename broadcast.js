@@ -70,12 +70,32 @@ window.Broadcast=(()=>{
       const out=surface();
       out.width=w*res;out.height=h*res;return out;
     }
-    const flat=layer(1300,825),f=flat.getContext('2d',{alpha:false});
+    // The worker-capable path needs an immediate playable pitch. Freeze
+    // the painted plane once so every row can sample the same bitmap
+    // without copying the plane or reading it back to JavaScript.
+    let flat,f;
+    if(quick)try{
+      flat=new OffscreenCanvas(1300,825);
+      f=flat.getContext('2d',{alpha:false});
+    }catch{}
+    if(!f){flat=layer(1300,825);f=flat.getContext('2d',{alpha:false})}
     f.scale(res,res);f.translate(150,100);
     draw(f,false,full,eleven,lighting,quick);
     const img=layer(W,H),ctx=img.getContext('2d',{alpha:false});
-    // Sample the source buffer once. Thousands of individual drawImage calls
-    // would cause some canvas backends to snapshot a large texture on each row.
+    if(quick&&flat.transferToImageBitmap){
+      let source;
+      try{source=flat.transferToImageBitmap()}catch{}
+      if(source){
+        flat.width=flat.height=1;
+        for(let row=0;row<H;row++){
+          const a=ground(0,row+.5);
+          ctx.drawImage(source,150+a.x,100+a.y-.5,W/a.k,1,0,row,W,1);
+        }
+        source.close();
+        return {image:img};
+      }
+    }
+    // Keep the final bilinear projection identical with or without a worker.
     const w=flat.width,texture=f.getImageData(0,0,w,flat.height).data;
     flat.width=flat.height=1;
     const frame=ctx.createImageData(img.width,img.height),dst=frame.data;
@@ -197,7 +217,7 @@ window.Broadcast=(()=>{
     let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
     let height=H,close=3.7,fromX=0,fromY=0;
     let padX=W,padY=H,fitPad=1,portrait=false;
-    let passZoom,hold=0,flight,celebration;
+    let passZoom,hold=0,flight,celebration,fixedBox=false;
     const focus={},start={};
     let outlet,guided,fromZoom,stable=0,outletHold=0,outletZoom=1;
     // Keep the horizontal field of view and vary the vertical one. The
@@ -476,6 +496,19 @@ window.Broadcast=(()=>{
     function framePlay(s,dt,reset){
       const fit=Math.min(1,height/H);
       if(mode==='wide'){
+        // The chip drill starts in a single penalty area. With reduced
+        // motion use one static shot of the box and leave it wide if the
+        // user decides to dribble away or pass the ball out of frame.
+        if(fixedBox){
+          const u=window.PitchScale.unit;
+          if(s.ball.x<915-22*u||Math.abs(s.ball.y-mid)>8.5*u||s.flight?.kind==='pass')fixedBox=false;
+          else{
+            zoom=Math.min(3.75,height/172);
+            tx=W/2-837*zoom;
+            ty=height/2-296*zoom;
+            return;
+          }
+        }
         zoom=fit;tx=(W-W*zoom)/2;ty=(height-H*zoom)/2;return;
       }
       if(s.eleven)return trackXI(s,dt,reset,flight);
@@ -618,7 +651,10 @@ window.Broadcast=(()=>{
       const show=next==='follow'&&s.eleven&&s.phase==='goal'&&s.goalHero&&!s.drill;
       const reset=source!==previous||next!==mode||!!celebration&&!show;
       previous=source;mode=next;
-      if(reset)celebration=null;
+      if(reset){
+        celebration=null;
+        fixedBox=!!(reduce&&!fixed&&s.drill==='chip'&&view(kid,true)!=='wide');
+      }
       if(show&&celebration){last=t;return goalShot(s)}
       const pass=full&&s.flight?.kind==='pass'?s.flight:null;
       // Kickoff idles at a lower draw rate. Time spent waiting for the
@@ -1181,12 +1217,21 @@ window.Broadcast=(()=>{
       }
     }
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
-    let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
+    let res=initial,pixelScale=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:!!(full&&window.MatchWorld)});
     let field,fade,wasEleven,fieldLight,immersive,backdrop,panels=[],stick,anchor;
-    function resize(scale){
-      dirty=true;res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
+    function resize(scale,width=canvas.clientWidth){
+      dirty=true;res=scale;
+      // Avoid drawing more than a million pixels for a 370px-wide phone
+      // with a 1x or 2x display. Round up to cover the physical screen,
+      // retaining the same player detail, camera and logical coordinates.
+      const dpr=window.devicePixelRatio;
+      pixelScale=full&&width>0&&width<=480&&dpr?
+        Math.min(scale,Math.max(.8,Math.ceil(width*dpr/50)/20)):scale;
+      const w=Math.round(W*pixelScale),h=Math.round(lens.height*pixelScale);
+      if(canvas.width!==w)canvas.width=w;
+      if(canvas.height!==h)canvas.height=h;
       ctx.lineCap='round';ctx.lineJoin='round';
     }
     resize(initial);
@@ -1237,7 +1282,7 @@ window.Broadcast=(()=>{
         immersive=expanded;
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
         const ratio=Math.round(h*W/w);
-        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
+        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&(!reduce||s.drill==='chip');
         // client sizes are integers. Ignore rounding around a 1000:640
         // landscape canvas. The small pitch and its CSS share a 1.5x cap.
         const small=full&&!s.eleven&&!reduce&&canvas.dataset?.fiveView==='follow'&&ratio>H+2;
@@ -1245,7 +1290,7 @@ window.Broadcast=(()=>{
         const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):
           small?Math.min(ratio,H*1.5):H;
         lens.viewport(w,height);
-        if(canvas.height!==Math.round(height*res))resize(res);
+        resize(res,w);
         needsSize=false;nextSize=0;
       }
       if(resized||position!==anchor){
@@ -1254,7 +1299,7 @@ window.Broadcast=(()=>{
       }
       adapt(s,t);
       lens.move(s,t,reduce,shot);
-      const c=ctx;c.setTransform(res,0,0,res,0,0);
+      const c=ctx;c.setTransform(pixelScale,0,0,pixelScale,0,0);
       choose(s,t);
       if(spatial){
         if(dirty||resized){

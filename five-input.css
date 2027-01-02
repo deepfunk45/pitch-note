@@ -32,3 +32,9 @@
   .match-focus .xi-match .game-card .actions{--face:clamp(48px,8.3dvh,61px);--btn-gap:6px}
   .match-focus .xi-match .game-card .match-pad{padding-block:9px}
 }
+
+/* A second gesture on the shot button, without taking up another slot. */
+.five-shell .actions .shoot-btn.chipping{
+  background:#51ffe0;color:#032c3d;box-shadow:0 0 0 3px #fff9;
+}
+.five-shell .actions .shoot-btn.chipping span{color:inherit}

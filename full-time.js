@@ -40,7 +40,7 @@ window.FullTime=(()=>{
     return '<div class="ft-attempt" data-side="'+side+'">'+
       '<span class="ft-shirt" aria-label="'+p.num+(kid?'ばん':'番')+'" role="img">'+p.num+'</span>'+
       '<span class="ft-shooter">'+shotTeam(p.team)+'<strong'+(p.goal?' class="ft-scored"':'')+'>'+
-      (p.goal?'ゴール！':'シュート')+'</strong></span>'+
+      (p.chip?(p.goal?'ループでゴール！':'ループ'):(p.goal?'ゴール！':'シュート'))+'</strong></span>'+
       '<span class="ft-range">'+(i+1)+' / '+s.shotLog.length+(distance?'<strong>'+distance+'</strong>':'')+'</span></div>';
   }
   function shotMap(s,kid){

@@ -1,0 +1,60 @@
+.five-config .xi-try .chip-entry{
+  grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;
+  padding:5px 16px;text-align:left;gap:10px;background:linear-gradient(109deg,#104a66 58%,#07636c 58%);
+  border-color:#3d9397;min-height:82px;
+}
+.chip-entry span{font-size:17px;line-height:1.4;color:white}
+.chip-entry small{display:block;font-size:13px;color:#a0ffeb;font-weight:650;margin-top:4px}
+.five-config .xi-try .chip-entry svg{display:block;width:min(39%,160px)}
+.chip-result .chip-chart{margin:12px 0 8px;background:#102b4b;border-radius:12px;overflow:hidden}
+.chip-chart div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 14px 2px;font-size:14px;color:white}
+.chip-chart div strong{color:var(--mint)}
+.chip-chart svg{display:block;margin:auto;width:100%;max-width:430px;max-height:184px}
+/* Keep the practice links out of the half-time grid. The last button
+   is always the exit, with the four other drills in their own row. */
+dialog.five-panel.trial-result{
+  width:min(460px,94vw);max-height:calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.trial-result .five-report{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:18px}
+.trial-result .five-report>*{grid-area:auto;margin:0;min-width:0}
+.trial-result .five-report h2{font-size:22px;line-height:1.2}
+.trial-result .five-report .five-go{min-height:48px;width:100%;justify-content:center;white-space:nowrap}
+.trial-result .five-report .five-lesson{font-size:14px;line-height:1.65;padding:11px 13px}
+.trial-result .five-report .five-links{
+  grid-area:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  padding:10px 0 0;gap:6px;margin:0
+}
+.trial-result .five-report .five-links>*{
+  background:#193855;color:#dbeaff;min-height:44px;font-size:13px;
+  justify-content:center;border-radius:8px;white-space:nowrap;padding:4px
+}
+.trial-result .five-report .five-links [data-five=lobby]{
+  background:#112948;color:#ffcfab;grid-column:1/-1;
+}
+@media(max-width:370px){
+  .five-config .xi-try .chip-entry{padding-inline:9px}
+  .chip-entry span{font-size:15px}
+  .chip-entry small,.chip-chart div{font-size:12px}
+  .chip-chart div{padding-inline:9px}
+  .trial-result .five-report{gap:9px;padding:13px}
+  .trial-result .five-report .five-links>*{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:510px) and (min-width:530px){
+  dialog.five-panel.trial-result{width:min(92vw,760px)}
+  .trial-result .five-report{gap:8px 14px;padding:14px}
+  .chip-result .five-report:has(.chip-chart){
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center
+  }
+  .chip-result .five-report .chip-chart{grid-column:1;grid-row:2/4;margin:0}
+  .trial-result .five-report h2{grid-column:1/-1;font-size:19px}
+  .trial-result .five-report .five-lesson{padding:7px 9px;font-size:13px}
+  .trial-result .five-report .five-go{min-height:44px}
+  .trial-result .five-report .five-links{
+    grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(96px,1.4fr);padding-top:6px
+  }
+  .trial-result .five-report .five-links [data-five=lobby]{grid-column:auto}
+  .chip-chart svg{max-height:27dvh}
+}
+@media(hover:hover){
+  .trial-result .five-report .five-links button:hover{background:#245487}
+}

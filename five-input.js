@@ -10,7 +10,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const words={loft:txt('浮き球','うかす'),tackle:'タックル',through:'スルー',shoot:'シュート',pass:'パス',dash:'ダッシュ',
     switch:txt('切替','かえる'),press:txt('プレス','よせる'),contain:txt('対応','ふさぐ')};
   const symbols={switch:'mix',press:'shield',contain:'shield'};
-  const keys={x:'pass',z:'shoot',c:'through',shift:'dash',v:'loft'};
+  const keys={x:'pass',z:'shoot',c:'through',shift:'dash',v:'loft',b:'chip'};
   const moves=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
   const map={loft:'tackle',through:'switch',shoot:'contain',pass:'press',dash:'dash'};
   pad.innerHTML='<div class="stick" aria-hidden="true"><div class="knob">'+icon('move',25)+'</div></div>'+
@@ -36,7 +36,14 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     s.contain=!attack&&down('contain');
     s.dash=down('dash');
   }
+  let lifted=false;
   function light(){
+    const chip=!!(attack&&charging?.chip);
+    if(lifted!==chip){
+      lifted=chip;
+      shootButton.classList.toggle('chipping',chip);
+      if(attack)shootButton.innerHTML=icon(chip?'loft':'shoot',19)+'<span>'+(chip?'ループ':words.shoot)+'</span>';
+    }
     for(const b of controls){
       const key=b.dataset.fiveKey;
       b.classList.toggle('pressed',down(attack?key:map[key]));
@@ -87,6 +94,11 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     const next=passInFlight()&&(queued||charging);
     return {vector:aim(ms),next:next&&next.player===waitingFor()?next.kind:null};
   }
+  // Use a separate copy for the strike. Carrying the modifier over to a
+  // movement vector would also change the next queued shot.
+  const strike=(pending,ms)=>pending.chip?{...aim(ms),chip:true}:aim(ms);
+  const canChip=()=>s.eleven&&attack&&!s.setPiece&&!s.kickoffTaker&&!s.ballControl?.corner&&
+    (!s.drill||s.drill==='chip')&&(passInFlight()||s.ball.z<.45*window.PitchScale.unit);
   function cancelKick(){
     if(charging)held.delete(charging.id);
     charging=queued=null;
@@ -117,6 +129,11 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   function press(id,key,ms){
     if(!enabled()||held.has(id))return;
     sync();
+    const chip=key==='chip';
+    if(chip){
+      if(!canChip())return;
+      key='shoot';
+    }
     if(penalty&&key!=='shoot'||locked&&key==='shoot'||attack&&boundary==='throwIn'&&key!=='pass')return;
     if(!attack&&key==='loft'&&!s.eleven)return; // No tackles on the small pitch.
     const kind=attack?key:map[key];
@@ -127,7 +144,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(!player||player.team!==0||player.gk)return;
       if(charging)held.delete(charging.id);
       queued=null;
-      charging={id,kind,start:ms,player};
+      charging={id,kind,start:ms,player,chip};
     }
     held.set(id,kind);
     flags();light();
@@ -139,7 +156,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       charging=null;
       F.aim(s,null,0,vector);
       if(!cancel&&enabled()&&attacking()&&waitingFor()===pending.player)
-        order(pending.kind,p,aim(ms));
+        order(pending.kind,p,strike(pending,ms));
     }
     flags();light();
   }
@@ -152,10 +169,21 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     actions.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,b.dataset.fiveKey);
     press(e.pointerId,b.dataset.fiveKey,performance.now());
+    if(charging?.id===e.pointerId&&charging.kind==='shoot'&&canChip())
+      charging.origin={x:e.clientX,y:e.clientY};
   });
+  function flick(e){
+    if(!charging?.origin||charging.id!==e.pointerId)return;
+    const up=charging.origin.y-e.clientY,side=Math.abs(charging.origin.x-e.clientX);
+    // Require an intentional upward motion. A small return toward the
+    // thumb doesn't cancel the gesture, but sliding back to the start does.
+    const active=canChip()&&(charging.chip?up>=14:up>=32&&up>side*1.1);
+    if(charging.chip!==active){charging.chip=active;light()}
+  }
   on(actions,'pointermove',e=>{
     const id=e.pointerId;
     if(!pointers.has(id)||!enabled())return;
+    flick(e);
     const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-five-key]');
     if(!b||!actions.contains(b)||b.dataset.fiveKey===pointers.get(id))return;
     release(id,true);
@@ -265,7 +293,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     }
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
-    on(actions,name,e=>{if(pointers.delete(e.pointerId))release(e.pointerId,name!=='pointerup')});
+    on(actions,name,e=>{
+      if(name==='pointerup')flick(e);
+      if(pointers.delete(e.pointerId))release(e.pointerId,name!=='pointerup');
+    });
     on(canvas,name,e=>{
       if(drag?.id!==e.pointerId)return;
       const {moved,p,player,source,start,preview,shot,goalY,cancel}=drag;drag=null;
@@ -338,6 +369,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       // Through also changes defenders. Two simultaneous edges still select once.
       if(!attack&&g.down.includes('switch')&&!g.down.includes('through'))change();
       for(const k of g.down)if(buttons.includes(k)||k==='loft')press('pad-'+k,k,ms);
+      if(charging?.id==='pad-shoot'&&!charging.chip&&canChip()&&g.held?.includes('switch')){
+        charging.chip=true;light();
+      }
       for(const k of g.up)release('pad-'+k,false,ms);
       if(g.dash)press('pad-dash','dash',ms);else release('pad-dash');
       if(!attack&&g.matchup)press('pad-contain','shoot',ms);else release('pad-contain');
@@ -351,7 +385,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     }
     if(charging){
       if(charging.player!==waitingFor())release(charging.id,true);
-      else if(!s.flight)F.aim(s,charging.kind,power(ms),aim(ms));
+      else if(!s.flight)F.aim(s,charging.kind,power(ms),strike(charging,ms));
     }
   }
   return {poll,clear,finishPass,intent,get connected(){return connected}};

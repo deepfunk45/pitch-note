@@ -654,6 +654,21 @@ window.Five=(()=>{
       a.y+=sign(p)*slip*unit;
       d=dist(b,a)/unit;
     }
+    if(a.chip){
+      // Scoop the ball with the instep. At longer ranges the boot cannot
+      // keep trading horizontal speed for hang time. Charge adds lift
+      // and excessive power can carry the entire ball above the bar.
+      const lift=a.power;
+      const hang=(.86+.038*Math.min(d,23)+.28*lift)*Math.min(1,Math.sqrt(d/9));
+      const pace=clamp(d*shotDrag/-Math.expm1(-shotDrag*hang),4,18.5);
+      const speed=pace*(1-.44*strain);
+      const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
+      const aim=(.14+.38*lift+3.15*lift**3)*Math.min(1,d/8);
+      const vz=clamp(.5*gravity*hang+(aim-z)/hang,0,10.6);
+      const top=Math.min(duration,vz/gravity);
+      const height=t=>Math.max(0,z+(vz-.5*gravity*t)*t)*unit;
+      return {...a,drag:shotDrag,duration,speed:speed*unit,vz:vz*unit,peak:height(top),goalZ:height(duration)};
+    }
     // Redirect some of the pace of a square ball on a first-time strike.
     // The trap already damps the incoming velocity. Use only the part
     // still moving across the foot, with space to plant and open hips.
@@ -717,6 +732,7 @@ window.Five=(()=>{
     // including the short grace period after releasing a direction.
     const input=s.eleven&&!s.drill?vector:{};
     if(s.drill==='loft'&&!s.clock)return plan(s,'loft',0,{});
+    if(s.drill==='chip'&&!s.clock)return plan(s,'shoot',.35,{chip:true});
     if(s.setPiece?.kind==='corner'&&s.eleven)return plan(s,'loft',.55,{});
     if(needsPass(s)||s.setPiece?.kind==='throwIn'||s.setPiece?.kind==='kickIn'||s.setPiece?.kind==='indirect')
       return plan(s,'pass',0,input);
@@ -906,6 +922,12 @@ window.Five=(()=>{
         const curve=dir*Math.sign(s.ball.y-mid)*(.41+.22*power);
         return window.BallPhysics.launch(s.ball,shotPlan(s,a),curve);
       }
+      if(v?.chip&&!p.team&&!s.kickoffTaker&&!s.setPiece&&!s.ballControl?.corner&&
+          (!s.drill||s.drill==='chip')&&s.ball.z<.45*pitch.unit){
+        a.x=s.ball.x+Math.max(6,a.x-s.ball.x);
+        a.chip=true;
+        return window.BallPhysics.launch(s.ball,shotPlan(s,a));
+      }
       // Let a placed shot from a wide position curl across the keeper.
       // A hard drive flies straighter. The launch still lands on the
       // selected line and uses the same spin for the preview and release.
@@ -1034,6 +1056,7 @@ window.Five=(()=>{
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
     if(s.eleven){
       const f=s.flight;
+      if(a.chip)f.chip=p.strike.chip=true;
       if(a.onRun)f.onRun=true;
       if(shot&&!restart&&!s.drill&&!s.ballControl?.corner)
         f.sight=window.FiveAI.sight(s,s.teams[1-p.team][0]);
@@ -1067,7 +1090,12 @@ window.Five=(()=>{
     if(!s.drill)window.PassBook?.release(s);
     // Store the ball's origin at release, never the moving shooter's
     // position at the whistle. This log lives only for the current match.
-    if(shot&&!s.drill)s.shotLog.push({x:b.x,y:b.y,team:p.team,num:p.num});
+    if(shot&&s.drill==='chip')s.lastChip=!!a.chip;
+    if(shot&&!s.drill){
+      const row={x:b.x,y:b.y,team:p.team,num:p.num};
+      if(a.chip)row.chip=true;
+      s.shotLog.push(row);
+    }
     if(s.eleven&&!s.level&&shot&&!p.team&&!restart&&!s.drill&&!s.ballControl?.corner){
       // Remember one quick finish for the next attack. Changing the
       // route or the shooter can draw the defence out of position.
@@ -1532,7 +1560,7 @@ window.Five=(()=>{
   // Short practice starts use the same geometry and kick logic as a live match.
   // No goals or results from these sessions are written to the match record.
   function practice(s,kind){
-    if(!s.eleven||!['loft','fk','pk','corner'].includes(kind))return;
+    if(!s.eleven||!['loft','fk','pk','corner','chip'].includes(kind))return;
     s.drill=kind;
     if(s.system)window.Formations.set(s,0);
     s.rivalBlock=s.returnGuard=s.wingThreat=null;setTempo(s,1);
@@ -1554,6 +1582,21 @@ window.Five=(()=>{
       place(p,metres,(p.home.y-mid)/pitch.unit);
     }
     place(red[0],1.8,0);
+    if(kind==='chip'){
+      // One attacker through the middle with the keeper off his line.
+      // Play resumes on the kick or on movement, just like the cross drill.
+      for(const p of red.slice(1)){
+        const metres=p.slot<=4?25:p.slot<=7?35:49;
+        place(p,metres,(p.home.y-mid)/pitch.unit);
+      }
+      place(red[2],21,3);place(red[3],24,-6);
+      const taker=blue[9],keeper=red[0];
+      place(taker,16,2.5);place(keeper,8,1.1);
+      keeper.vx=-2.4*pitch.unit;
+      Object.assign(s.ball,{x:taker.x+.6*pitch.unit,y:taker.y,z:0,oz:0});
+      acquire(s,taker,true);
+      return;
+    }
     if(kind==='loft'){
       const winger=blue[flank<0?8:10];
       place(winger,17,24);place(blue[9],10,-1);

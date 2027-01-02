@@ -21,7 +21,7 @@ window.MatchNotes=(()=>{
     const id=window.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.round(performance.now()*100);
     const stats=s.stats.map(t=>Object.fromEntries(fields.map(k=>[k,t[k]??0])));
     return {v:1,id,stats,drill:Number(drill),light:cfg.lighting??0,render:cfg.renderer??0,
-      shots:s.shotLog.map(({x,y,num,team,goal})=>({x,y,num,team,goal:!!goal})),
+      shots:s.shotLog.map(({x,y,num,team,goal,chip})=>({x,y,num,team,goal:!!goal,chip:!!chip})),
       goals:s.goals.map(({team,num,own,clock,added})=>({team,num,own:!!own,clock,added:added||0}))};
   }
 

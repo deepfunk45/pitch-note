@@ -36,6 +36,35 @@ window.FiveAI=(()=>{
     }
     return view*set;
   }
+  // After the strike, track how much of the moving ball a keeper can
+  // see. A teammate crossing a low shot can hide it, a rising ball can
+  // clear the same player. Stop once the keeper has a useful glimpse.
+  function viewOfShot(s,f){
+    if(!s.rivalBlock||s.kid||f.sight==null||f.restart||s.drill||f.elapsed>.35)return;
+    const view=f.view??={seen:0,delay:0,at:0};
+    const dt=f.elapsed-view.at;
+    if(!(dt>0)||view.seen>=.05||view.delay>=.18)return;
+    view.at=f.elapsed;
+    const p=s.teams[1-f.from.team][0],b=s.ball,m=pitch.unit;
+    const dx=(p.x-b.x)/m,dy=(p.y-b.y)/m,dd=dx*dx+dy*dy;
+    if(dd<1)return;
+    const z=(b.z+pitch.ball)/m;
+    let hidden=0;
+    for(const q of s.players){
+      if(q===p||q===f.from)continue;
+      const x=(q.x-b.x)/m,y=(q.y-b.y)/m,t=(x*dx+y*dy)/dd;
+      if(t<=0||t>=1)continue;
+      // Intersect the ray to eye height with the legs, torso or head.
+      // Project the ball's radius to that same plane for partial cover.
+      const h=z+(1.62-z)*t-(q.leap?.z||0);
+      if(h<0||h>(q.tackle>0?.85:1.78))continue;
+      const radius=h>1.55?.15:h>.72?.28:.19;
+      const ball=(1-t)*pitch.ball/m,gap=Math.hypot(x-dx*t,y-dy*t);
+      hidden=Math.max(hidden,clamp((radius+ball-gap)/(2*ball),0,1));
+    }
+    view.seen+=dt*(1-hidden);
+    view.delay=Math.min(.18,view.delay+dt*hidden);
+  }
   // Estimated reach along the run, in metres. A keeper moving towards a
   // post must brake before coming out. The actual touch stays with Impact.
   function canArrive(p,at,time,pace,accel){
@@ -176,7 +205,10 @@ window.FiveAI=(()=>{
         });
         const extra=screened?(p.team?[.23,.18,.11][skill]:.15):0;
         const early=.05*(f.sight||0)*(p.team?[1,.7,.4][skill]:.35);
-        if(f.elapsed<Math.max(.135,delay+extra-early))return {x:p.x,y:p.y,speed:0};
+        // The keeper can prepare during the swing even when the ball
+        // is hidden. Only the time to read its direction needs a clear view.
+        const track=.135+(f.view?.delay||0);
+        if(f.elapsed<Math.max(track,delay+extra-early))return {x:p.x,y:p.y,speed:0};
         // Read a dipping shot after the usual reaction delay. A keeper
         // several metres off the line has to drop under a high ball, not
         // simply shuffle across while it flies overhead. Use only the
@@ -193,7 +225,17 @@ window.FiveAI=(()=>{
         const read=f.wz&&!f.bounces?bentRead(b,f,target,time,t>0&&t<(high?2.6:.95)):b.y+t*f.vy;
         const y=clamp(read,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
-        return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+        // A keeper retreating under the ball is still facing the shooter.
+        // Bound the backwards component of the stride independently from
+        // the lateral shuffle. Deceleration and planting are handled by move.
+        let speed=pace;
+        if(high){
+          const dx=target-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1;
+          const back=clamp(-(p.dx*dx+p.dy*dy)/d,0,1);
+          const factor=152/rateFor(2.65);
+          speed=152/Math.sqrt(1+(factor*factor-1)*back*back);
+        }
+        return {x:target,y,speed,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
       }
       if(f?.loft){
         const claim=highBall(s,p,skill);
@@ -1108,6 +1150,7 @@ window.FiveAI=(()=>{
   }
   function mark(s){
     const f=s.flight;
+    if(f?.kind==='shot')viewOfShot(s,f);
     if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
       !f.contest&&f.elapsed>.22)readCorner(s,f);
     // Even a high press needs a moment to read the new direction.

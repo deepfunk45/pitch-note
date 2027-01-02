@@ -233,6 +233,7 @@ window.FiveScreen=(()=>{
     const kid=window.practice.isKid(course),txt=(a,b)=>kid?b:a;
     const button=window.PlayPad.label;
     const drills={loft:txt('浮き球','うきだま'),corner:txt('CK','コーナー'),fk:'FK',pk:'PK'};
+    if(window.ChipPractice)drills.chip='ループ';
     const trial=kind=>Object.hasOwn(drills,kind);
     const levels=kid?['やさしい','ふつう','つよい']:['やさしい','標準','手ごわい'];
     const info=document.getElementById('info'),cfg=settings(kid,mode);
@@ -352,6 +353,8 @@ window.FiveScreen=(()=>{
         ['shield',txt('奪われたら「切替」でボールに近い選手へ。「対応」で道をふさぎ、ボールが足から離れたら「プレス」。','とられたら「かえる」で ちかい こへ。「ふさぐ」で まって、ボールが あしから はなれたら「よせる」！')]
       ];
       if(eleven)lines.splice(2,0,
+        ['loft',txt('GKが飛び出したらループシュート。「シュート」を上に滑らせて離すか、Bキー。コントローラーは','キーパーが まえに でたら「シュート」を うえに すべらせて ぱっ！ Bキーや ')+
+          button('switch')+' + '+button('shoot')+txt('。',' でも うてるよ。')],
         ['field',cfg.system?forms.read(cfg.system).name+'　'+systemHint():txt('4-3-3は、GKを除いて自陣からDF4人・MF3人・FW3人。右に攻めるので、画面の上が左サイドです。','4-3-3 は キーパーの まえに、まもりが 4にん、まんなかに 3にん、せめが 3にん。みぎへ せめるから、うえが ひだりサイドだよ。')],
         ['controller',txt('選手の上の英字がポジション、数字が背番号です。画面上の「配置」で試合を止め、基本位置と今の位置を見比べられます。','せんしゅの うえの えいごが ポジションだよ。「ならび」で とめて、きほんと いまを くらべよう。')]);
       if(eleven&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -410,7 +413,7 @@ window.FiveScreen=(()=>{
           `<div class="five-pitch"><div class="five-picks">${selection()}</div></div>
           <p>${txt('選手をタップして変更　·　GKは自動操作','タップで こうたい　キーパーは おまかせ')}</p>`;
       const drillsPanel=eleven?`<div data-panel="try" class="xi-try"><strong>${txt('プレー練習','れんしゅう')}</strong>
-        ${Object.entries(drills).map(([id,title])=>`<button data-try="${id}">${icon(id==='corner'?'field':id==='loft'?'loft':'shoot',20)}${title}</button>`).join('')}
+        ${Object.entries(drills).map(([id,title])=>id==='chip'?window.ChipPractice.entry(kid):`<button data-try="${id}">${icon(id==='corner'?'field':id==='loft'?'loft':'shoot',20)}${title}</button>`).join('')}
         <p>${txt('選んだ場面から何度でも挑戦できます。戦績には残りません。','おすと はじまるよ。なんかいでも やってみよう！')}</p></div>`:'';
       main.innerHTML=`<div class="five-lobby">
         <div class="five-title"><h1>${heading}</h1>
@@ -568,7 +571,8 @@ window.FiveScreen=(()=>{
       if(!drill&&eleven)forms?.set(s,cfg.system);
       const replay=drill?null:window.MatchReplay.recorder(s);
       const trace=drill?null:window.PassBook?.attach(s);
-      const record=trace?()=>{replay.tick();trace()}:replay?.tick;
+      const chip=drill==='chip'?window.ChipPractice.watch(s):null;
+      const record=chip?.tick||(trace?()=>{replay.tick();trace()}:replay?.tick);
       applyLabels(s,cfg);
       s.passFirst=!drill&&!!cfg.passFirst;
       if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
@@ -579,7 +583,9 @@ window.FiveScreen=(()=>{
       const bulletin=eleven&&!drill;
       let raf=0,paused=false,last=null,ending;
       const opening=()=>s.phase==='play'&&s.kickoffTaker===s.user;
-      const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
+      const waiting=()=>!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
+      const waitForKick=()=>(drill==='loft'||drill==='chip')&&waiting();
+      const chipKeys=()=>input.connected?button('switch')+' + '+button('shoot'):pointer.matches?'B キー':txt('シュートを上へ','シュートを うえへ');
       document.body.classList.add('match-focus');
       main.innerHTML='<div class="game-shell five-shell'+(eleven?' xi-match':'')+'"><div class="five-bar">'+
         '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="'+(bulletin?'off':'polite')+'"><span title="マリノス">'+
@@ -620,7 +626,7 @@ window.FiveScreen=(()=>{
         }
         if(!camera)return;
         const wide=Broadcast.view(kid,eleven)==='wide';
-        canvas.dataset[eleven?'xiView':'fiveView']=wide||reduced.matches?'wide':'follow';
+        canvas.dataset[eleven?'xiView':'fiveView']=wide||reduced.matches&&!chip?'wide':'follow';
         draw.resize();
         camera.hidden=reduced.matches;
         camera.textContent=wide?txt('中継','おう'):txt('全体','ぜんたい');
@@ -732,7 +738,8 @@ window.FiveScreen=(()=>{
             sp.team?txt('再開に備えよう','まもる じゅんび'):
             sp.kind==='penalty'?txt('ゴールの隅を狙おう','すみを ねらおう'):
             sp.wall.length?txt('壁を越すなら強さ6割','かべの うえを ねらおう'):txt('空いた味方を探そう','なかまを さがそう'):
-            waitingForCross()?txt('ゴール前へクロス','ゴールまえへ！'):
+            chip&&(waiting()||s.flight?.chip)?txt('GKの頭上を狙う','キーパーの うえ！'):
+            drill==='loft'&&waiting()?txt('ゴール前へクロス','ゴールまえへ！'):
             ahead?txt(runner.num+'番が'+(runner===s.overlap.wing?'内側へ':'外を追い越す'),runner.num+'ばんが '+(runner===s.overlap.wing?'なかへ':'そとへ')):
             R.cue(i,kid,!!s.possession,s.system);
           update(cue,range||instruction);
@@ -776,7 +783,10 @@ window.FiveScreen=(()=>{
           needPass&&!opening()&&!piece&&!auto?
           (s.hint?.receiver?txt('まず'+s.hint.receiver.num+'番へパス','まず '+s.hint.receiver.num+'ばんに パス'):txt('まず味方にパス','まず パスしよう')):
           tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):
-          waitingForCross()?(input.connected?button('loft')+' クロス':txt('浮き球を押そう','「うかす」を おそう')):
+          s.aim?.chip?txt('離してループ','はなして ループ！'):
+          s.flight?.chip?'ループシュート':
+          chip&&waiting()?chipKeys():
+          drill==='loft'&&waiting()?(input.connected?button('loft')+' クロス':txt('浮き球を押そう','「うかす」を おそう')):
           s.aim?.kind==='shoot'?s.aim.power<.35?txt('低いシュート','ひくく ける'):
           s.aim.power>.78?txt('強いシュート','つよく ける'):txt('上下でコース調整','うえ したで ねらおう'):
           s.aim?.kind==='loft'?txt('離して浮き球','はなして キック'):
@@ -826,13 +836,15 @@ window.FiveScreen=(()=>{
         const end=s.phase==='end',halfTime=s.phase==='half';
         if(drill&&end){
           const success=s.score[0]>0;
-          const note=drill==='corner'?txt('「クロス」でゴール前へ。「パス」なら近くの味方に預けるショートコーナー。相手の位置を見て選ぼう。','「うかす」で ゴールまえへ。「パス」で ちかくの なかまへ。こんどは どっち？'):
+          const note=chip?chip.tip(kid,success,chipKeys()):drill==='corner'?txt('「クロス」でゴール前へ。「パス」なら近くの味方に預けるショートコーナー。相手の位置を見て選ぼう。','「うかす」で ゴールまえへ。「パス」で ちかくの なかまへ。こんどは どっち？'):
             drill==='loft'?txt('中央の味方へ浮き球。届く前にシュートを押すと、受けてすぐに打てます。','「うかす」で ゴールまえへ！ とどく まえに シュートを おしてみよう。'):
             drill==='fk'?txt('強さ6割で壁越え。左スティックの上下でコースを決め、左右でカーブをかけよう。','シュートを おしながら、ひだりの スティックを よこに たおすと まがるよ。'):
             txt('右ゴールに触れたまま上下に動かして、狙ったコースで指を離そう。左スティックの傾きでも調整できます。','みぎの ゴールを ゆびで なぞって、ねらった ところで はなそう！');
           modal.classList.remove('xi-modal');
+          modal.classList.add('trial-result');
+          modal.classList.toggle('chip-result',!!chip);
           modal.innerHTML='<div class="five-report"><h2 id="five-status">'+(success?'GOAL！':txt('練習終了','れんしゅう おわり'))+'</h2>'+
-            '<p class="five-lesson">'+(s.lastShotKmh?'<strong>'+txt('シュート初速 ','はやさ ')+s.lastShotKmh+' km/h</strong><br>':'')+note+'</p><button class="five-go" data-try="'+drill+'" autofocus>'+icon('redo',19)+txt('もう一度','もう いっかい')+'</button>'+
+            (chip?.result(kid)||'')+'<p class="five-lesson">'+(!chip&&s.lastShotKmh?'<strong>'+txt('シュート初速 ','はやさ ')+s.lastShotKmh+' km/h</strong><br>':'')+note+'</p><button class="five-go" data-try="'+drill+'" autofocus>'+icon('redo',19)+txt('もう一度','もう いっかい')+'</button>'+
             '<div class="five-links">'+Object.entries(drills).filter(([id])=>id!==drill).map(([id,name])=>'<button data-try="'+id+'">'+name+'</button>').join('')+
             '<button data-five="lobby">'+txt('試合の準備へ','チームへ')+'</button></div></div>';
           if(!modal.open)modal.showModal();
@@ -1035,9 +1047,9 @@ window.FiveScreen=(()=>{
         last=ms;
         if(running()){
           const phase=s.phase;
-          const timing=measure&&phase==='play'&&!s.setPiece&&!s.kickoffTaker&&!waitingForCross();
+          const timing=measure&&phase==='play'&&!s.setPiece&&!s.kickoffTaker&&!waitForKick();
           const start=timing&&performance.now();
-          if(!waitingForCross())F.advance(s,dt,input.finishPass,record);
+          if(!waitForKick())F.advance(s,dt,input.finishPass,record);
           const moved=timing&&performance.now();
           if(phase!==s.phase)input.clear();
           bookings?.(dt);
@@ -1051,7 +1063,7 @@ window.FiveScreen=(()=>{
           }
           s.events.length=0;
           // Poll inputs every frame, even when only the idle poses are moving.
-          if((!opening()&&!waitingForCross())||s.aim||shownGoal||ms-lastPaint>=65){
+          if((!opening()&&!waitForKick())||s.aim||shownGoal||ms-lastPaint>=65){
             paint(ms);lastPaint=ms;
           }
           measure?.(timing?gap:0,dt,start,moved,native,extra);native=0;

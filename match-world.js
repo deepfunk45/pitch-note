@@ -429,21 +429,36 @@ window.MatchWorld=(()=>{
     Object.assign(surface.style,{position:'absolute',pointerEvents:'none',inset:'0',margin:'auto',
       zIndex:'-1',maxWidth:'100%',maxHeight:'100%',objectFit:'contain'});
     parent.classList.add('with-world');canvas.after(surface);
-    let lost=false,closed=false,step=0,last=null,time=0,frames=0,layout;
+    let lost=false,closed=false,step=0,last=null,time=0,frames=0,peak=0,late=0,layout;
+    function resetPace(now=null){
+      last=now;frames=time=peak=late=0;
+    }
     function adapt(s,t){
-      // Measure the displayed cadence across real play. Ignore the start
-      // prompt, deliberate lower-frequency draws and single interruptions.
+      // Count only live play. A deliberate low-rate draw or a restart
+      // cannot complete an earlier run of expensive frames.
       if(!s.clock||s.phase!=='play'||s.kickoffTaker||s.setPiece||s.drill||s.replay){
-        last=null;frames=time=0;return true;
+        resetPace();return true;
       }
-      const gap=t-last;
-      if(last!==null&&gap>0&&gap<.85){
-        time+=gap;frames++;
-      }
-      last=t;
-      if(time<1.15)return true;
-      const rate=frames/time;
-      frames=time=0;
+      if(last===null||t<last){resetPace(t);return true}
+      if(t===last)return true;
+      // Trim the largest gap (shader warmup, a pause or a resize).
+      // Bound longer gaps instead of ignoring a device stuck below 2 fps.
+      const gap=Math.min(.85,t-last);
+      last=t;time+=gap;frames++;peak=Math.max(peak,gap);
+      const slow=gap>1/22;
+      if(slow)late++;
+      const span=time-peak;
+      if(frames<3||span<.3-1e-8)return true;
+      // Floating-point timestamps at exactly 29, 20 and 10 Hz belong
+      // to the higher tier. Don't let rounding trigger a permanent drop.
+      const rate=(frames-1)/span+1e-6;
+      // Bring down pixel cost early only when most frames are slow.
+      // Give the cheapest 3D tier a full window unless nearly frozen.
+      const persistent=slow&&late*4>=frames*3;
+      const stalled=persistent&&gap>=.2&&span>=(step===2?.75:.4)&&rate<6;
+      const early=persistent&&frames>=4&&step<2&&rate<22;
+      if(!stalled&&!early&&(frames<4||span<1.15))return true;
+      resetPace(t);
       if(step<2&&rate<29){
         step++;if(layout)resize(...layout);
       }else if(step===2&&rate<(auto?20:10)){
@@ -465,7 +480,7 @@ window.MatchWorld=(()=>{
       surface.style.width=w+'px';surface.style.height=h+'px';
     }
     return {camera,rig,resize,adapt,get detail(){return step},
-      visible(value){surface.hidden=!value;last=null;frames=time=0},
+      visible(value){surface.hidden=!value;resetPace()},
       get available(){return !closed&&!lost&&!gl.isContextLost()},
       render(s,t,reduce,closing){
         handle.render(camera,s,t,reduce,closing,rig.end(),canvas.dataset?.lighting,

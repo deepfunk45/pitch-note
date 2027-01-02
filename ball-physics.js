@@ -22,7 +22,7 @@ window.BallPhysics=(()=>{
     // A cross has modest backspin. Limit the extra horizontal pace needed
     // to bend a long kick. Move the landing marker with the attainable range.
     const speed=Math.hypot(vx,vy),scale=Math.min(1,(a.kind==='loft'?30:31)*m/(speed||1));
-    const back=a.kind==='loft'?-.16:-.06;
+    const back=a.chip?-.35:a.kind==='loft'?-.16:-.06;
     return {...a,x:b.x+scale*dx,y:b.y+scale*dy,speed:speed*scale,
       vx:vx*scale,vy:vy*scale,wx:-back*vy*scale/r,wy:back*vx*scale/r,wz:w/swerve};
   }
