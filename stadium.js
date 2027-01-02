@@ -1,6 +1,9 @@
 // Surface art is cached by the two match renderers. Every marking and post is
 // in simulation coordinates. Camera perspective is applied to the whole layer.
-window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=false,lighting='day'){
+// The same painter runs in a dedicated worker or in the document. No DOM,
+// URLs or injected code are needed to build the worker's copy of the pitch.
+(function installStadium(window){
+window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=false,lighting='day',quick=false){
   const pitch=eleven?window.PitchScale:null;
   const evening=eleven&&lighting==='evening',night=eleven&&lighting==='night';
   const left=-150,width=1300,top=pitch?.top??82,bottom=pitch?.bottom??606;
@@ -54,7 +57,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
   // across and along the grain, including a close-up layer of light tips.
   let grainPattern;
   function grain(){
-    const size=eleven?384:256;
+    const size=quick?96:eleven?384:256;
     const tile=surface(size,size);
     if(!tile||!c.createPattern)return;
     const brush=tile.getContext('2d');
@@ -162,6 +165,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     }
     for(let i=0;i<10;i++)box(left,mid+(i-5)*u*9,width,u*4.5,'#afe87e0f');
     turfLights();
+    if(quick){grain();return}
     both(()=>{
       // Wear stays near the six-yard area, with individual scuffs around the spot.
       wash(goal-u*1.25,mid,3.35*u,5.3*u,'#bb984c56','#ac90442c','#cda36500');
@@ -258,6 +262,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     }
     for(let y=top-65;y<660;y+=131)box(left,y,width,65.5,'#95be5711');
     turfLights();
+    if(quick){grain();return}
     both(wear);
     grain();
     footmarks(center,mid,37,1,92);
@@ -649,6 +654,39 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     }
     roof(north,1);roof(south,-1);
   }
+  // Keep the scale and colours of the stands during the opening frames.
+  // The full worker pass replaces these repeating low-detail sections.
+  function openingSeats(base,ends){
+    function colour(away){
+      const tile=surface(96,44),a=tile?.getContext('2d');
+      if(!a)return '#132a4b';
+      a.fillStyle='#0a1c39';a.fillRect(0,0,96,44);
+      const hues=away?['#b65524','#884231','#563f41','#814a30','#e99d78']:
+        ['#14458d','#0f3570','#33589e','#24467b','#19335d','#243c50','#87a9c9'];
+      for(let i=0;i<11;i++)for(let j=0;j<24;j++){
+        const x=j*4+rand(),y=i*4;
+        a.fillStyle=pick(hues);a.fillRect(x,y+1,3.3,2.6);
+        a.fillStyle=rand()>.35?'#a3978a':'#464050';a.fillRect(x+1,y,1.5,1);
+      }
+      return c.createPattern(tile,'repeat');
+    }
+    const home=colour(false),away=colour(true);
+    box(left,-100,width,base+100,home);
+    box(822,-100,340,base+100,away);
+    box(left,-13,width,18,'#0c2555');
+    box(left,base-11,width,10,'#113471');box(left,base-2,width,2,'#ceddf4');
+    for(let x=left;x<1150;x+=88){
+      box(x+7,-80,4,base+70,'#07132a95');
+      box(x+29,base-8,36,2,'#cbdfff');
+      box(x+30,base-5,20,2,x>800?'#f07148':'#3486fc');
+    }
+    if(ends)both(reverse=>{
+      box(ends,base,170,720,reverse?home:away);
+      box(ends,base,8,720,'#132858');
+      box(ends,base,2,720,'#eef4fd');
+      for(let y=base+18;y<720;y+=62)box(ends+6,y,170,4,'#091732b0');
+    });
+  }
   function matchPerimeter(){
     const u=pitch.unit,rail=top-u*5,back=goal+u*7;
     if(evening){
@@ -676,6 +714,10 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     box(left,bottom-60,width,96,gradient(0,bottom-60,0,bottom+36,'#10365200','#10365236'));
     // End-line run-off, low LED boards and stepped banks of seats.
     both(goalShadow);
+    if(quick){
+      openingSeats(rail,back);
+      return;
+    }
     both(reverse=>endStand(back,rail,reverse));
     // Keep the stands at human scale. A metre-wide board and a clear apron
     // separate the crowd from the touchline, including at full camera zoom.
@@ -891,7 +933,11 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     if(!staticOnly)matchFlags();
   }else{
     lawn();markings();standsShadow();both(smallEnd);both(goalNet);
-    c.save();c.translate(left,0);grandstand(width);c.restore();
+    if(quick){
+      openingSeats(48);
+    }else{
+      c.save();c.translate(left,0);grandstand(width);c.restore();
+    }
     if(!staticOnly)both(()=>window.drawStadium.corners(c,0));
   }
   c.restore();
@@ -1051,3 +1097,5 @@ window.drawStadium.supporters=function supporters(c,pt,height,time,winner,age){
   for(const [i,x] of [46,160,215,288,411,465,592,678,731,855,938].entries())
     cloth(x,rail-24-(i*19)%29,x>838?1:0,i%3===0?-1:1,i%3===1?1.02:.76,i*2.23);
 };
+window.drawStadium.install=installStadium;
+})(window);

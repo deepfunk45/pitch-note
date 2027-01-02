@@ -24,23 +24,75 @@ window.MatchShaders=(()=>{
     out vec3 pos, nrm, tint;
     out vec2 tile;
     out float id;
-    // Vertex. World coordinates in metres, seconds of match animation, reaction 0..1.
-// For reduced motion freeze seconds and pass zero reaction.
-vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
-    if (kind >= 1.0 && kind < 2.0) {
-        float w = kind - 1.0;
-        float wave = seconds * 9.2 + dot(p.xz,vec2(0.61,0.44));
-        float bounce = sin(wave + w * 9.0);
-        p.y += w * (0.019 * sin(wave * 0.39) + reaction * (0.19 + 0.16 * bounce));
-        p.xz += vec2(n.z,-n.x) * w * (0.022 + 0.046 * reaction) * sin(wave * 0.36 + w * 8.0);
-    } else if (kind >= 2.0 && kind < 3.0) {
-        float w = kind - 2.0;
-        float wave = seconds * 4.5 - 7.5 * w + dot(p.xz,vec2(0.36,0.31));
-        p.xz += n.xz * w * (0.15 + 0.095 * reaction) * sin(wave);
-        p.y += w * (0.090 + reaction * 0.14) * sin(wave * 0.72);
+    // Home and visitor response, time since the goal or whistle and
+    // the initiating end. A negative response freezes every pose.
+    uniform vec4 support;
+    vec3 standMotion(vec3 p,inout vec3 dye){
+      if(kind<1.||kind>=3.||support.x<0.)return p;
+      float e=p.x< -60.&&abs(p.z)<18.?support.y:support.x;
+      if(support.z>=0.){
+        float delay=.055+.0039*length(p.xz-vec2(support.w,0.));
+        float waiting=support.w==0.?.178:e>.5?.41:.17;
+        e=mix(waiting,e,smoothstep(delay,delay+.29,support.z));
+      }
+      if(eye.y>92.&&kind<2.){
+        float w=kind<1.5?2.*(kind-1.):.7;
+        p.y+=w*(.023+.134*e)*sin(4.2*seconds+p.x*.6+p.z*.77);
+      }else if(kind<1.5){
+        float w=2.*(kind-1.);
+        float wave=dot(p.xz,vec2(.76,.53))+w*10.;
+        float beat=sin(7.4*seconds+wave);
+        float sway=sin(2.87*seconds+wave);
+        p.y+=w*(.026*sway+e*(.244+.137*beat));
+        p.xz+=vec2(normal.z,-normal.x)*w*(.036+.042*e)*sway;
+      }else if(kind<2.){
+        float code=floor((kind-1.5)*4096.);
+        float joint=mod(code,16.),pose=floor(code/512.);
+        float seed=mod(floor(code/16.),32.);
+        float cycle=seconds*(5.37+.081*seed)+seed*1.32;
+        float beat=sin(cycle),sway=sin(cycle*.436);
+        vec2 facing=normalize(clamp(p.xz,vec2(-46.,-27.),vec2(46.,27.))-p.xz);
+        vec2 along=vec2(facing.y,-facing.x);
+        float body=joint==0.?0.:joint==1.?.66:joint==2.?1.:.78;
+        p.y+=body*(.026*sway+e*(.28+.106*beat));
+        p.xz+=body*((.04+.034*e)*sway*along+(.058*e+.026*beat)*facing);
+        if(joint>=4.){
+          float side=joint==8.?0.:mod(joint,2.)*2.-1.;
+          bool hand=joint>=6.;
+          float up=e*(.85+.147*beat);
+          if(pose==0.){
+            // Palms meet in front of the chest.
+            p.y+=(hand?.043:.021)+up*(hand?.265:.14);
+            if(hand)p.xz+=side*along*(.053*sin(cycle*1.74)-.014);
+          }else{
+            // Punch the air, salute with both arms or lift a scarf.
+            up+=(1.-e)*(.5+.5*sway)*(pose==3.?.77:.34);
+            if(pose==1.&&side<0.)up*=.24;
+            p.y+=up*(hand?.485:.322);
+            p.xz+=side*along*up*(hand&&pose!=3.?.145:.059);
+          }
+        }
+      }else{
+        vec2 along=vec2(normal.z,-normal.x);
+        float gust=seconds*3.23+dot(p.xz,vec2(.535,.463));
+        if(kind<2.24){
+          p.xz+=normal.xz*(kind-2.)*(.174+.104*e)*sin(gust);
+        }else{
+          bool pole=kind>2.89;
+          float u=pole?0.:(kind-2.25)/.58;
+          float v=pole?0.:(uv.y*1024.-651.)/127.;
+          float height=pole?(kind-2.9)/.06:1.-v*.5;
+          float wave=gust-7.4*u-.64*v;
+          float bend=sin(wave);
+          float sway=sin(gust*.73)*(.17+.22*e);
+          p.xz+=along*(sway*height-.134*u*(1.+bend));
+          p.xz+=normal.xz*(u*(.216+.167*e)*bend);
+          p.y+=u*(.148+.207*e)*sin(wave*.74)-height*sway*sway*.24;
+          dye*=1.+.104*u*cos(wave);
+        }
+      }
+      return p;
     }
-    return p;
-}
     vec3 stirNet(vec3 p){
       if(p.x*netSide<=0.)return p;
       float across=kind<=2.?uv.x:kind==3.?0.:1.;
@@ -65,12 +117,13 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
     }
     void main(){
       vec3 p=coord;
+      tint=color;
       if(layer==2&&kind==5.){
         p.z+=uv.x*(.085*sin(seconds*6.-uv.x*4.)+.04*sin(uv.x*8.+seconds*4.5));
         p.y+=uv.x*(.026*sin(seconds*4.5-uv.x*3.));
       }else if(layer==3)p=stirNet(p);
       else if(layer==4)p=sphere.xyz+sphere.w*coord;
-      else if(layer==5)p=standMotion(coord,normal,kind,seconds,reaction);
+      else if(layer==5)p=standMotion(coord,tint);
       #if LIGHTING != 0
       float height=p.y;
       #endif
@@ -85,7 +138,7 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
         #endif
         p.y=.012;
       }
-      pos=p;nrm=normal;tint=color;tile=uv;id=kind;
+      pos=p;nrm=normal;tile=uv;id=kind;
       #if LIGHTING != 0
       if(shadow)tile.x=height;
       if(layer==5){

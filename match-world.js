@@ -85,8 +85,12 @@ window.MatchWorld=(()=>{
       return true;
     }
     function standMesh(g){
-      const draw=mesh(g);
-      return {side:g.side,show(back){
+      // Each sector fits in 16 bits, including the largest corner bays.
+      const indices=new Uint16Array(g.indices.length+(g.coarse?.length||0));
+      indices.set(g.indices);
+      if(g.coarse)indices.set(g.coarse,g.indices.length);
+      const draw=mesh({vertices:g.vertices,indices});
+      return {side:g.side,show(back,distant){
         if(!g.bays){draw.show(5);return}
         // Adjacent visible bays share a single indexed draw. Nothing in
         // this loop needs allocating, re-sorting or uploading per frame.
@@ -94,11 +98,12 @@ window.MatchWorld=(()=>{
         for(const bay of g.bays){
           if(back&&bay.start>=g.low)break;
           if(!visible(bay))continue;
-          if(end!==bay.start){
+          const next=distant?bay.coarseStart:bay.start;
+          if(end!==next){
             if(end>start)draw.show(5,end-start,start);
-            start=bay.start;
+            start=next;
           }
-          end=bay.end;
+          end=distant?bay.coarseEnd:bay.end;
         }
         if(end>start)draw.show(5,end-start,start);
       }};
@@ -106,7 +111,7 @@ window.MatchWorld=(()=>{
     function mesh(data){
       const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
       gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
-      const stride=data?48:36;
+      const stride=data?48:36,compact=data?.indices instanceof Uint16Array;
       let count=data?.indices.length||0,bytes=0,indices=0;
       for(let i=0;i<(data?5:3);i++){
         gl.enableVertexAttribArray(i);
@@ -136,7 +141,7 @@ window.MatchWorld=(()=>{
         show(layer,n=count,first=0){
           if(!n)return;
           gl.uniform1i(uniform.layer,layer);gl.bindVertexArray(vao);
-          gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,first*4);
+          gl.drawElements(gl.TRIANGLES,n,compact?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,first*(compact?2:4));
         }
       };
     }
@@ -154,7 +159,7 @@ window.MatchWorld=(()=>{
       const program=compile(gl,mode);
       gl.useProgram(program);uniform={};
       for(const k of ['eye','forward','up','right','sun','lens','depth','sphere','spin','seconds','reaction',
-        'layer','shadow','netSide','waves[0]','atlas','fibre','bank','lamps[0]','night'])
+        'layer','shadow','netSide','waves[0]','atlas','fibre','bank','lamps[0]','night','support'])
         uniform[k]=gl.getUniformLocation(program,k);
       programs[mode]={program,uniform};current=mode;
       release.push(()=>gl.deleteProgram(program));
@@ -173,6 +178,32 @@ window.MatchWorld=(()=>{
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(.55,.738,.88,1);
     const zero=new Float32Array(16),stencil=gl.getContextAttributes()?.stencil;
+    // Home and visiting ends read the same play differently. Everything
+    // comes from the displayed frame, including after a backwards seek.
+    function standsAt(s,reduced,closing){
+      const out=uniform.support;
+      if(reduced){gl.uniform4f(out,-1,-1,-1,0);return}
+      if(closing){
+        const win=closing.winner;
+        gl.uniform4f(out,win==null?.33:win?.048:.82,win==null?.33:win?.82:.048,closing.elapsed||0,0);
+        return;
+      }
+      if(s.phase==='goal'){
+        const away=!!s.scorer;
+        gl.uniform4f(out,away?.035:1,away?1:.035,s.phaseTime||0,away?-52.5:52.5);
+        return;
+      }
+      const ball=s.ball,side=ball.x<500?-1:1;
+      const gap=Math.hypot(415-Math.abs(ball.x-500),.72*(ball.y-M.mid))/unit;
+      const danger=clamp((36-gap)/29,0,1);
+      const run=side*(s.flight?.vx??s.owner?.vx??0)/unit;
+      const shot=s.flight?.kind==='shot';
+      const team=s.owner?.team??s.flight?.from?.team??s.possession;
+      const attack=team===(side>0?0:1);
+      const anticipation=danger*(attack?.24:.058)+clamp(run/19,0,1)*.074;
+      const hope=.065+anticipation+(shot?.195:0),worry=.061+.39*anticipation+(shot?.095:0);
+      gl.uniform4f(out,side>0?hope:worry,side>0?worry:hope,-1,0);
+    }
     function render(cam,s,t,reduced,closing,batch,lighting,full){
       const mode=timeOfDay(lighting);
       lights(mode);
@@ -185,6 +216,7 @@ window.MatchWorld=(()=>{
         s.flight?.kind==='shot'?.45:clamp((Math.abs(s.ball.x-500)-250)/630,0,.24);
       gl.uniform1f(uniform.seconds,reduced?0:t);
       gl.uniform1f(uniform.reaction,reaction);
+      standsAt(s,reduced,closing);
       gl.uniform1f(uniform.netSide,!goalScored||reduced?0:s.scorer?-1:1);
       gl.uniform4fv(uniform['waves[0]'],goalScored&&!reduced&&s.net?.waves||zero);
       const b=s.ball,z=(b.z||0)+s.radius;
@@ -192,6 +224,7 @@ window.MatchWorld=(()=>{
       gl.uniform2f(uniform.spin,Math.cos(b.angle||0),Math.sin(b.angle||0));
       turf.show(0);
       frustum(cam);
+      const distant=cam.eye[1]>92||!full&&cam.eye[1]>13;
       // Omit the camera-side stand and don't let a roof get between the
       // touchline camera and the pitch.
       for(const stand of stands){
@@ -199,7 +232,7 @@ window.MatchWorld=(()=>{
         const back=side==='near'&&cam.eye[2]>36||side==='far'&&cam.eye[2]<-36||
           side==='left'&&cam.eye[0]<-58||side==='right'&&cam.eye[0]>58;
         if(back&&cam.eye[1]<12)continue;
-        stand.show(back);
+        stand.show(back,distant);
       }
       // Project real joint geometry onto the pitch. Stencil the union so
       // intersecting limbs cast one shadow, including a kneeling keeper.

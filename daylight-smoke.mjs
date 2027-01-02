@@ -80,6 +80,7 @@ async function exercise(name,width,height,kid=false){
           await act('[data-five=continue]');
           await p.waitForFunction(n=>rasters.length===n,i+1);
         }
+        await p.waitForFunction(()=>document.querySelector('.ground canvas[data-world="2d"]').dataset.surface==='ready');
         assert.equal(await canvas.getAttribute('data-lighting'),light);
         await capture('pitch-'+light);
         field.push(await pixels());

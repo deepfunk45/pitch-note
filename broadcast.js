@@ -65,21 +65,14 @@ window.Broadcast=(()=>{
     const light=canvas.dataset?.lighting;
     return light==='night'||light==='evening'?light:'day';
   };
-  function background(canvas,full,eleven,lighting){
-    // Cache just the last XI surface on phones. It is shared by the live
-    // camera and replay, but practice fields have their own cache keys.
-    const id=eleven?'xi':full;
-    const res=eleven?2.4:canvas.clientWidth>520?2:1.5;
-    const cached=fields.get(id);
-    if(cached&&(!eleven||cached.lighting===lighting))return cached.image;
-    fields.delete(id);
+  function raster(surface,draw,full,eleven,lighting,res,quick){
     function layer(w,h){
-      const out=(canvas.ownerDocument||document).createElement('canvas');
+      const out=surface();
       out.width=w*res;out.height=h*res;return out;
     }
     const flat=layer(1300,825),f=flat.getContext('2d',{alpha:false});
     f.scale(res,res);f.translate(150,100);
-    window.drawStadium(f,false,full,eleven,lighting);
+    draw(f,false,full,eleven,lighting,quick);
     const img=layer(W,H),ctx=img.getContext('2d',{alpha:false});
     // Sample the source buffer once. Thousands of individual drawImage calls
     // would cause some canvas backends to snapshot a large texture on each row.
@@ -103,8 +96,9 @@ window.Broadcast=(()=>{
     // Continue the projection outside the playing area without changing
     // the lens or its inverse. The extra seats are only seen zoomed out,
     // so the two cropped strips together need just 1.4 MB at 1x.
-    if(eleven){
-      const span=270,side=(canvas.ownerDocument||document).createElement('canvas');
+    let side;
+    if(eleven&&!quick){
+      const span=270;side=surface();
       side.width=span*2;side.height=H;
       const sc=side.getContext('2d',{alpha:false}),seats=sc.createImageData(side.width,H);
       const data=seats.data;
@@ -127,10 +121,75 @@ window.Broadcast=(()=>{
         }
       }
       sc.putImageData(seats,0,0);
-      terraces.set(img,side);
     }
-    fields.set(id,{image:img,lighting});
-    return img;
+    return {image:img,side};
+  }
+  // A cold stadium is expensive to paint and sample. Let a short-lived
+  // worker own the large pixel buffers. The first playable frame already
+  // uses the same pitch dimensions, shadow, lighting, goals and camera.
+  function buildField({data}){
+    const {full,eleven,lighting,res,pitch}=data;
+    self.PitchScale=pitch;
+    self.Broadcast={project,ground};
+    const frame=raster(()=>new OffscreenCanvas(1,1),self.drawStadium,full,eleven,lighting,res,false);
+    const image=frame.image.transferToImageBitmap(),side=frame.side?.transferToImageBitmap();
+    self.postMessage({image,side},side?[image,side]:[image]);
+  }
+  let disabled=false;
+  const interim=new WeakSet();
+  function paintLater(id,entry,full,eleven,lighting,res){
+    if(disabled||!full||!window.Worker||!window.OffscreenCanvas?.prototype?.transferToImageBitmap||
+      !window.drawStadium.install)return false;
+    let worker,url,deadline;
+    const stop=()=>{
+      worker?.terminate();clearTimeout(deadline);
+      if(url)URL.revokeObjectURL(url);
+      entry.cancel=null;
+    };
+    const fail=e=>{
+      e?.preventDefault?.();
+      if(fields.get(id)!==entry)return;
+      disabled=true;stop();fields.delete(id);
+    };
+    try{
+      // Only ship the game's own painter and projection. Data including
+      // lighting is a structured message, never part of the source text.
+      const constants={W,H,mid,cy,depth,sx,sy};
+      const code=['"use strict";const {W,H,mid,cy,depth,sx,sy}=',JSON.stringify(constants),';\n',
+        project.toString(),'\n',ground.toString(),'\n',raster.toString(),'\n(',
+        window.drawStadium.install.toString(),')(self);\nself.onmessage=',buildField.toString(),';'];
+      url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
+      worker=new Worker(url);
+      entry.cancel=stop;
+      worker.onmessage=({data})=>{
+        if(fields.get(id)!==entry){data.image?.close();data.side?.close();return}
+        if(data.image?.width!==W*res||data.image.height!==H*res||eleven&&!data.side)return fail();
+        stop();
+        if(data.side)terraces.set(data.image,data.side);
+        entry.image=data.image;
+      };
+      worker.onerror=worker.onmessageerror=fail;
+      deadline=setTimeout(fail,10000);
+      const pitch=eleven?Object.fromEntries(Object.entries(window.PitchScale).filter(([,n])=>Number.isFinite(n))):null;
+      worker.postMessage({full,eleven,lighting,res,pitch});
+      return true;
+    }catch{disabled=true;stop();return false}
+  }
+  function background(canvas,full,eleven,lighting){
+    const id=eleven?'xi':full;
+    const cached=fields.get(id);
+    if(cached&&(!eleven||cached.lighting===lighting))return cached.image;
+    cached?.cancel?.();
+    const res=eleven?2.4:canvas.clientWidth>520?2:1.5;
+    const entry={lighting};
+    fields.set(id,entry);
+    const quick=paintLater(id,entry,full,eleven,lighting,res);
+    const surface=()=>(canvas.ownerDocument||document).createElement('canvas');
+    const {image,side}=raster(surface,window.drawStadium,full,eleven,lighting,quick?1:res,quick);
+    if(side)terraces.set(image,side);
+    if(quick)interim.add(image);
+    entry.image=image;
+    return image;
   }
   // Follow live play without cutting straight to a newly selected receiver.
   // Fixed framing is used for demonstrations, wide view and reduced motion.
@@ -998,7 +1057,7 @@ window.Broadcast=(()=>{
     let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:!!(full&&window.MatchWorld)});
-    let field,wasEleven,fieldLight,immersive,backdrop,panels=[],stick,anchor;
+    let field,fade,wasEleven,fieldLight,immersive,backdrop,panels=[],stick,anchor;
     function resize(scale){
       dirty=true;res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
@@ -1080,9 +1139,14 @@ window.Broadcast=(()=>{
         return c;
       }
       const lighting=wasEleven?lightFor(canvas):'day';
-      if(!field||fieldLight!==lighting){
-        fieldLight=lighting;
-        field=background(canvas,full,wasEleven,lighting);
+      if(!field||fieldLight!==lighting||interim.has(field)){
+        const next=background(canvas,full,wasEleven,lighting);
+        if(next!==field){
+          fade=!reduce&&!fixed&&!s.replay&&fieldLight===lighting&&interim.has(field)&&!interim.has(next)?
+            {image:field,start:t}:null;
+          fieldLight=lighting;field=next;backdrop=null;
+          if(canvas.dataset)canvas.dataset.surface=interim.has(field)?'preparing':fade?'blending':'ready';
+        }
       }
       if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
         // A wide camera or a long switch can reveal the space outside the
@@ -1107,6 +1171,17 @@ window.Broadcast=(()=>{
       const reverse=!full&&s.type===8;
       c.save();
       if(reverse){c.translate(W,0);c.scale(-1,1)}
+      if(fade){
+        const delta=t-fade.start;
+        if(!reduce&&delta>=0&&delta<.25){
+          c.drawImage(fade.image,0,0,W,H);
+          const f=delta*4;
+          c.globalAlpha=f*f*(3-2*f);
+        }else{
+          fade=null;
+          if(canvas.dataset)canvas.dataset.surface='ready';
+        }
+      }
       c.drawImage(field,0,0,W,H);
       c.restore();
       if(reverse){
