@@ -5,7 +5,7 @@ Math.random=()=>.371;
 const store=new Map();
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 for(const n of ['soccer','squad','match-roles','match-board','five-ai','referee','ball-physics','impact',
-  'ball-control','body-physics','net-physics','five','match','five-screen'])await import('./'+n+'.js');
+  'ball-control','body-physics','net-physics','five','match','interval','five-screen'])await import('./'+n+'.js');
 class Element{
   children=new Map();style={};dataset={};
   classList={toggle(){},add(){},remove(){}};

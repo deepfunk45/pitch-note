@@ -527,6 +527,8 @@ window.FiveScreen=(()=>{
       const s=F.make(kid,cfg.level,drill?12:cfg.seconds,members(),Math.random()*4294967296);
       if(!drill&&eleven)forms?.set(s,cfg.system);
       const replay=drill?null:window.MatchReplay.recorder(s);
+      const trace=drill?null:window.PassBook?.attach(s);
+      const record=trace?()=>{replay.tick();trace()}:replay?.tick;
       s.showRoles=!!cfg.showRoles;
       s.passFirst=!drill&&!!cfg.passFirst;
       if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
@@ -814,18 +816,14 @@ window.FiveScreen=(()=>{
           return;
         }
         const title=halfTime?'ハーフタイム':txt('一時停止','おやすみ');
-        const row=([label,h,v,a,b])=>{
-          const share=a+b?Math.round(a/(a+b)*100):50;
-          return `<div><b>${h}</b><span>${label}</span><b>${v}</b>
-            <i style="--share:${share}%" ${a+b?'':'class="unplayed"'} aria-hidden="true"></i></div>`;
-        };
+        const row=window.Interval.row;
         const scorer=s.goals.filter(g=>!g.team).map(g=>g.own?'オウンゴール':tag(Q.byNum.get(g.num)));
         const coaching=opposition(s);
         const groups=[];
-        if(!drill)groups.push(['stats',txt('戦況','きろく'),`<div class="five-stats">${window.FullTime.stats(s,kid).map(row).join('')}</div>
+        if(!drill)groups.push(['stats',txt('戦況','きろく'),`${Interval.note(s,kid,tip)}<div class="five-stats iv-comparison">${window.FullTime.stats(s,kid).map(row).join('')}</div>
           ${scorer.length?'<div class="five-scorers">'+icon('football',16)+[...new Set(scorer)].map(name=>name+(scorer.filter(x=>x===name).length>1?' ×'+scorer.filter(x=>x===name).length:'')).join('　')+'</div>':''}
-          ${s.cards?.length&&window.Bookings?Bookings.totals(s,kid)+Bookings.list(s,kid):''}
-          ${halfTime?`<p class="five-lesson">${tip}</p>`:''}`]);
+          ${s.cards?.length&&window.Bookings?Bookings.totals(s,kid)+Bookings.list(s,kid):''}`]);
+        if(!drill&&window.PassBook?.total(s))groups.push(['passes','パス',PassBook.markup(s,kid)]);
         if(!drill&&eleven)groups.push(['plan',txt('作戦','さくせん'),coaching+tactics()]);
         groups.push(['display',txt('設定','せってい'),(drill?'':tempo())+
           window.Broadcast.options(kid,eleven)+(eleven?display(!drill):'')+
@@ -843,9 +841,7 @@ window.FiveScreen=(()=>{
         modal.classList.toggle('ft-half',halfTime);
         modal.innerHTML=`<div class="five-report intermission">
           <div class="interval-lead">
-            <div class="section-flag">${halfTime?'HALF TIME':'PAUSED'}</div>
-            <h2 id="five-status">${title}</h2>
-            <div class="five-result"><span>${badge(0)}マリノス</span><b>${points()}</b><span>${badge(1)}ベイシティ</span></div>
+            ${Interval.board(s,kid,title,cfg.lighting,badge)}
             <button class="five-go" data-five="continue" autofocus>${icon('resume')}${halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける')}</button>
             ${eleven&&paused?`<button class="xi-coach" data-board>${icon('field',18)}${txt('配置と役割を見る','ならびと しごと')}</button>`:''}
             ${halfTime?coaching:''}
@@ -858,6 +854,7 @@ window.FiveScreen=(()=>{
           </div>
           <div class="five-links">${gamesLink}<button data-five="lobby">${drill?txt('練習をやめて編成へ','やめて チームへ'):txt('試合をやめて編成へ','やめて チームへ')}</button></div>
         </div>`;
+        window.PassBook?.bind(modal,s,kid);
         if(!modal.open)modal.showModal();
         modal.scrollTop=0;
       }
@@ -985,7 +982,7 @@ window.FiveScreen=(()=>{
           const phase=s.phase;
           const timing=measure&&phase==='play'&&!s.setPiece&&!s.kickoffTaker&&!waitingForCross();
           const start=timing&&performance.now();
-          if(!waitingForCross())F.advance(s,dt,input.finishPass,replay?.tick);
+          if(!waitingForCross())F.advance(s,dt,input.finishPass,record);
           const moved=timing&&performance.now();
           if(phase!==s.phase)input.clear();
           bookings?.(dt);

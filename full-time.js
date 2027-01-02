@@ -120,6 +120,7 @@ window.FullTime=(()=>{
       return '<div><b>'+home+'</b>'+bar(a)+'<span>'+label+'</span>'+bar(b)+'<b>'+away+'</b></div>';
     }).join('');
     const story=highlights(s,kid,replay);
+    const passes=window.PassBook?.markup(s,kid)||'';
     const flag=s.abandoned?'STOPPED':'FULL TIME';
     if(s.abandoned)story.note=window.Bookings.abandoned(s,kid);
     const cards=s.cards?.length&&window.Bookings?
@@ -136,9 +137,11 @@ window.FullTime=(()=>{
       '<div class="ft-kicker"><span>'+flag+'</span></div>'+score+
       '<div class="ft-headline"><h2 id="five-status">'+title+'</h2><p>'+story.note+'</p></div></header>'+
       '<div class="ft-columns"><section class="ft-stats"><div class="ft-tabs" role="group" aria-label="'+format+txt('の振り返り','の ふりかえり')+'">'+
-      matchView('stats',txt('試合データ','きろく'),'field')+matchView('map',txt('シュート位置','シュートの ばしょ'),'shoot')+
+      matchView('stats',txt(passes?'戦況':'試合データ','きろく'),'field')+
+      matchView('map',passes||cards?'シュート':txt('シュート位置','シュートの ばしょ'),'shoot')+
+      (passes?matchView('passes','パス','pass'):'')+
       (cards?matchView('cards','カード','tackle'):'')+
-      '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+cards+'</section>'+
+      '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+(passes?'<div data-ft-view="passes" hidden>'+passes+'</div>':'')+cards+'</section>'+
       '<section class="ft-notes"><h3>'+icon('football',18)+txt('ハイライト','みどころ')+
       (story.count?'<span class="ft-count">'+story.count+'</span>':'')+'</h3>'+
       (story.rows?'<ol>'+story.rows+'</ol>':'<p>'+txt('ゴールやセーブの映像はありません','みられる ばめんは なかったよ')+'</p>')+
@@ -303,6 +306,7 @@ window.FullTime=(()=>{
     modal.classList.add('ft-screen',['ft-win','ft-draw','ft-loss'][result]);
     modal.innerHTML=markup(options);
     const scene=modal.querySelector('.ft-scene'),report=modal.querySelector('.ft-report');
+    window.PassBook?.bind(report,s,kid);
     const skip=scene.querySelector('[data-ft-skip]');
     const label=s.abandoned?(kid?'しあい ちゅうし':'試合中止'):kid?'しあい おわり':'試合終了';
     modal.removeAttribute('aria-labelledby');

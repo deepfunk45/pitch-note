@@ -347,6 +347,7 @@ window.Five=(()=>{
     }
     if(!restart){
       if(f?.kind==='pass'&&p.team===old&&p!==f.from){
+        window.PassBook?.complete(s,p);
         if(f.manual)s.passComplete=true;
         s.stats[old].completed++;s.events.push('receive');
       }else if(old!==p.team){
@@ -1037,6 +1038,7 @@ window.Five=(()=>{
       s.setPiece=null;s.shield=0;
     }
     s.stats[p.team][shot?'shots':'passes']++;
+    if(!s.drill)window.PassBook?.release(s);
     // Store the ball's origin at release, never the moving shooter's
     // position at the whistle. This log lives only for the current match.
     if(shot&&!s.drill)s.shotLog.push({x:b.x,y:b.y,team:p.team,num:p.num});

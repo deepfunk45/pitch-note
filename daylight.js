@@ -61,5 +61,5 @@ window.Daylight=(()=>{
       '<span>'+icon(id)+when+'<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">'+
       '<path d="m5 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span></button>';
   }
-  return {name,controls,banner};
+  return {name,controls,banner,artwork:i=>art[i]||art[0]};
 })();

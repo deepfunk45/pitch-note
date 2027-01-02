@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 globalThis.localStorage={getItem:()=>null,setItem(){}};
 for(const n of ['soccer','squad','match-roles','match-board','five-ai','referee','ball-physics','impact',
-  'ball-control','body-physics','net-physics','five','match','full-time','five-screen'])await import('./'+n+'.js');
+  'ball-control','body-physics','net-physics','five','match','full-time','interval','five-screen'])await import('./'+n+'.js');
 
 class Element{
   children=new Map();style={};dataset={};writes=0;

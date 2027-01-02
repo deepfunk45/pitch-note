@@ -1,0 +1,95 @@
+/* Playback is a diagram of one completed pass, bounded by the dialog. */
+.pass-book{
+  --accent:#76ffdd;display:grid;gap:8px;min-width:0;color:#e7f3ff;
+  font-variant-numeric:tabular-nums;text-align:left;line-height:1.35
+}
+.pass-book :is(button,strong,small){font-variant-numeric:inherit}
+.pass-book button{
+  min-width:0;min-height:42px;gap:6px;background:#162f50;border-radius:8px;
+  font-size:14px;padding:4px 6px;font-weight:750;color:white;
+  border:1px solid #3b5778;touch-action:manipulation
+}
+.pass-book button:focus-visible{outline:3px solid #fff26d;outline-offset:-3px}
+.pass-book button:not(:disabled,[aria-disabled=true],[data-pb-play]):active{background:#234975}
+.pass-book button[data-pb-play]:active{background-color:#4be1ba;color:#05162a}
+.pass-book button:is(:disabled,[aria-disabled=true]){color:#8aa2bb;border-color:transparent;background:#102541}
+.pass-book .pb-sides{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pass-book .pb-sides button{color:#c1d5eb;letter-spacing:-.015em}
+.pass-book .pb-sides small{font-size:.86em;margin-left:4px}
+.pass-book .pb-sides [aria-pressed=true]{color:white;background:#1049b2;border-color:#7cb7ff}
+.pass-book .pb-sides [aria-pressed=true]:last-child{background:#973b14;border-color:#ffb086}
+.pass-book .pb-sides i{width:9px;height:9px;border-radius:50%;background:#60c2ff;box-shadow:0 0 0 1px #dceeffa6}
+.pass-book .pb-sides button:last-child i{border-radius:1px;background:#ff9857}
+.pass-book .pb-summary{display:flex;align-items:center;gap:10px;font-size:14px;min-height:27px}
+.pass-book .pb-summary strong{font:800 22px/1 Arial,sans-serif;color:white}
+.pb-summary strong span{color:var(--accent);font-size:18px}
+.pb-summary small{margin-left:auto;color:#c4d8ee;font-size:13px}
+.pb-pitch{position:relative;min-width:0}
+.pass-book svg.pb-field{
+  display:block;margin:auto;max-height:clamp(163px,31dvh,262px);width:100%;border-radius:8px;
+  background:#12584d;border:1px solid #478a82;overflow:hidden
+}
+.pb-field [data-pin]{stroke:#071e33;stroke-width:2.7}
+.pb-field .home{fill:#4cafff}
+.pb-field .away{fill:#ff9148}
+.pb-field .named{stroke:#fff;stroke-width:4.5}
+.pb-field .target{stroke:#fff569}
+.pb-field .named.home .pb-tag{fill:#082e82}
+.pb-field .named.away .pb-tag{fill:#802900}
+.pb-field text{font:800 34px/1 Arial,sans-serif;fill:white;stroke:none}
+.pb-field path.pb-run{stroke:#ffed70;stroke-width:8;stroke-dasharray:7 7;fill:none}
+.pb-field path.pb-flight{stroke:white;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pb-progress{position:absolute;inset:auto 0 0;height:3px;background:var(--accent);transform-origin:0 50%}
+.pb-controls{display:grid;grid-template-columns:minmax(52px,.8fr) 2fr minmax(52px,.8fr);gap:6px}
+.pass-book .pb-controls [data-pb-play]{color:#02192b;background:var(--accent);border-color:transparent}
+.pass-book p.pb-tip{display:flex;gap:9px;margin:0;color:#d0e2f6;font-size:13px;min-height:2.7em}
+.pb-tip strong{color:var(--accent);white-space:nowrap}
+.ft-tabs:has([data-ft-tab=passes]){grid-template-columns:repeat(3,minmax(0,1fr))}
+.ft-tabs:has([data-ft-tab=passes]):has([data-ft-tab=cards]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.ft-tabs:has([data-ft-tab=passes]) button{font-size:clamp(12px,1.2vw,15px);gap:3px;line-height:1.25}
+.ft-tabs:has([data-ft-tab=passes]) svg{display:none}
+@media(max-width:420px){
+  .pass-book{gap:6px}
+  .pass-book .pb-sides button{font-size:12px;gap:5px;padding-inline:2px}
+  .pass-book .pb-sides small{margin:0;font-size:11px}
+  .pass-book .pb-summary{font-size:12px;gap:6px}
+  .pass-book .pb-summary strong{font-size:19px}
+  .pass-book .pb-summary small{font-size:12px}
+  .pass-book p.pb-tip{font-size:12px}
+  .pass-book .pb-controls [data-pb-play]{font-size:13px}
+}
+@media (orientation:landscape) and (max-height:540px){
+  .pass-book{gap:4px}
+  .pass-book .pb-summary{font-size:12px;min-height:21px}
+  .pass-book .pb-summary strong{font-size:17px}
+  .pass-book .pb-sides button,.pass-book button{font-size:12px;min-height:36px;padding:3px}
+  .pass-book svg.pb-field{max-height:clamp(134px,40dvh,194px)}
+  .pass-book p.pb-tip{font-size:12px}
+}
+@media (orientation:landscape) and (min-width:730px) and (max-height:540px){
+  [data-desk-page=passes] .pass-book{grid-template-columns:minmax(0,1fr) clamp(128px,17vw,177px);gap:6px 10px}
+  [data-desk-page=passes] .pb-pitch{grid-column:1;grid-row:2/5;align-self:stretch}
+  [data-desk-page=passes] .pb-field{width:100%;height:100%;max-height:54dvh}
+  [data-desk-page=passes] .pb-pitch{align-self:center}
+  [data-desk-page=passes] .pb-tip strong{display:block}
+  [data-desk-page=passes] .pb-sides{grid-column:1/-1}
+  [data-desk-page=passes] .pb-summary{flex-wrap:wrap;gap:4px 8px}
+  [data-desk-page=passes] .pb-summary strong{width:100%;font-size:20px}
+  [data-desk-page=passes] .pb-summary small{margin:0}
+  [data-desk-page=passes] .pb-controls{grid-template-columns:1fr 1fr}
+  [data-desk-page=passes] .pb-controls [data-pb-play]{grid-row:1;grid-column:1/-1}
+  [data-desk-page=passes] .pb-tip{display:block;grid-row:3;grid-column:2}
+  [data-desk-page=passes] .pb-tip strong{display:block;margin-bottom:3px}
+}
+/* On a very short screen put the transport beside the pitch. Keep the
+   summary and coaching line at full width without shrinking the targets. */
+@media (orientation:landscape) and (max-height:350px) and (max-width:729px){
+  [data-desk-page=passes] .pass-book{grid-template-columns:minmax(0,1fr) 97px;gap:4px 6px}
+  [data-desk-page=passes] :is(.pb-sides,.pb-summary,.pb-tip){grid-column:1/-1}
+  [data-desk-page=passes] .pb-pitch{align-self:center}
+  [data-desk-page=passes] svg.pb-field{max-height:clamp(120px,40dvh,136px)}
+  [data-desk-page=passes] .pb-controls{grid-template-columns:1fr;gap:4px}
+  [data-desk-page=passes] .pb-controls button{min-height:38px}
+  [data-desk-page=passes] .pb-controls [data-pb-play]{white-space:nowrap;padding-inline:2px;gap:2px}
+  [data-desk-page=passes] .pb-controls [data-pb-play] svg{width:11px}
+}
