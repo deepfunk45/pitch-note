@@ -198,6 +198,10 @@ window.Broadcast=(()=>{
         left=Math.min(left,a.x-10);right=Math.max(right,a.x+10);
         top=Math.min(top,a.y-21*a.k);bottom=Math.max(bottom,a.y+7);
       };
+      // On a long opposition pass, the selected defender may stay near
+      // the passer. Include the receiver in the soft bounds so we can see
+      // the contest develop without breaking the lock on defender and ball.
+      if(pass?.from?.team&&pass.receiver&&(pass.loft||pass.range>24*g.unit))add(pass.receiver);
       // Treat a committed pass and a tentative suggestion separately.
       const target=s.aim?.receiver;
       const loft=!pass&&loftTarget(s);
@@ -516,7 +520,12 @@ window.Broadcast=(()=>{
         const a=clamp(edge/330,0,1);
         const outside=anticipate?a*a*(3-2*a):clamp(edge/120,0,1);
         const scale=anticipate?Math.max(padX/Math.min(x,W),padY/Math.min(y,height)):Math.max(padX/x,padY/y);
-        fitPad=Math.min(fitPad,scale+(1-scale)*outside);
+        // The right post is behind play while defending. Fade its
+        // correction back in with the attacking lead after a turnover.
+        // Ball and player clearance always applies in full.
+        const weight=anticipate&&s.phase==='play'&&!s.setPiece&&!s.kickoffTaker?
+          (s.possession===1?0:clamp((1+focus.side)*.52,0,1)**3):1;
+        fitPad=Math.min(fitPad,1-weight*(1-scale)*(1-outside));
       }
       const g=window.PitchScale;
       if(full||s.type!==8)clear(s.eleven?{x:g.right+g.netDepth/2,y:g.goalBottom}:{x:950,y:full?395:423},true);

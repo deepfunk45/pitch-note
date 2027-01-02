@@ -568,11 +568,19 @@ window.FiveAI=(()=>{
     // be contested, so wait for control. Keep the beginner routes intact.
     const a=s.owner||(pass&&!f.loft&&!f.through&&f.receiver);
     if(!a)return null;
-    const support=s.level===1&&!s.possession&&(a.slot===8||a.slot===10);
-    if(!s.owner&&!support)return null;
+    const wing=a.slot===8||a.slot===10;
+    const support=s.level===1&&!s.possession&&wing;
+    // The opposition attacks to the left. Read a forward diagonal
+    // towards the touchline before committing the runners. On easy,
+    // wait for control so the human back line has time to recover.
+    const diagonal=!s.owner&&s.possession===1&&s.level>0&&wing&&
+      f.elapsed>=(s.level===1?.22:.15)&&f.vx<0&&f.vy*(a.y-mid)>0;
+    if(!s.owner&&!support&&!diagonal)return null;
     const b=s.owner?s.ball:f.meet||f;
     const flank=Math.sign(b.y-mid),width=Math.abs(b.y-mid)/m;
     const depth=(pitch.right-local(a,b.x))/m;
+    if(diagonal&&(depth>30||
+        s.teams[0].some(q=>dist(q,b)<4*m)))return null;
     const same=old?.carrier===a&&old.flank===flank;
     // A winger can release an inside runner a little before reaching
     // the outer edge of the penalty area. A metre of hysteresis keeps

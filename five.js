@@ -1088,6 +1088,40 @@ window.Five=(()=>{
     if(s.eleven&&s.owner===p)speed=Math.min(speed,7.25*188/5.9);
     move(p,x,y,speed,dt,s);
   }
+  // The CPU has picked an onside runner. Judge the path of the low
+  // ball to his actual lead, not the line to where he was standing.
+  function liftPass(s,flat){
+    const p=s.owner,b=s.ball,q=flat.receiver,m=pitch.unit;
+    const dx=flat.x-b.x,dy=flat.y-b.y,d=Math.hypot(dx,dy)/m;
+    const wide=p.x<left+34*m&&Math.abs(p.y-mid)>15*m&&Math.abs(q.y-mid)<11.5*m;
+    if(d<9||(!wide&&d<24))return false;
+    const ux=dx/(m*d),uy=dy/(m*d);
+    const speed=passPace(s,d,flat.power,false);
+    // Estimate the time to the nearest point on the rolling pass. The
+    // first iteration uses launch speed, the second includes grass drag.
+    const arrival=distance=>{
+      const t=distance/speed;
+      return distance/Math.max(1,speed-(.9+.07*speed)*t);
+    };
+    const cutback=wide&&dx>0;
+    const farPost=wide&&dx<-4*m&&flat.x<left+14*m&&(p.y-mid)*(flat.y-mid)<0;
+    if(d>38||farPost&&d>25)return true;
+    for(const e of s.teams[0]){
+      const x=(e.x-b.x)/m,y=(e.y-b.y)/m;
+      const along=x*ux+y*uy;
+      if(along<0||along>d+3)continue;
+      const lead=Math.min(.55,arrival(Math.min(d,along)));
+      const u=x+e.vx*lead/m,v=y+e.vy*lead/m;
+      const at=clamp(u*ux+v*uy,0,d);
+      const gap=Math.hypot(u-ux*at,v-uy*at);
+      // A defender can step into the lane after reacting. A shorter,
+      // backward cutback to an arriving midfielder needs less space.
+      const time=arrival(at);
+      const reach=1.1+Math.min(3.5,Math.max(0,time-.18)*(cutback?1.5:2.2));
+      if(gap<reach)return true;
+    }
+    return false;
+  }
   function think(s,dt){
     const p=s.owner;
     if(!p)return;
@@ -1102,9 +1136,10 @@ window.Five=(()=>{
     s.think=.1;
     const a=s.choice=window.FiveAI.attack(s);
     if(a.kind==='carry'||s.held<.18)return;
-    const cross=s.eleven&&a.receiver&&!a.through&&
-      (dist(p,a.receiver)>236||p.x<355&&Math.abs(p.y-mid)>120&&Math.abs(a.receiver.y-mid)<89);
-    const target=a.kind==='shot'?plan(s,'shoot',a.power,{},null,a.y):plan(s,cross?'loft':a.through?'through':'pass',a.power,{},a.receiver);
+    let target=a.kind==='shot'?plan(s,'shoot',a.power,{},null,a.y):
+      plan(s,a.through?'through':'pass',a.power,{},a.receiver);
+    if(s.eleven&&target?.kind==='pass'&&liftPass(s,target))
+      target=plan(s,'loft',a.power,{},a.receiver);
     if(target)release(s,target);
   }
   // A keeper can slide on the landing side but cannot plant the other
