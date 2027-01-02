@@ -399,8 +399,8 @@
     // Keep a lit edge on the shoulder, knee and cheek. At match zoom a
     // sleeve is only two pixels wide, so use a single highlight per part.
     // Both keepers keep their own yellow and mint, including deep shade.
-    const rim=kit.striped?'#98e4ff':gk?kit.shirt[2]:'#ffda75';
-    const shirtColor=gk?kit.shirt[1]:kit.striped?'#005aff':'#ff7407';
+    const rim=kit.striped?'#98e4ff':gk||kit.official?kit.shirt[2]:'#ffda75';
+    const shirtColor=gk||kit.official?kit.shirt[1]:kit.striped?'#005aff':'#ff7407';
     const boots='#0c1830';
     if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     else{
@@ -800,11 +800,12 @@
     const eleven=pose.eleven,pixels=pose.pixelHeight??67*scale;
     // Stable personal details follow each shirt number through lineup
     // swaps, camera zooms and replay, independent of the simulation RNG.
-    const kit=kits[team+(gk?2:0)],id=num+team*19;
+    const official=pose.official;
+    const kit=official?window.MatchOfficials.kit:kits[team+(gk?2:0)],id=official?.seed??(num+team*19);
     const skinIndex=(id*5+Math.floor(id/6))%skins.length;
     const skin=skins[skinIndex];
-    const cut=cuts[id%cuts.length],boot=boots[(id+Math.floor(id/7))%boots.length];
-    const fabric=(team+(gk?2:0))*skins.length+skinIndex;
+    const cut=cuts[id%cuts.length],boot=official?boots[0]:boots[(id+Math.floor(id/7))%boots.length];
+    const fabric=official?'ref'+skinIndex:(team+(gk?2:0))*skins.length+skinIndex;
     const cheer=!!p.celebrate&&!contact;
     const ball=contact||pose.ball;
     const r=(pose.ballRadius||12.5)/scale;
@@ -888,7 +889,7 @@
     // The shoulder on that side lifts as the arm comes forward.
     const support=gait*Math.sin(phase-.66);
     const settleStep=gait*Math.cos(phase+.16);
-    const stumble=cheer||contact||tossing||!p.recover?0:(1-reaction)*Math.sin(Math.PI*clamp(p.recover/.38))**2;
+    const stumble=cheer||contact||tossing||!p.recover?0:(1-reaction)*Math.sin(Math.PI*clamp(p.recover/(p.recoverSpan||.38)))**2;
     const stride=Math.sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
     const windup=load*(1-kick);
     const nod=action?.header?strike:0;
@@ -1009,6 +1010,7 @@
     if(save)skull=mid(skull,offset(neck,ax*6.4+gx,ay*6.4-1.2),dive);
     hip.z=hipHeight;neck.z=chestHeight;skull.z=chestHeight+6.1-trap*1.3-overhead*.5-bow*3;
     const legs=[],arms=[];
+    let signalHand;
     // Counter-rotation of the shoulders. The shoulders open towards the
     // camera when waiting for a pass, then square up into a sprint.
     const opening=clamp(Math.sin(view)*meet,-1,1);
@@ -1302,6 +1304,15 @@
         elbow.z=shoulder.z+upper.z;
         fist.z=elbow.z+1.26*lower.z+.74*run;
       }
+      const signal=official?.arms[side>0?1:0];
+      if(signal?.weight){
+        const {x,y,h,weight}=signal,b=.56*y-h;
+        elbow=mid(elbow,offset(shoulder,11*x,11*b+1),weight);
+        wrist=mid(wrist,offset(shoulder,21*x,21*b),weight);
+        fist=mid(fist,offset(shoulder,23.7*x,23.7*b),weight);
+        elbow.z=shoulder.z+11*h;fist.z=shoulder.z+23.7*h;
+        if(signal.card||signal.flag)signalHand=fist;
+      }
       arms.push({shoulder,elbow,wrist,fist,depth:side*across,fabric,band:side===-1&&!gk&&num===8});
     }
     // Even if the ball comes back across him, plant on the original
@@ -1314,7 +1325,7 @@
     c.lineJoin='round';c.lineCap='round';
     const shade=eleven&&p.source&&window.drawStadium?.roof?.shade(p.source);
     // The shoulders turn independently of the hips.
-    if(!gk&&pixels>=13){
+    if(!gk&&!official&&pixels>=13){
       const upper=shadeTable[Math.round(6*Math.abs(across))];
       const lower=shadeTable[Math.round(6*Math.abs(dx))];
       arms[0].kit=upper.kits[team];arms[0].skin=upper.skins[skinIndex];
@@ -1324,6 +1335,7 @@
     }
     if(eleven&&pixels<34){
       distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,across,save,shade);
+      if(signalHand)window.MatchOfficials.prop(c,official,signalHand);
       c.restore();return;
     }
     shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
@@ -1334,6 +1346,7 @@
     arm(c,arms[1],kit,skin,gk);
     const tilt=clamp(.024*(neck.x-hip.x)+.21*bow*dx+.31*dive*home,-.74,.74);
     head(c,neck,skull,gx,gy,skin,cut,tilt);
+    if(signalHand)window.MatchOfficials.prop(c,official,signalHand);
     c.restore();
   };
 

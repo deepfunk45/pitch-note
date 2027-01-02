@@ -15,9 +15,11 @@ window.MatchReplay=(()=>{
     let n=0;
     for(const [i,p] of s.players.entries()){
       for(const key of fields)data[n++]=p[key]||0;
-      if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate||p.parry){
+      const stumble=p.recover>0&&p.recoverSpan>.38;
+      if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate||p.parry||stumble){
         special[i]={strike:p.kick?p.strike:null,contact:p.contact?{...p.contact}:null,
           feetOnly:p.feetOnly,throwIn:p.throwIn,celebrate:p.celebrate};
+        if(stumble)special[i].recoverSpan=p.recoverSpan;
         if(s.eleven&&p.gk){
           if(p.contact)special[i].touchZ=p.touchZ;
           if(p.parry)special[i].parry={...p.parry};
@@ -195,9 +197,11 @@ window.MatchReplay=(()=>{
         }
         let n=j*fields.length;
         for(const key of fields){
-          // A new kick or trap begins on contact, never in advance of it.
+          // Contact actions start on the recorded tick.
           const value=a.data[n],next=nextPose.data[n++];
-          q[key]=(key==='kick'||key==='trap'||key==='tackle')&&next>value?value:blend(value,next);
+          const begins=key==='kick'||key==='trap'||key==='tackle'||
+            key==='recover'&&nextPose.special[j]?.recoverSpan;
+          q[key]=begins&&next>value?value:blend(value,next);
         }
         if(a.feet)window.Footwork?.replay(q,j,a,nextPose,k,j*fields.length);
         return q;

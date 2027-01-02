@@ -150,6 +150,7 @@ window.Five=(()=>{
     if(s.user.gk||!s.teams[0].includes(s.user))s.user=nearest(s,s.ball);
     if(s.owner&&!s.players.includes(s.owner))s.owner=null;
     s.defence=s.marking=s.overlap=s.insideRun=s.wideRuns=s.challengers=s.rebound=null;
+    if(s.rivalBlock)s.flankCover=s.passingLane=null;
     s.switchHint=s.switchChoice=s.shortPass=s.previousPass=s.choice=s.aim=s.hint=s.target=null;
   }
   function showCards(s){
@@ -193,14 +194,18 @@ window.Five=(()=>{
     return s.teams[0].slice(1).filter(p=>p!==omit).sort((a,b)=>dist(a,point)-dist(b,point))[0];
   }
   // A committed tackle is a short lunge, not a permanent increase in reach.
+  function lunge(s,p,x,y){
+    const d=Math.hypot(x,y)||1;
+    p.tackle=.34;p.cooldown=.95;p.tx=x/d;p.ty=y/d;
+    p.dx=p.tx;p.dy=p.ty;
+    s.events.push('tackle');
+  }
   function tackle(s){
     const p=s.user;
     if(!s.eleven||s.phase!=='play'||s.setPiece||p.cooldown>0||p.recover>0||
       s.possession===0&&s.flight?.kind!=='loose')return false;
-    const x=s.ball.x-p.x,y=s.ball.y-p.y,d=Math.hypot(x,y)||1;
-    p.tackle=.34;p.cooldown=.95;p.tx=x/d;p.ty=y/d;
-    p.dx=p.tx;p.dy=p.ty;
-    s.target=null;s.events.push('tackle');return true;
+    lunge(s,p,s.ball.x-p.x,s.ball.y-p.y);
+    s.target=null;return true;
   }
   // Pick the defender who can reach the play. Look along the current
   // flight, never at the opponent's planned next kick or intended receiver.
@@ -277,6 +282,27 @@ window.Five=(()=>{
       {x:clamp(x,left+2,right-2),y:clamp(y,pitch.top+2,pitch.bottom-2)}:
       {x:clamp(x,94,906),y:clamp(y,105,586)};
   }
+  // After a turnover, plant away from the player who won the duel.
+  // A face-on collision adds half the braking time at the usual 9.5 m/s².
+  // Keep the same movement limits and leave glancing interceptions alone.
+  function recover(s,p,winner){
+    p.recover=.38;
+    p.recoverX=p.x-sign(p)*45;p.recoverY=p.y+(p.y>mid?-76:76);
+    if(!s.rivalBlock)return;
+    p.recoverSpan=.38;
+    if(p!==s.owner||s.drill||s.ballControl?.corner)return;
+    const d=dist(p,winner);
+    if(!d)return;
+    const v=Math.hypot(p.vx,p.vy)||1,ux=p.vx/v,uy=p.vy/v;
+    const nx=(p.x-winner.x)/d,ny=(p.y-winner.y)/d;
+    const across=clamp(-nx*ux-ny*uy,0,1);
+    const turn=nx*uy-ny*ux||((p.y-mid)*ux-(p.x-(left+right)/2)*uy);
+    const side=turn<0?-1:1;
+    const angle=across*.88;
+    p.recoverX=p.x+((1-angle)*nx+angle*uy*side)*48;
+    p.recoverY=p.y+((1-angle)*ny-angle*ux*side)*48;
+    p.recover=p.recoverSpan=clamp(.38+across*v/(19*pitch.unit),.38,.72);
+  }
   function acquire(s,p,restart=false,part=null){
     // A glancing deflection can still go in. Wait for actual control before
     // cancelling a promising move, without crediting a turnover on a recall.
@@ -294,10 +320,7 @@ window.Five=(()=>{
     // A dispossessed player needs a step to regain balance before tackling.
     if(!restart&&p.team!==old){
       const prev=s.owner||(f?.elapsed<.1?f.from:null);
-      if(prev&&!prev.gk){
-        prev.recover=.38;
-        prev.recoverX=prev.x-sign(prev)*45;prev.recoverY=prev.y+(prev.y>mid?-76:76);
-      }
+      if(prev&&!prev.gk)recover(s,prev,p);
     }
     s.kickoffWing=s.kickoffTaker=null;s.defence=null;
     if(s.eleven){
@@ -1164,7 +1187,12 @@ window.Five=(()=>{
     if(s.ballControl?.turnToGoal&&(!s.owner||s.held>1.12||s.input.x||s.input.y||s.target||
         s.teams[1].some(q=>dist(q,s.owner)<2.4*pitch.unit)))
       s.ballControl.turnToGoal=false;
-    if(s.eleven)window.FiveAI.mark(s);
+    if(s.eleven){
+      window.FiveAI.mark(s);
+      const d=s.defence;
+      if(d?.challenge&&d.press.cooldown<=0)
+        lunge(s,d.press,d.challenge.x,d.challenge.y);
+    }
     for(const p of s.players){
       if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);

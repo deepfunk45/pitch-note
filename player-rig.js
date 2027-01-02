@@ -14,9 +14,12 @@
     const x=parseInt(hex==='#fff'?'ffffff':hex.slice(1),16);
     return [(x>>16)/255,(x>>8&255)/255,(x&255)/255];
   }
-  const kits=motion.kits.map(k=>({shirt:rgb(k.shirt[1]),shorts:rgb(k.shorts[1]),
+  const material=k=>({shirt:rgb(k.shirt[1]),shorts:rgb(k.shorts[1]),
     weave:rgb(k.shirt[1]).map(c=>mix(c,1,.125)),sock:rgb(k.sock[1]),
-    trim:rgb(k.trim),ink:rgb(k.digits),cuff:rgb(k.cuff),striped:k.striped}));
+    trim:rgb(k.trim),ink:rgb(k.digits),cuff:rgb(k.cuff),striped:k.striped});
+  const kits=motion.kits.map(material);
+  const lemon=rgb('#fff024'),tangerine=rgb('#ff640d'),dismiss=rgb('#ff1932');
+  let uniform;
   const skin=motion.skins.map(a=>rgb(a[1])),boot=motion.boots.map(a=>rgb(a[1]));
   const hair=motion.hairColors.map(a=>rgb(a[1])),highlight=motion.hairColors.map(a=>rgb(a[2]));
   const white=rgb('#fcfcff'),navy=rgb('#10213c'),sole=rgb('#14213a'),red=rgb('#ed2448');
@@ -225,7 +228,8 @@
     const forecast={strike:{kind:'shoot'}};
     function posePlayer(p,t,contact,pose){
       const gk=!!p.gk,team=p.team===1?1:0,home=team?-1:1;
-      const num=p.num||0,id=num+team*19,style=(id%5-2)*.5;
+      const official=pose.official;
+      const num=p.num||0,id=official?.seed??(num+team*19),style=(id%5-2)*.5;
       const heightScale=1+style*.024+(gk?.021:0);
       const bulk=1+.032*((id*7%5)-2)+(gk?.025:0);
       const root=v((p.x-500)/metre,0,(p.y-g.mid)/metre);
@@ -268,7 +272,7 @@
       const nod=action?.header?weight:0;
       const swing=action?(weight-nod)*(.68+.32*action.arc)*action.drive:sin(PI*kick*.67);
       const tackle=sin(PI*clamp((p.tackle||0)/.34))**2;
-      const recover=sin(PI*clamp((p.recover||0)/.38))**2;
+      const recover=sin(PI*clamp((p.recover||0)/(p.recoverSpan||.38)))**2;
       const reaction=smooth(pose.reaction||0),win=pose.outcome>0?reaction:0;
       const bow=pose.outcome<0?reaction*(.77+.11*(num%3)):0;
       const age=pose.goalAge||0,hero=pose.hero,flight=hero?clamp((age-.57)/.46):0;
@@ -622,12 +626,22 @@
           const pole=plus(scale(chest.r,side),UP,toss?-.56:-.78);
           elbow=solve(shoulder,wrist,pole,.303,.267);elbow.y=max(elbow.y,.061);
         }
+        const gesture=official?.arms[i];
+        if(gesture?.weight){
+          const {x,y,h,weight}=gesture,aim=v(x,h,y),reach=unit(plus(aim,chest.r,.15*side));
+          const upper=unit(blend(unit(sub(elbow,shoulder)),reach,weight));
+          const lower=unit(blend(unit(sub(wrist,elbow)),aim,weight));
+          elbow=plus(shoulder,upper,.303*heightScale);
+          wrist=plus(elbow,lower,.267*heightScale);
+          hand=plus(wrist,lower,.077);
+        }
         arm.side=side;arm.shoulder=shoulder;arm.elbow=elbow;arm.wrist=wrist;arm.hand=hand;
       }
       body.root=root;body.hip=hip;body.neck=neck;body.head=head;body.chest=chest;
       body.pelvis=sockets;body.length=spineLength;body.bulk=bulk;body.gk=gk;body.num=num;
-      body.kit=kits[team+(gk?2:0)];body.skin=skin[(id*5+Math.floor(id/6))%skin.length];
-      body.cut=motion.cuts[id%motion.cuts.length];body.boot=boot[(id+Math.floor(id/7))%boot.length];
+      if(official&&!uniform)uniform=material(window.MatchOfficials.kit);
+      body.kit=official?uniform:kits[team+(gk?2:0)];body.skin=skin[(id*5+Math.floor(id/6))%skin.length];
+      body.cut=motion.cuts[id%motion.cuts.length];body.boot=official?boot[0]:boot[(id+Math.floor(id/7))%boot.length];
       return body;
     }
 
@@ -973,16 +987,35 @@
         }
       }
     }
+    // Small, high contrast objects at the active wrist. They share the
+    // rig's depth buffer and draw call, even with both flags in view.
+    function signal(official){
+      const arm=official.arms[1],o=body.arms[1].hand;
+      if(arm.card){
+        const point=(x,y)=>v(o.x+x,o.y+y,o.z-.25*y);
+        patch(point(-.08,0),point(.08,0),point(.08,.213),point(-.08,.213),arm.card==='red'?dismiss:lemon,Z);
+      }else if(arm.flag){
+        const {x,h}=official.pole,axis=v(x,h,0),span=unit(v(h*(x<0?-1:1),-abs(x),.25));
+        start(frame(o,axis,Z),4);
+        row(-.04,.017,.017,navy);row(.564,.017,.017,navy);
+        const point=(u,w)=>plus(plus(o,axis,u),span,w);
+        for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+          const u=.19+i*.182,w=j*.17;
+          patch(point(u,w),point(u+.182,w),point(u+.182,w+.17),point(u,w+.17),i===j?lemon:tangerine,Z);
+        }
+      }
+    }
     function begin(){nv=ni=0}
     function add(p,t=0,contact=null,pose=empty){
       vp=bp=0;
-      const size=pose.pixelHeight??70;
+      const size=pose.official?min(pose.pixelHeight??70,85):pose.pixelHeight??70;
       detail=size<38?0:size<86?1:size<157?2:3;
       sides=detail===0?4:detail===1?6:detail===2?8:10;
       chestSides=detail===0?6:detail===1?8:detail===2?10:12;
       posePlayer(p,t,contact,pose);
       torso();face();
       for(let i=0;i<2;i++){leg(body.legs[i]);arm(body.arms[i])}
+      if(pose.official)signal(pose.official);
       return body;
     }
     function end(){

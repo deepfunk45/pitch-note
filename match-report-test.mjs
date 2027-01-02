@@ -49,8 +49,9 @@ class Node extends EventTarget{
   showModal(){}
   focus(){focus=this}
 }
-// Keep both original seeds. The new supporting run exchanges their outcomes.
-const games=[play(5),play(2),play(1,true)];
+// Retain the original fixtures. Add a scoreless match with saves at both
+// ends now that the opposition can escape pressure in the seed 5 fixture.
+const games=[play(4),play(5),play(2),play(1,true)];
 assert.deepEqual(games[0].s.score,[0,0]);
 assert.equal(games[0].replay.saves.length,2);
 assert(games[1].s.goals.length>0);

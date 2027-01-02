@@ -830,7 +830,7 @@ window.Broadcast=(()=>{
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next,panels){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next,panels,crew){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     const above=s.eleven?clamp((s.ball.z||0)/(2*window.PitchScale.unit),0,1):0;
@@ -859,12 +859,26 @@ window.Broadcast=(()=>{
       c.restore();
     }
     const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
+    // Depth sort the officials only for painting. Labels and target picking
+    // below still receive the unchanged order of registered players.
+    const figures=crew?.length?order.slice():order;
+    if(crew?.length){
+      for(const p of crew){
+        const q=window.MatchOfficials.visible(p,s,pt,H);
+        if(q)figures.push({...p,...q,source:p});
+      }
+      figures.sort((a,b)=>a.y-b.y);
+    }
     // The same projected ground position is used for shadows, catches and the
     // ball. A GK save always finishes with the gloves or boot at contact.
-    for(const p of order){
+    for(const p of figures){
       const src=p.source;
       p.k*=s.eleven?window.PitchScale.bodyScale:kid?1.055:1;
       if(p.x<-90||p.x>W+90||p.y<-12||p.y>H+155)continue;
+      if(src.official){
+        window.drawFootballer(c,p,t,p.k,null,{official:src,eleven:true,watch:src.watch,pixelHeight:p.k*67*pixelRatio});
+        continue;
+      }
       const hit=src.contact||((s.contact?.player===src)?s.contact:null);
       const b=hit?ballPoint(pt,hit,s.eleven?s.radius:0):null;
       const hasBall=s.owner===src&&!s.flight&&!s.end;
@@ -932,6 +946,8 @@ window.Broadcast=(()=>{
   }
   function create(canvas,kid,full=false,fixed=false){
     const director=makeLens(full,kid,fixed,canvas),lens=Object.create(director);
+    const officials=full&&window.MatchOfficials?.create();
+    let crew;
     let spatial=false,world,failed=false,reduced,finish,dirty=true,mode;
     const pt=p=>spatial?world.camera.point(p):director.point(p);
     pt.atHeight=(p,h)=>spatial?world.camera.point(p,h):null;
@@ -1011,6 +1027,7 @@ window.Broadcast=(()=>{
       c.restore();
     }
     function begin(s,t,reduce,age,shot){
+      crew=officials&&!shot?officials.sample(s,reduce):null;
       if(wasEleven!==!!s.eleven){
         wasEleven=!!s.eleven;field=null;backdrop=null;needsSize=true;
       }
@@ -1104,6 +1121,10 @@ window.Broadcast=(()=>{
         if(src===s.owner&&!s.flight||src.dive||gesture.dive)gesture.ball=s.ball;
         world.rig.add(src,t,hit,gesture);
       }
+      if(crew?.length)for(const src of crew){
+        const q=window.MatchOfficials.visible(src,s,pt,H);
+        if(q)world.rig.add(src,t,null,{official:src,eleven:true,watch:src.watch,pixelHeight:q.k*g.height*pixelRatio});
+      }
       world.render(s,t,reduced,finish);
       const ball=pt.atHeight(s.ball,(s.ball.z||0)+s.radius);
       ball.base=pt(s.ball).y;
@@ -1132,7 +1153,7 @@ window.Broadcast=(()=>{
       }
       if(spatial)return models(s,t,focus,show,pose,next);
       drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
-        res<initial&&s.phase==='play'&&!s.drill?distant:null,next,panels);
+        res<initial&&s.phase==='play'&&!s.drill?distant:null,next,panels,crew);
     }
     return {lens,pt,begin,players,dispose,get spatial(){return spatial},resize:()=>{needsSize=true}};
   }
