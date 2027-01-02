@@ -384,7 +384,7 @@
         spine=unit(blend(spine,unit(sub(b,a)),supportPose.weight),UP);
         neck=plus(hip,spine,spineLength);
       }
-      const chest=frame(hip,spine,plus(dir(yaw),UP,-dive*.91));
+      const chest=frame(hip,spine,plus(dir(pose.greeting?mix(yaw,heading-.14,pose.greeting.weight):yaw),UP,-dive*.91));
       if(dive){
         const clearance=max(0,.181-hip.y,.094+.213*bulk*abs(chest.r.y)+.091*abs(spine.y)-neck.y);
         hip.y+=clearance;neck.y+=clearance;
@@ -596,6 +596,10 @@
           const target=pose.goalAge!=null&&id%3===1&&pose.outcome<0?
             plus(skull,head.r,side*.123):at(chest,.171*side,.034-.15*bow,.09);
           hand=blend(hand,target,reaction);
+          if(side===1&&pose.greeting){
+            const {weight,reach,height}=pose.greeting;
+            hand=blend(hand,at(axes,0,height,reach),weight);
+          }
           wrist=plus(hand,unit(sub(shoulder,hand)),.078);
           elbow=solve(shoulder,wrist,plus(scale(chest.r,side),chest.f,-.33),.303,.267);
         }else if(toss||save){

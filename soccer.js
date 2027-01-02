@@ -6,6 +6,8 @@ window.PitchScale=(()=>{
   const unit=(right-left)/length,halfGoal=3.66*unit;
   return Object.freeze({
     length,width,unit,left,right,mid,top:mid-width/2*unit,bottom:mid+width/2*unit,
+    // Horizontal distance from a kick to the centre of the goal being attacked.
+    goalDistance(p,team=0){return Math.hypot((team?left:right)-p.x,mid-p.y)/unit},
     halfGoal,goalTop:mid-halfGoal,goalBottom:mid+halfGoal,goalHeight:2.44*unit,
     postR:.06*unit,halfLine:.06*unit,netDepth:2.2*unit,corner:2.95*unit,
     ball:.69*unit/(2*Math.PI),height:1.78*unit,bodyScale:1.78*unit/67

@@ -311,3 +311,22 @@ body[data-page=match]:not(.match-focus) .layout{
 @media(prefers-reduced-motion:reduce){
   :is(.five-panel,.five-lobby,.shirt-guide,#pad-dialog) *{animation:none!important;transition:none!important}
 }
+
+/* Short phones. Keep the lineup and its action in normal flow. */
+@media (orientation:portrait) and (max-width:460px) and (max-height:700px){
+  body[data-page=match]:not(.match-focus) .layout{padding-top:4px}
+  .five-lobby .five-title{margin-bottom:4px}
+  .five-lobby .five-title h1{font-size:clamp(14px,4.25vw,18px);letter-spacing:0}
+  .five-lobby .xi-switch button{min-height:44px}
+  .five-lobby .five-board .five-lower{row-gap:5px}
+  .five-lobby .five-board:has([data-config-page=team]) .five-pair{display:none}
+  .five-lobby [data-config-page=team] .kick-dock{position:static;padding-block:4px}
+  .five-lobby .xi-field .xi-player{min-width:44px}
+  .five-lobby .xi-caption{min-height:26px}
+  .five-lobby .xi-key,.five-lobby .xi-summary :is(.xi-name strong,.xi-detail p){display:none}
+  .five-lobby .xi-summary{grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:5px 0 0}
+  .five-lobby .xi-summary .xi-detail:has(.pn-portrait){min-height:46px;padding-left:41px}
+  .five-lobby .xi-summary .pn-portrait{height:46px}
+  .five-lobby .xi-summary .xi-name span{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .five-lobby .xi-summary .xi-more{font-size:12px;padding-inline:6px}
+}

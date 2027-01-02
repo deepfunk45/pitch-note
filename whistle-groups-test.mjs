@@ -43,7 +43,12 @@ for(const xi of [true,false])for(const winner of [0,1,null]){
   assert(find(later,2).speed>0);
   if(winner===null){
     assert(!end.some(p=>p.pose.hero||p.pose.join));
-    assert(lead.dy>.95&&joined.dy<-.95,'opponents turn to one another');
+    if(xi){
+      assert((joined.x-lead.x)*lead.dx>unit&&(lead.x-joined.x)*joined.dx>unit,
+        'opponents turn to one another side-on');
+      assert.equal(at(3.2).filter(p=>p.pose.greeting?.weight===1).length,2);
+    }else assert(lead.dy>.95&&joined.dy<-.95,'opponents turn to one another');
+    assert(!end.some(p=>p.pose.greeting));
   }else{
     assert(lead.pose.hero&&joined.pose.join);
     assert(lead.dx<-.95&&joined.dx>.95,'team-mates face each other');

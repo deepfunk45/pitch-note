@@ -296,7 +296,7 @@
   }
   // Stage the whistle once in pitch coordinates. Choose actual neighbours
   // from the last play, not fixed places to which players must teleport.
-  function curtain(start,winner,subject){
+  function curtain(start,winner,subject,pt){
     const g=window.PitchScale,m=start.eleven?g.unit:35;
     const draw=winner===null;
     const plans=start.players.map(p=>{
@@ -312,12 +312,12 @@
       (draw?o.p.team!==lead.p.team:o.p.team===lead.p.team)));
     // Keep both shirts visible on meeting. Shorten the walk when another
     // player stands in the way, even if the first rendered frame is a skip.
-    function walk(o,x,y,metres){
+    function walk(o,x,y,metres,partner){
       o.look=Math.atan2(y-o.y,x-o.x);
       if(o.p.gk||metres<=0)return;
       const a=Math.cos(o.look),b=Math.sin(o.look);
       let length=metres*m;
-      for(const other of plans)if(o!==other){
+      for(const other of plans)if(o!==other&&other!==partner){
         const u=other.x+other.dx-o.x,v=other.y+other.dy-o.y;
         const along=u*a+v*b;
         if(along>0&&Math.abs(u*b-v*a)<.95*m)length=Math.min(length,Math.max(0,along-.95*m));
@@ -326,9 +326,38 @@
       o.dy=clamp(o.y+b*length,Math.min(o.y,g.top),Math.max(o.y,g.bottom))-o.y;
     }
     const mate=friends[0];
+    if(start.eleven&&draw&&mate&&!lead.p.gk){
+      // Walk to opposite sides of a common mark, preserving left/right
+      // order. A head-on approach along the touchline hides one player
+      // behind the other in the low closing shot.
+      // Keep a wider mark in screen order for players too far apart
+      // to reach one another in the remaining two strides.
+      const far=clamp(dist(lead,mate)/m-4.68,0,3);
+      const gap=(.53+.53*far)*m;
+      const side=(far?pt(mate).x<pt(lead).x:mate.x<lead.x)?-1:1;
+      const x=clamp((lead.x+mate.x)/2,g.left+gap,g.right-gap),y=(lead.y+mate.y)/2;
+      const approach=(o,other,sign)=>{
+        const tx=x+sign*gap;
+        walk(o,tx,y,Math.min(2.4,Math.hypot(tx-o.x,y-o.y)/m),other);
+      };
+      approach(lead,mate,-side);approach(mate,lead,side);
+      let dx=mate.x+mate.dx-lead.x-lead.dx,dy=mate.y+mate.dy-lead.y-lead.dy;
+      if(Math.hypot(dx,dy)<.95*m){
+        // A crowded touchline can leave just one walker blocked.
+        lead.dx=lead.dy=mate.dx=mate.dy=0;
+        dx=mate.x-lead.x;dy=mate.y-lead.y;
+      }
+      const distance=Math.hypot(dx,dy)/m;
+      lead.face=Math.atan2(dy,dx);mate.face=Math.atan2(-dy,-dx);
+      // Side-step short adjustments instead of spinning on the spot.
+      for(const o of [lead,mate])if(Math.hypot(o.dx,o.dy)<.8*m)o.look=o.face;
+      // A blocked path or a distant opponent only earns a look.
+      if(distance>=1&&distance<=1.1&&Math.abs(dy)<.1*m){
+        lead.reach=mate.reach=distance/2;
+      }
+      return {plans,m,opponent:mate.p,framing:.5*clamp((5.5-distance)/2,0,1)};
+    }
     if(mate){
-      // On level terms the two opponents approach one another. On a win
-      // leave the central player free to salute as team-mates run in.
       const apart=dist(lead,mate)/m-(draw?1.3:1.6);
       lead.span=draw?2.03:1.3;
       walk(lead,mate.x,mate.y,Math.min(draw?2.4:1.45,apart*(draw?.5:.28)));
@@ -418,7 +447,7 @@
             return {...q.goalPose,reaction:fade*q.goalPose.reaction,goalAge:q.goalPose.goalAge+closing.elapsed};
           }
           return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive,
-            goalLook:q.look,hero:q.pump,join:q.join,goalAge:q.age};
+            goalLook:q.look,hero:q.pump,join:q.join,goalAge:q.age,greeting:q.greeting};
         }
         if(q.goalPose)return q.goalPose;
         if(s.eleven&&s.phase==='goal'){
@@ -478,12 +507,13 @@
         const push=s.eleven?clamp(height*.23/(window.PitchScale.height*pt(subject).k*1.55),1,1.55)-1:0;
         // On a loss, keep the controlled player in the composition if
         // the winner is close enough for a two-shot.
-        const rival=winner===1&&subject.team===1&&start.user;
+        const stage=curtain(start,winner,subject,pt);
+        const rival=stage.opponent||(winner===1&&subject.team===1&&start.user);
         const spread=rival?Math.hypot((pt(rival).x-pt(subject).x)/1000,(pt(rival).y-pt(subject).y)/height):1;
         finish={match:s,start,eleven:s.eleven,base:zoom,push,cx:(500-x)/zoom,cy:(height/2-y)/zoom,
-          partner:players[start.players.indexOf(rival)],share:.4*clamp((.48-spread)/.18,0,1),
+          partner:players[start.players.indexOf(rival)],share:stage.framing??.4*clamp((.48-spread)/.18,0,1),
           centre:players[start.players.indexOf(subject)],winner,players,ball:{...s.ball},
-          ...curtain(start,winner,subject)};
+          ...stage};
       }
       const t=reduced?0:elapsed,age=reduced?4:t,u=clamp(t/3.35,0,1);
       finish.progress=u*u*(3-2*u);
@@ -508,13 +538,22 @@
         q.dx=p.dx;q.dy=p.dy;
         q.vx=p.vx*(1-fraction);q.vy=p.vy*(1-fraction);
         q.pump=!reduced&&plan.pump;q.join=!reduced&&plan.join;
-        q.look=reduced?undefined:look;
+        q.look=reduced?undefined:plan.face??look;
+        q.greeting=undefined;
         q.age=q.pump?Math.max(0,t-at-.85):q.join?t:undefined;
         if(!reduced&&look!=null){
           const u=clamp((t-at)/span,0,1),k=u*u*(3-2*u),v=6*u*(1-u)/span;
           const a=Math.atan2(p.dy,p.dx),turn=look-a;
           const r=clamp((t-at+.19)/.48,0,1);
-          const heading=a+r*r*(3-2*r)*Math.atan2(Math.sin(turn),Math.cos(turn));
+          let heading=a+r*r*(3-2*r)*Math.atan2(Math.sin(turn),Math.cos(turn));
+          if(plan.face!=null){
+            const bend=plan.face-look,w=clamp((u-.52)/.43,0,1);
+            heading+=w*w*(3-2*w)*Math.atan2(Math.sin(bend),Math.cos(bend));
+            if(plan.reach&&t>2.68&&t<3.76){
+              const h=clamp(Math.min((t-2.68)/.4,(3.76-t)/.34),0,1);
+              q.greeting={weight:h*h*(3-2*h),reach:plan.reach,height:1.18+.035*Math.sin(13*(t-3.08))};
+            }
+          }
           q.dx=Math.cos(heading);q.dy=Math.sin(heading);
           q.x+=dx*k;q.y+=dy*k;
           const length=Math.hypot(dx,dy),stride=.72+.18*length/(span*finish.m);

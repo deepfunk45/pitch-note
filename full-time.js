@@ -29,7 +29,9 @@ window.FullTime=(()=>{
     const shots=s.shotLog||[],txt=(a,b)=>kid?b:a;
     const top=s.eleven&&shots.length?window.PitchScale.top:82,height=2*(344-top);
     const label=team=>team?'ベイシティ':'マリノス';
-    const describe=p=>label(p.team)+' '+p.num+txt('番','ばん')+(p.goal?' ゴール':' シュート');
+    const distance=p=>window.PitchScale.goalDistance(p,p.team);
+    const describe=p=>label(p.team)+' '+p.num+txt('番','ばん')+(p.goal?' ゴール':' シュート')+
+      (s.eleven?'　'+Math.round(distance(p))+'m':'');
     const counts=s.stats.map((a,i)=>label(i)+' '+a.shots+txt('本','ほん'));
     const points=shots.slice().sort((a,b)=>Number(!!a.goal)-Number(!!b.goal)).map(p=>{
       const x=Math.round(420*(p.x-85)/830),y=Math.round((p.y-top)/height*272);
@@ -38,12 +40,18 @@ window.FullTime=(()=>{
         '<title>'+describe(p)+'</title>'+mark+'</g>';
     }).join('');
     const box='<path d="M0 55H66V217H0M0 99H22V173H0M66 107a36 36 0 0 1 0 58"/><circle cx="44" cy="136" r="1.7"/>';
+    const home=shots.filter(p=>!p.team);
+    const range=s.eleven&&home.length?txt('マリノス 22m以内 ','マリノス 22mまで ')+
+      home.filter(p=>distance(p)<=22).length+' / '+home.length+txt('本','ほん'):'';
+    // One SVG unit equals 25 cm in XI. Show the same region as the live cue.
+    const zone=range?'<path d="M420 48a88 88 0 0 0 0 176Z" fill="#80ccff" fill-opacity=".21" stroke="#b8e8ff" stroke-width="1.7" stroke-dasharray="4 4"/>':'';
     return '<div class="ft-map" data-ft-view="map" hidden>'+
       '<div class="ft-key"><span>● '+counts[0]+' →</span><span>← '+counts[1]+' ◆</span></div>'+
       '<svg role="img" aria-label="'+txt('シュート位置','シュートした ところ')+'　'+counts.join('　')+'" viewBox="-12 -12 444 296">'+
-      '<g fill="none" stroke="#ffffff80" stroke-width="1.4"><path d="M0 0H420V272H0ZM210 0V272M0 121H-7V151H0M420 121H427V151H420"/>'+
+      zone+'<g fill="none" stroke="#ffffff80" stroke-width="1.4"><path d="M0 0H420V272H0ZM210 0V272M0 121H-7V151H0M420 121H427V151H420"/>'+
       '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+points+'</svg>'+
-      '<small>'+(shots.length?txt('白い縁は得点につながったシュート','しろい わくは ゴール') :
+      '<small>'+(range?'<b>'+range+'</b>'+(shots.some(p=>p.goal)?txt('　白枠は得点','　しろわくは ゴール'):''):
+        shots.length?txt('白い縁は得点につながったシュート','しろい わくは ゴール') :
         txt('両チームともシュートなし','どちらも シュートは なかったよ'))+'</small></div>';
   }
   function highlights(s,kid,replay){

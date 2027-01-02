@@ -161,6 +161,7 @@ dialog.ft-screen::backdrop{background:transparent}
 .ft-map .away{fill:#ffa455}
 .ft-map .scored{stroke:white;stroke-width:3.5}
 .ft-map small{font-weight:600;color:#d0daeb;font-size:12px}
+.ft-map small b{color:#b8e8ff;font-variant-numeric:tabular-nums}
 .ft-key{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:clamp(12px,1.3vw,15px);font-weight:700;color:#8dc5ff}
 .ft-key span+span{color:#ffb676}
 .ft-stats b{text-align:left;white-space:nowrap}

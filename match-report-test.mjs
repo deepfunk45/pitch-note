@@ -65,6 +65,12 @@ for(const {s,replay} of games)for(const kid of [false,true]){
   assert(!/undefined|NaN/.test(modal.innerHTML));
   assert.equal((modal.innerHTML.match(/class="(away|home)( scored)?"/g)||[]).length,s.shotLog.length);
   assert.equal((modal.innerHTML.match(/ scored"/g)||[]).length,s.goals.length);
+  const home=s.shotLog.filter(p=>!p.team);
+  if(s.eleven&&home.length){
+    const n=home.filter(p=>PitchScale.goalDistance(p)<=22).length;
+    assert(modal.innerHTML.includes((kid?'22mまで ':'22m以内 ')+n+' / '+home.length));
+    for(const p of s.shotLog)assert(modal.innerHTML.includes(Math.round(PitchScale.goalDistance(p,p.team))+'m</title>'));
+  }else assert.doesNotMatch(modal.innerHTML,/22m/);
   if(kid)assert.doesNotMatch(modal.innerHTML,/\p{Script=Han}/u);
   const tabs=report.querySelectorAll('[data-ft-tab]'),views=report.querySelectorAll('[data-ft-view]');
   report.hit='[data-ft-tab]';

@@ -203,6 +203,8 @@
   }
 }
 .xi-match .five-strip .xi-range{font-variant-numeric:tabular-nums;color:#daf4ff;font-weight:700}
+.xi-match .five-strip .xi-range[data-zone=near]{color:#83ffdf}
+.xi-match .five-strip :is([data-cue=long],.xi-range[data-zone=long]){color:#ffcf8b}
 @media(min-width:540px) and (max-width:760px){
   .xi-match:not(.pitch-expanded) .five-strip .xi-range{display:block;grid-area:1/2/2/4}
   .xi-match:not(.pitch-expanded) .five-strip:has(.xi-range) .xi-active{display:none}

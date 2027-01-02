@@ -4,6 +4,31 @@ window.FiveScreen=(()=>{
   const F=window.Five,Q=window.Squad,icon=window.Match.icon;
   const memory=new Map(),positions=['GK','DF','MF','MF','FW'],lengths=[30,45,90];
   const key=kid=>'pitch-note:five:26-27:'+(kid?'kid':'adult');
+  // A pass is an estimate until the first touch. Use the actual meeting
+  // point of a checking runner, or the target of a through ball.
+  function shotRange(s,next){
+    if(!s.eleven||s.drill||s.phase!=='play'||s.possession||s.setPiece||s.kickoffTaker||s.advantage)return null;
+    const f=s.flight;
+    const incoming=f?.kind==='pass'&&f.receiver?.team===0&&!f.receiver.gk;
+    if(f&&!incoming||!incoming&&(!s.owner||s.owner!==s.user)||F.needsPass(s)&&!f?.manual)return null;
+    const p=incoming?f.meet||f:s.ball,g=window.PitchScale;
+    const d=g.goalDistance(p);
+    if(!Number.isFinite(d))return null;
+    const far=d>=30,close=d<=22&&Math.abs(p.y-g.mid)<Math.max(38,(g.right-p.x)*.85);
+    const metres=Math.max(1,Math.round(d))+'m';
+    const hint=incoming&&s.level===0&&close&&!next&&!f.loft?(s.kid?'ゴールまえ！':'ゴール前！'):'';
+    const queued=incoming&&next==='shoot'&&far?(s.kid?'とおくから うつ':'ロングシュート予約'):'';
+    return {label:(incoming?(s.kid?'うけたら やく':'受けたら 約'):'ゴールまで ')+metres,
+      hint,queued,tone:queued?'long':hint?'near':''};
+  }
+  function distanceTip(s){
+    if(!s.eleven||s.level!==0||s.drill||s.score[0])return '';
+    const home=s.shotLog.filter(p=>!p.team);
+    const far=home.filter(p=>window.PitchScale.goalDistance(p)>=30).length;
+    if(far<2||far*2<=home.length)return '';
+    return s.kid?'ゴールが とおかったね。パスで ちかづこう。「シュート！」が あいずだよ。':
+      home.length+'本中'+far+'本が30m以上。パスで近づいて「シュート！」の合図で打とう。';
+  }
   function settings(kid,mode){
     let data=memory.get(key(kid));
     if(!data)try{data=JSON.parse(localStorage.getItem(key(kid)))}catch{}
@@ -604,10 +629,7 @@ window.FiveScreen=(()=>{
           identity=s.user;
           update(player,tag(s.user.member));
         }
-        const g=window.PitchScale;
-        const distance=eleven&&!drill&&s.phase==='play'&&!s.setPiece&&!opening()&&s.owner===s.user&&
-          !needPass&&!advantage?Math.round(Math.hypot(g.right-s.ball.x,g.mid-s.ball.y)/g.unit):0;
-        const range=distance>0&&distance<=55?'ゴールまで '+distance+'m':'';
+        const guide=shotRange(s,intent.next),range=guide?.label;
         if(eleven){
           const i=s.user.slot;
           update(active,R.code(i,s.system)+' '+R.name(i,kid,s.system));
@@ -629,6 +651,8 @@ window.FiveScreen=(()=>{
             ahead?txt(runner.num+'番が'+(runner===s.overlap.wing?'内側へ':'外を追い越す'),runner.num+'ばんが '+(runner===s.overlap.wing?'なかへ':'そとへ')):
             R.cue(i,kid,!!s.possession,s.system);
           update(cue,range||instruction);
+          const tone=guide?.tone||'';
+          if(cue.dataset.zone!==tone)cue.dataset.zone=tone;
           if(range&&cue.dataset.tip!==instruction)cue.dataset.tip=instruction;
         }
         const loose=s.flight?.kind==='loose';
@@ -660,7 +684,7 @@ window.FiveScreen=(()=>{
         const auto=piece&&!piece.team&&!piece.taker?.gk&&!drill&&s.phase==='play'&&!s.aim&&s.phaseTime>=piece.wait-3;
         const tooHigh=eleven&&s.aim?.kind==='shoot'&&s.aim.goalZ+2*s.radius>=window.PitchScale.goalHeight;
         const strip=advantage?(advantage.team?'← アドバンテージ':'アドバンテージ →'):
-          intent.next?pending[intent.next]:
+          intent.next?guide?.queued||pending[intent.next]:
           needPass&&!opening()&&!piece&&!auto?
           (s.hint?.receiver?txt('まず'+s.hint.receiver.num+'番へパス','まず '+s.hint.receiver.num+'ばんに パス'):txt('まず味方にパス','まず パスしよう')):
           tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):
@@ -670,12 +694,12 @@ window.FiveScreen=(()=>{
           s.aim?.kind==='loft'?txt('離して浮き球','はなして キック'):
           airborne?txt('着地点を見よう','わっかを みよう'):
           stripOnly&&label?opening()&&!input.connected&&s.hint?.receiver?
-          txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ'):label:guidance;
+          txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ'):label:guide?.hint||guidance;
         update(status,strip);
         // Short landscape phones have room for the distance in place of
         // the role, leaving the current command visible in either layout.
         if(eleven)cue.classList.toggle('xi-range',!!range);
-        const emphasis=intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':
+        const emphasis=guide?.queued?'long':intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':
           eleven&&s.hint?.receiver&&!piece&&!advantage&&(!label||opening())?'outlet':'';
         if(status.dataset.cue!==emphasis)status.dataset.cue=emphasis;
         call.hidden=!!news||stripOnly||!label;call.classList.toggle('major',goal||restart);
@@ -692,6 +716,8 @@ window.FiveScreen=(()=>{
       }
       function review(){
         const [a,b]=s.stats;
+        const shooting=distanceTip(s);
+        if(shooting)return [2,shooting];
         if(a.lastFoul==='push')return [3,txt('相手が正面で待っていたら、ダッシュを緩めて横にかわそう。','まえに あいてが いたら、よこに よけよう。')];
         if(a.lastFoul==='keeper')return [9,txt('GKがボールを手で押さえたら、少し離れてパスの出し先を見よう。','キーパーが つかんだら はなれよう。')];
         if(a.fouls>0)return [9,txt('タックルの前に相手の正面に回ろう。ボールが足から離れたら奪うチャンス。','まえに まわろう。ボールが はなれたら タックル！')];
@@ -942,5 +968,5 @@ window.FiveScreen=(()=>{
       F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});startClock();raf=requestAnimationFrame(animate);
     }
   }
-  return {start,dispose,settings,badge,key,setFormat};
+  return {start,dispose,settings,badge,key,setFormat,shotRange,distanceTip};
 })();

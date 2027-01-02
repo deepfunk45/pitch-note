@@ -1260,6 +1260,13 @@
         elbow=mid(elbow,project(lean*.36-5,side*(12-3*bow),hipHeight+9-6*bow),reaction);
         fist=mid(fist,hand,reaction);
         wrist=mid(elbow,fist,.78);
+        if(side===1&&pose.greeting){
+          const {weight,reach,height}=pose.greeting;
+          const end=ground(reach*67/1.78,0,height*67/1.78);
+          fist=mid(fist,end,weight);
+          elbow=mid(elbow,offset(mid(shoulder,end),-dx*3,5),weight);
+          wrist=mid(elbow,fist,.78);
+        }
       }else if(cheer){
         elbow=offset(shoulder,side*8,-6);
         wrist=offset(elbow,side*3,-9);fist=offset(wrist,side,-2.5);
