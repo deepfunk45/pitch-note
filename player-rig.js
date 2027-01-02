@@ -233,7 +233,7 @@
       const a=atan2(sin(angle),cos(angle));
       return clamp(a,-limit,limit)*(full?1:1-smooth((abs(a)-2.27)/(PI-2.27)));
     }
-    function posePlayer(p,t,contact,pose){
+    function posePlayer(p,t,contact,pose,ground){
       const gk=!!p.gk,team=p.team===1?1:0,home=team?-1:1;
       const official=pose.official;
       const num=p.num||0,id=official?.seed??(num+team*19),style=(id%5-2)*.5;
@@ -244,10 +244,11 @@
       // Carry the last stride across the goal line before blending into
       // the separate, seekable celebration choreography.
       const carry=pose.goalAge==null?1:1-smooth((pose.goalAge-.024)/.276);
-      const plant=p.plantWeight===1&&!gk&&!p.kick&&!p.tackle&&!p.recover&&!p.throwIn&&!p.throwTime&&!contact&&
+      // Use the same tracked stride underneath the action and the run-out.
+      const plant=ground||p.plantWeight===1&&!gk&&!p.kick&&!p.tackle&&!(p.recover>0)&&!p.throwIn&&!p.throwTime&&!contact&&
         (pose.goalAge!=null?carry>0:!pose.reaction)&&!pose.gloves&&!pose.windup&&pose.receive==null&&!p.trap;
       const speed=clamp(plant?mix(p.speed||0,p.plantSpeed,carry):p.speed||0);
-      const phase=plant?releaseAngle(p.step||0,p.plantPhase,carry):p.step||0,trap=clamp(pose.trap??p.trap??0);
+      const phase=plant?releaseAngle(p.step||0,p.plantPhase,carry):p.step||0,trap=ground?0:clamp(pose.trap??p.trap??0);
       const ball=contact||pose.ball;
       const ballX=ball?(ball.x-p.x)/g.bodyScale:0;
       const height=ball?((ball.z||0)+g.ball)/g.bodyScale:0;
@@ -258,9 +259,9 @@
       const watch=pose.watch??(ball?atan2(ballY+height,ballX):baseHeading);
       const toss=p.throwIn||p.throwTime>0,release=toss&&!p.throwIn?clamp(1-p.throwTime/.4):0;
       const overhead=toss?1-smooth(release):0;
-      const kick=contact||toss?0:clamp(p.kick||0),load=clamp(pose.load||0)*(1-kick);
-      const prep=!gk&&!kick&&pose.windup;
-      const mark=plant?p.plantMark*carry:!gk&&!ball&&!p.tackle&&!p.recover&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
+      const kick=contact||toss||ground?0:clamp(p.kick||0),load=ground?0:clamp(pose.load||0)*(1-kick);
+      const prep=!ground&&!gk&&!kick&&pose.windup;
+      const mark=plant?p.plantMark*carry:!gk&&!ball&&!p.tackle&&!(p.recover>0)&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
         smooth(1-kick/.45)*smooth((25-pose.marking)/14)*(1-smooth((speed-.37)/.41)):0;
       const heading=plant?releaseAngle(baseHeading,p.plantHeading,carry):prep?motion.markHeading(baseHeading,prep.heading,smooth(load/.8),prep.side):
         mark?motion.markHeading(baseHeading,watch,mark,id%2?1:-1):baseHeading;
@@ -282,17 +283,17 @@
       const wind=load*(1-anticipate*.71);
       const nod=action?.header?weight:0;
       const swing=action?(weight-nod)*(.68+.32*action.arc)*action.drive:sin(PI*kick*.67);
-      const tackle=sin(PI*clamp((p.tackle||0)/.34))**2;
-      const recover=sin(PI*clamp((p.recover||0)/(p.recoverSpan||.38)))**2;
+      const tackle=ground?0:sin(PI*clamp((p.tackle||0)/.34))**2;
+      const recover=ground?0:sin(PI*clamp((p.recover||0)/(p.recoverSpan||.38)))**2;
       const reaction=smooth(pose.reaction||0),win=pose.outcome>0?reaction:0;
       const bow=pose.outcome<0?reaction*(.77+.11*(num%3)):0;
       const age=pose.goalAge||0,hero=pose.hero,flight=hero?clamp((age-.57)/.46):0;
       const leap=4*flight*(1-flight);
       const dip=hero?sin(PI*clamp(age<.8?(age-.34)/.23:(age-1.03)/.27))**2:0;
-      const meet=gk?0:max(trap,smooth(pose.receive||0)*(1-.65*speed));
+      const meet=gk||ground?0:max(trap,smooth(pose.receive||0)*(1-.65*speed));
       const stance=gk?(.32+.68*(pose.ready||0))*(1-reaction):load*.36+.3*meet;
       local.ball=ball;local.watch=watch;local.receive=pose.receive;local.dive=pose.dive;local.landing=pose.landing;
-      const intake=!gk&&!contact&&!kick&&!toss&&!p.tackle&&(!prep||load<.36)&&
+      const intake=!ground&&!gk&&!contact&&!kick&&!toss&&!p.tackle&&(!prep||load<.36)&&
         (ball&&(trap||speed<.22)||pose.receive>.52)?
         motion.firstTouch(p,local,dx,dy,ballX,ballY,height,g.ball/g.bodyScale,trap,speed):null;
       if(prep&&intake){
@@ -302,13 +303,13 @@
       const gloves=gk&&!p.feetOnly&&pose.gloves;
       const dive=gloves?(gloves.age!=null?gloves.weight:max(pose.dive||0,gloves.weight)):
         gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
-      const strideSpeed=pose.receive!=null?.18:.29-.11*meet-.17*mark;
+      const strideSpeed=!ground&&pose.receive!=null?.18:.29-.11*meet-.17*mark;
       const run=(contact?0:smooth(speed/strideSpeed))*(1-stance*.49)*(1-weight)*(1-overhead)*(1-tackle)*(1-leap);
       const vx=p.vx||0,vy=p.vy||0,vn=sqrt(vx*vx+vy*vy);
       const along=vn?(dx*vx+dy*vy)/vn:1,across=vn?(dx*vy-dy*vx)/vn:0;
       const turn=across*run,brake=run*(1-along)*.5*(1-.74*mark);
       const quick=min(1,mark*1.65)*smooth((.95-along)/.7);
-      const gait=gk||toss||p.recover>0||p.tackle>0||pose.receive!=null?0:
+      const gait=gk||toss||!ground&&(p.recover>0||p.tackle>0||pose.receive!=null)?0:
         run*(1-mark)*(1-meet)*(1-load)*(1-reaction)*smooth(1-kick/.34);
       const sprint=gait*smooth((speed-.45)/.49),jog=gait-sprint;
       const ax=p.ax||0,ay=p.ay||0,thrust=vn?(vx*ax+vy*ay)/vn:0;
@@ -317,8 +318,11 @@
       const shufflePhase=plant?phase:2*phase;
       const support=gait*sin(phase-.66),settleStep=gait*cos(phase+.16);
       const stride=sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
-      const breath=t?.0093*sin(t*3+num)*(1-dive)*(1-weight):0;
-      const rest=(1-clamp(run+weight+swing+load+trap+dive+overhead+tackle+recover))*sin(.84*t+num*1.76+team);
+      // The replay camera starts its own clock. An idle shoulder sway must
+      // stay in phase with the recorded stride as the action fades out.
+      const rhythm=t&&plant?(pose.motionTime??t):t;
+      const breath=t?.0093*sin(rhythm*3+num)*(1-dive)*(1-weight):0;
+      const rest=(1-clamp(run+weight+swing+load+trap+dive+overhead+tackle+recover))*sin(.84*rhythm+num*1.76+team);
       const bounce=run*(.8+.65*speed)*((1-quick)*cos(2*phase-1.47)+quick*.56*cos(2*shufflePhase-1.47));
       const rise=nod*(action?.rise||0)*M,air=nod*smooth((rise/M-5)/9);
       const jump=max(0,rise)+.26*leap;
@@ -558,7 +562,7 @@
         const ha=plus(hip,blend(l.socket,scale(chest.r,.083*side),dive));
         const limb=sub(l.ankle,ha),dist=len(limb);
         const reach=(thigh+shin)*1.067;
-        if(dist>reach&&l.ankle.y>.17&&!action&&!intake)
+        if(dist>reach&&l.ankle.y>.17&&!action&&!intake&&!ground)
           l.ankle=plus(ha,limb,reach/dist);
         let pole=plus(f,axes.r,side*(.14+.22*stance+.26*mark+.23*tackle+.29*l.arc)+turn*.14);
         if(hitting&&(action&&!action.header||setup&&!setup.header)){
@@ -1036,8 +1040,13 @@
       detail=size<38?0:size<86?1:size<157?2:3;
       sides=detail===0?4:detail===1?6:detail===2?8:10;
       chestSides=detail===0?6:detail===1?8:detail===2?10:12;
-      posePlayer(p,t,contact,pose);
-      if(p.air&&!p.gk&&!contact&&!p.tackle&&!p.recover)window.AerialMotion?.pose(p,pose,body,aerialOps);
+      // Keep the regular gait while the ball is still too far away for
+      // a first touch, including the first frame of a lunge command.
+      const ground=p.plantWeight===1&&!p.air&&!p.gk&&!contact&&window.GroundMotion&&
+        (p.ground||p.tackle||(pose.windup||pose.receive!=null)&&!p.throwIn&&!p.throwTime&&!p.kick);
+      posePlayer(p,t,contact,pose,ground);
+      if(ground&&p.ground)window.GroundMotion.pose(p,pose,body,aerialOps);
+      if(p.air&&!p.gk&&!contact&&!p.tackle&&!(p.recover>0))window.AerialMotion?.pose(p,pose,body,aerialOps);
       torso();face();
       for(let i=0;i<2;i++){leg(body.legs[i]);arm(body.arms[i])}
       if(pose.official)signal(pose.official);

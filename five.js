@@ -109,7 +109,10 @@ window.Five=(()=>{
     if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
     p.throwIn=p.feetOnly=false;p.throwTime=0;
     p.dx=sign(p);p.step=0;p.contact=null;p.celebrate=false;
-    if(p.eleven&&!p.gk)window.Footwork?.reset(p);
+    if(p.eleven&&!p.gk){
+      window.Footwork?.reset(p);
+      window.GroundMotion?.reset(p);
+    }
   }
   function make(kid,level,seconds,members,seed){
     const eleven=members.length===formation.length;
@@ -1063,6 +1066,9 @@ window.Five=(()=>{
     if(a.throwIn){
       p.kick=0;p.throwIn=false;p.throwTime=.4;
     }else if(dx||dy){p.dx=dx/d;p.dy=dy/d}
+    // Release can happen between two physics ticks or in the buffered
+    // one-touch callback. Record the instep at the exact contact either way.
+    if(s.eleven&&p.kick&&!restart)window.GroundMotion?.release(s,p);
     s.events.push(shot?'shot':'pass');
     if(!shot&&!p.team&&!a.receiver.gk)select(s,a.receiver);
     if(p.team&&a.receiver&&s.user){
@@ -1908,7 +1914,10 @@ window.Five=(()=>{
       // Resolve buffered one-touch input at contact, even when several
       // physics steps fit between successive frames on a slower screen.
       if(pass&&s.flight!==pass)onPassEnd();
-      if(s.eleven)window.AerialMotion?.update(s,tick);
+      if(s.eleven){
+        window.AerialMotion?.update(s,tick);
+        window.GroundMotion?.update(s,tick);
+      }
     }
   }
   // Check the same lead and runner momentum the kick will actually use.

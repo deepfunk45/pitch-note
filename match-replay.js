@@ -26,10 +26,11 @@ window.MatchReplay=(()=>{
         }
       }
       if(s.eleven&&p.air)(special[i]??={}).air={...p.air};
+      if(s.eleven&&p.ground)(special[i]??={}).ground={...p.ground};
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
     const feet=s.eleven?window.Footwork?.record(s):undefined;
-    return {at,squad,data,special,feet,system:s.system,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+    return {at,squad,data,special,feet,motionTime:s.motionTime,system:s.system,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
       shot:s.eleven&&s.aim?.kind==='shoot'?{kind:'shoot',x:s.aim.x,y:s.aim.y}:null,
@@ -206,6 +207,7 @@ window.MatchReplay=(()=>{
         }
         if(a.feet)window.Footwork?.replay(q,j,a,nextPose,k,j*fields.length);
         if(q.air&&window.AerialMotion)q.air=window.AerialMotion.between(q.air,nextPose.special[j]?.air,k);
+        if(q.ground&&window.GroundMotion)q.ground=window.GroundMotion.between(q.ground,nextPose.special[j]?.ground,k);
         return q;
       });
       const ball={};
@@ -234,6 +236,7 @@ window.MatchReplay=(()=>{
           blend(a.approach[key],b.approach[key]):a.approach[key];
       }
       const scene={eleven,kid,radius,players,replay,ball,system:a.system,phase:goal?'goal':'replay',
+        motionTime:a.motionTime==null?undefined:blend(a.motionTime,b.motionTime),
         phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple),waves},
         owner:players[a.owner],flight,user:a.load?players[a.owner]:null,
         aim:a.load?{...a.shot,power:b.load?blend(a.load,b.load):a.load}:null};

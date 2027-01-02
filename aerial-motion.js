@@ -26,7 +26,7 @@ window.AerialMotion=(()=>{
   }
   function estimate(s,p,f,fall,land,plan){
     const b=s.ball,receiver=p===f.receiver;
-    if(p.gk||p===f.from||p.tackle||p.recover||p.kick||p.throwIn)return false;
+    if(p.gk||p===f.from||p.tackle||p.recover>0||p.kick||p.throwIn)return false;
     const vx=f.vx-p.vx,vz=f.vy-p.vy,d2=vx*vx+vz*vz;
     const horizon=2.1+.29*sqrt(d2)/m;
     if(abs(p.x-land.x)>horizon*m||abs(p.y-land.y)>horizon*m)return false;
@@ -172,7 +172,7 @@ window.AerialMotion=(()=>{
     }
     for(const p of active){
       const a=p.air;
-      if(!a||!live&&s.phase!=='goal'||p.gk||p.tackle||p.recover||p.throwIn||a.time-a.delay>.496||a.miss>.19){
+      if(!a||!live&&s.phase!=='goal'||p.gk||p.tackle||p.recover>0||p.throwIn||a.time-a.delay>.496||a.miss>.19){
         p.air=null;active.delete(p);continue;
       }
       if(a.seen){
