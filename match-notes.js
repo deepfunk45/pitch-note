@@ -8,8 +8,12 @@ window.MatchNotes=(()=>{
   const validScorer=p=>p&&whole(p.team,1)&&whole(p.num,99)&&range(p.clock,10000)&&whole(p.added,1000);
   const pairs=(a,max)=>Array.isArray(a)&&a.length<=max&&a.length%2===0&&
     a.every((n,i)=>whole(n,i%2?640:1000));
+  const validArc=(arc,pairs)=>arc==null||(
+    ['line','block','touch','catch','parry','bar','post','wide','high'].includes(arc.kind)&&
+    whole(arc.ms,10000)&&Array.isArray(arc.cm)&&arc.cm.length===1+pairs/2&&
+    arc.cm.length>=2&&arc.cm.every(n=>whole(n,3000)));
   const validRoute=a=>a&&whole(a.clock,10000)&&whole(a.added,1000)&&
-    (a.speed==null||whole(a.speed,500))&&pairs(a.lead,80)&&pairs(a.ball,96);
+    (a.speed==null||whole(a.speed,500))&&pairs(a.lead,80)&&pairs(a.ball,96)&&validArc(a.arc,a.ball.length);
   const validShot=p=>p&&whole(p.team,1)&&whole(p.num,99)&&range(p.x,1000)&&range(p.y,640)&&
     (p.route==null||validRoute(p.route));
   const bounded=(list,max,test)=>Array.isArray(list)&&list.length<=max&&list.every(test);
@@ -30,8 +34,10 @@ window.MatchNotes=(()=>{
         const {x,y,num,team,goal,chip}=shot,row={x,y,num,team,goal:!!goal,chip:!!chip};
         // Keep old notes readable and put a bound on the storage per game.
         const route=window.MatchReplay?.route?.(shot);
-        if(i>=s.shotLog.length-32&&validRoute(route))
+        if(i>=s.shotLog.length-32&&validRoute(route)){
           row.route={...route,lead:route.lead.slice(),ball:route.ball.slice()};
+          if(route.arc)row.route.arc={...route.arc,cm:route.arc.cm.slice()};
+        }
         return row;
       }),
       goals:s.goals.map(({team,num,own,clock,added})=>({team,num,own:!!own,clock,added:added||0}))};

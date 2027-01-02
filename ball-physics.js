@@ -163,12 +163,22 @@ window.BallPhysics=(()=>{
   }
   function contact(s,h,fraction,hooks){
     const b=s.ball,f=s.flight,v=f||b;
+    // Preserve the exact first impact before a restart repositions the
+    // ball or a parry consumes the rest of this tick as a loose ball.
+    const finish=kind=>{
+      if(f?.kind==='shot')f.stop={kind,x:b.x,y:b.y,z:b.z,elapsed:f.elapsed};
+    };
     if(h.kind==='side'||h.kind==='end'){
       // The finite frame already tested the entire sphere. A rising
       // shot can clear the underside and continue up behind the bar.
-      if(h.kind==='end'&&b.y>g.goalTop&&b.y<g.goalBottom&&b.z+r<g.goalHeight)
+      const between=h.kind==='end'&&b.y>g.goalTop&&b.y<g.goalBottom;
+      if(between&&b.z+r<g.goalHeight){
+        finish('line');
         hooks.score(s,b.x>500?0:1);
-      else hooks.restart(s,h.kind==='side');
+      }else{
+        finish(between?'high':'wide');
+        hooks.restart(s,h.kind==='side');
+      }
       return;
     }
     if(h.kind==='take'){
@@ -195,6 +205,7 @@ window.BallPhysics=(()=>{
       const block=shot&&!glove&&speed>10*m;
       const glance=f?.kind==='pass'&&q.team!==f.from.team&&!glove&&speed>17*m&&
         miss>(h.part==='foot'?.72:.38)*m;
+      if(shot)finish(glove?(parry?'parry':'catch'):q.team===f.from.team?'touch':'block');
       if(!parry&&!block&&!glance){hooks.acquire(s,q,false,h.part);return}
       window.Referee.snapshot(s,q,'deflection');
       if(parry)gloveImpulse(s,v,h,q,dx/speed,dy/speed,speed,offset/Math.hypot(x,y),brace);
@@ -216,6 +227,7 @@ window.BallPhysics=(()=>{
       rebound(s,v,q);
       return;
     }
+    finish(h.kind);
     impulse(v,h,.68,.21);
     // Keep the frame outside the next sweep despite rounding at a tangent.
     b.x+=h.nx*1e-6;b.y+=h.ny*1e-6;b.z=Math.max(0,b.z+h.nz*1e-6);

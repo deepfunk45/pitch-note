@@ -25,9 +25,9 @@ window.MatchReplay=(()=>{
           if(p.parry)special[i].parry={...p.parry};
         }
       }
-      if(p.gk&&p.leap?.gloves){
+      if(p.gk&&(p.leap?.gloves||p.leap?.save)){
         const {time,duration,z,gloves}=p.leap;
-        (special[i]??={}).leap={time,duration,z,gloves:{...gloves}};
+        (special[i]??={}).leap=gloves?{time,duration,z,gloves:{...gloves}}:{time,duration,z,save:true};
       }
       if(p.gk&&p.punch)(special[i]??={}).punch={...p.punch};
       if(s.eleven&&p.air)(special[i]??={}).air={...p.air};
@@ -51,6 +51,8 @@ window.MatchReplay=(()=>{
   // and never write into the match simulation or the shot log.
   const routes=new WeakMap();
   const point=b=>[Math.round(b.x),Math.round(b.y)];
+  // Centre height in centimetres, only for the pitch with a metre scale.
+  const height=b=>Math.round((b.z+window.PitchScale.ball)*100/window.PitchScale.unit);
   function buildUp(s,frames,squad,shot){
     const before=[],now=s.clock+s.addedTime;
     let next=now,prior=null;
@@ -92,8 +94,15 @@ window.MatchReplay=(()=>{
       // the ball's reset position after a whistle. Stop at actual contact.
       const live=s.phase==='play'&&s.flight===flight&&flight.kind==='shot';
       const goal=s.phase==='goal'&&shot.goal;
-      if((live&&at>=route.next||goal)&&path.ball.length<96){
-        path.ball.push(...point(s.ball));
+      const hit=flight.stop;
+      if((live&&at>=route.next||goal||hit)&&path.ball.length<96){
+        path.ball.push(...point(hit||s.ball));
+        if(route.heights){
+          route.heights.push(height(hit||s.ball));
+          if(hit&&(hit.kind!=='line'||goal)){
+            path.arc={cm:route.heights,ms:Math.round(hit.elapsed*1000),kind:hit.kind};
+          }
+        }
         route.next=at+8;
       }
       if(!live||path.ball.length>=96)route=null;
@@ -167,6 +176,7 @@ window.MatchReplay=(()=>{
           if(shot&&p&&p.team===shot.team&&p.num===shot.num){
             pose.release={x:shot.x,y:shot.y,team:p.team,num:p.num};
             route={shot,flight:s.flight,path:buildUp(s,frames,squad,shot),next:at+8};
+            if(s.eleven&&Number.isFinite(s.flight.startZ))route.heights=[height({z:s.flight.startZ})];
             if(s.eleven&&Number.isFinite(s.lastShotKmh))pose.release.speed=s.lastShotKmh;
           }
         }
@@ -357,7 +367,7 @@ window.MatchReplay=(()=>{
       const players=(a.squad||squad).map((p,j)=>{
         const q={...p,...a.special[j]};
         if(q.parry)q.parry={...q.parry,age:q.parry.age+(at-a.at)/hz};
-        if(q.leap?.gloves){
+        if(q.leap?.gloves||q.leap?.save){
           const time=q.leap.time+(at-a.at)/hz;
           q.leap={...q.leap,time,z:Math.max(0,4.905*time*(q.leap.duration-time))};
         }

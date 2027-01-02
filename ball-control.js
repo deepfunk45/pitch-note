@@ -135,8 +135,8 @@ window.BallControl=(()=>{
       const mix=t*t*(3-2*t),reach=(p.team?-1:1)*.6*m*18/22;
       b.x=p.x+reach+(p.touchX-reach)*mix;
       b.y=p.y+p.touchY*mix;
-      if(p.contact?.claim){
-        // Cushion the descending cross against the chest, then lower it
+      if(p.contact?.claim||p.leap?.save){
+        // Cushion the high ball against the chest, then lower it
         // to the foot in time for the ordinary keeper's pass.
         const age=p.saveAge,fold=clamp((age-.02)/.23,0,1);
         const drop=clamp((age-.285)/.19,0,1),chest=(1.17+(p.leap?.z||0))*m;

@@ -34,6 +34,17 @@ for(const kid of [true,false]){
     Object.assign(broken.note.shots.find(p=>p.route).route,change);
     assert(!M.valid(broken));
   }
+  if(size===11){
+    const shot=loaded.note.shots.find(p=>p.route?.arc);
+    const arc=shot.route.arc;
+    assert(arc.ms>0&&arc.cm.length===shot.route.ball.length/2+1);
+    for(const bad of [{kind:'<svg>'},{cm:[1]},{ms:Infinity},{ms:-1},{cm:arc.cm.map(()=>-5)}]){
+      shot.route.arc={...arc,...bad};
+      assert(!M.valid(loaded));
+    }
+    delete shot.route.arc;assert(M.valid(loaded),'v89 routes need no heights');
+    shot.route.arc=arc;
+  }
   const legacy=structuredClone(loaded);
   for(const shot of legacy.note.shots)delete shot.route;
   assert(M.valid(legacy));

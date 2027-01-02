@@ -53,12 +53,28 @@ window.MatchLens3D=(()=>{
       tilt=blend(.90,.52,close);
       focal=blend(1570,1120,close);
       let ppm=Math.max(3,centre.k*m/fit2D)*1.045;
-      const r=s.replay,reverse=!fixed&&r&&Number.isFinite(r.cx)&&['goal','track'].includes(r.angle);
+      const r=s.replay,reverse=!fixed&&r&&Number.isFinite(r.cx)&&['goal','track','net'].includes(r.angle);
       if(reverse){
         cx=(r.cx-500)/m;cz=(r.cy-P.mid)/m;
         cy=.68+Math.max(0,r.cz)/m*.73;
         const portraitScale=clamp((height/640)**.57,1,1.35);
-        if(r.angle==='goal'){
+        if(r.angle==='net'){
+          // Look through the back panel, just inside the near post.
+          // From outside it the upright cuts straight through the
+          // keeper's starting position about two metres off the line.
+          const line=r.attack*P.length*.5,offset=r.flank*3.1;
+          // Settle on the goal mouth near contact. Bisect the horizontal
+          // angle between uprights so both corners fit with this offset.
+          const depth=4.3,half=(P.halfGoal+P.postR)/m;
+          const centre=offset-depth*Math.tan((Math.atan((offset-half)/depth)+Math.atan((offset+half)/depth))/2);
+          const near=clamp((20-Math.hypot(cx-line,cz))/14);
+          const lock=.96*near*near*(3-2*near);
+          cx=blend(cx,line,lock);cz=blend(cz,centre,lock);cy=blend(cy,1.22,lock);
+          const dx=cx-line-r.attack*depth,dz=cz-offset,h=1.67-cy;
+          distance=Math.hypot(dx,h,dz);
+          yaw=Math.atan2(dx,-dz);tilt=Math.atan2(h,Math.hypot(dx,dz));
+          focal=clamp(225+distance*61,530,2200);
+        }else if(r.angle==='goal'){
           // Fixed photographer's position outside the run-off. Track
           // the approach, with a wider view as the shot gets closer.
           if(r.keeper){

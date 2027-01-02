@@ -60,9 +60,60 @@ window.FullTime=(()=>{
     }
     return line([...lead,at],'lead')+line([at,...ball],'flight');
   }
+  // The final point is the first save, block, frame impact or line
+  // crossing. A subsequent deflection into goal may still change the score.
+  function finishLabel(arc,kid){
+    const labels={catch:['キャッチ','キャッチ'],parry:['GKが弾く','はじいた'],
+      block:['ブロック','ブロック'],touch:['味方に接触','みかたに あたる'],
+      post:['ポスト','ポスト'],bar:['バー','バー'],line:['ゴール','ゴール'],
+      high:['枠の上','うえに それた'],wide:['枠の外','そとに それた']};
+    return labels[arc.kind][+kid];
+  }
+  // Side elevation over the distance actually travelled on the grass.
+  // Display heights relative to the centre of the ball in both directions
+  // of attack. No extrapolation to a goal plane past the first touch.
+  function shotHeight(p,kid){
+    const route=routeFor(p),arc=route?.arc;
+    if(!arc)return '';
+    const {cm,ms}=arc,xy=route.ball;
+    const top=Math.max(...cm),scale=44/Math.max(270,top+17);
+    const high=height=>+(52-scale*height).toFixed(2);
+    const along=[0];
+    for(let i=0;i<xy.length;i+=2){
+      const dx=xy[i]-(i?xy[i-2]:p.x),dy=xy[i+1]-(i?xy[i-1]:p.y);
+      along.push(along.at(-1)+Math.hypot(dx,dy));
+    }
+    const range=along.at(-1);
+    if(!range)return '';
+    const x=i=>+(7+206*along[i]/range).toFixed(1);
+    const path='M'+cm.map((v,i)=>x(i)+','+high(v)).join('L');
+    const y=high(244),last=high(cm.at(-1));
+    const peak=(top/100).toFixed(1)+'m',time=(ms/1000).toFixed(2)+(kid?'びょう':'秒');
+    const title=kid?'いちばん たかい':'最高点';
+    const label=finishLabel(arc,kid);
+    return '<div class="ft-arc" role="img" aria-label="'+(kid?'ボールの たかさ':'ボールの高さ')+
+      '　'+title+' '+peak+'　'+time+'　'+label+'">'+
+      '<svg viewBox="0 0 220 60" aria-hidden="true">'+
+      '<path d="M7 52H213" stroke="#6ea9b6" stroke-width="1.3"/>'+
+      '<path d="M58 6V52M110 6V52M162 6V52" stroke="#84bddd" opacity=".21"/>'+
+      '<path d="M7 '+y+'H213" stroke="#95bad8" stroke-dasharray="4 4"/>'+
+      '<path d="'+path+'V52H7Z" fill="#ffdf6a" opacity=".115"/>'+
+      '<path d="'+path+'" stroke="#ffe768" stroke-width="2.7" stroke-linejoin="round" fill="none"/>'+
+      '<circle cx="7" cy="'+high(cm[0])+'" r="3.4" fill="#ffe768"/>'+
+      '<circle cx="213" cy="'+last+'" r="5.3" stroke="#062540" stroke-width="1.7" fill="#fff"/></svg>'+
+      '<span>'+title+' <b>'+peak+'</b></span>'+
+      '<small><i></i>バー 2.44m　'+label+' ・ '+time+'</small></div>';
+  }
+  function selectedMark(p){
+    // Cover any goal or shot at exactly the same spot with the currently
+    // selected attempt. A white edge must never migrate to a missed shot.
+    return '<g fill="'+(p.team?'#ffa455':'#71b6ff')+'" stroke="'+(p.goal?'white':'#061b3c')+
+      '" stroke-width="'+(p.goal?3.5:2.5)+'">'+
+      (p.team?'<path d="M0 -11 11 0 0 11 -11 0Z"/>':'<circle r="9"/>')+'</g>';
+  }
   function shotInfo(p,kid){
     const a=routeFor(p);
-    if(!a)return '';
+    if(!a)return '<div class="ft-trace-key">'+(kid?'ばしょ のみ':'位置のみ')+'</div>';
     const clock=Math.floor(a.clock/60)+':'+String(a.clock%60).padStart(2,'0')+(a.added?' +'+a.added:'');
     return '<div class="ft-trace-key"><time>'+clock+'</time>'+
       (a.lead.length?'<span class="ft-before">'+(kid?'うつまえ':'直前')+'</span>':'')+
@@ -72,10 +123,13 @@ window.FullTime=(()=>{
   function shotDetail(s,i,kid){
     const p=s.shotLog[i],side=p.team?'away':'home';
     const distance=s.eleven?window.PitchScale.goalDistance(p,p.team).toFixed(1)+'m':'';
+    const arc=routeFor(p)?.arc;
+    const outcome=arc?finishLabel(arc,kid):p.chip?'ループ':'シュート';
+    const chip=p.chip&&!p.goal&&arc?' ・ループ':'';
     return '<div class="ft-attempt" data-side="'+side+'">'+
       '<span class="ft-shirt" aria-label="'+p.num+(kid?'ばん':'番')+'" role="img">'+p.num+'</span>'+
-      '<span class="ft-shooter">'+shotTeam(p.team)+'<strong'+(p.goal?' class="ft-scored"':'')+'>'+
-      (p.chip?(p.goal?'ループでゴール！':'ループ'):(p.goal?'ゴール！':'シュート'))+'</strong></span>'+
+      '<span class="ft-shooter">'+shotTeam(p.team)+chip+'<strong'+(p.goal?' class="ft-scored"':'')+'>'+
+      (p.goal?(p.chip?'ループでゴール！':'ゴール！'):outcome)+'</strong></span>'+
       '<span class="ft-range">'+(i+1)+' / '+s.shotLog.length+(distance?'<strong>'+distance+'</strong>':'')+'</span></div>';
   }
   function shotMap(s,kid){
@@ -91,7 +145,7 @@ window.FullTime=(()=>{
     }).join('');
     const selected=Math.max(0,shots.map(p=>!!p.goal).lastIndexOf(true));
     const cursor=shots.length?'<g class="ft-target" transform="'+shotFocus(s,selected)+'">'+
-      '<circle r="16" stroke="#052135" stroke-width="6"/><circle r="16" stroke="#ffe768" stroke-width="3.5"/></g>':'';
+      '<circle r="16" stroke="#052135" stroke-width="6"/><circle r="16" stroke="#ffe768" stroke-width="3.5"/><g class="ft-pick">'+selectedMark(shots[selected])+'</g></g>':'';
     const step=(delta,title)=>shots.length>1?'<button type="button" data-ft-shot="'+delta+'" aria-label="'+title+'">'+
       window.Match.icon('arrow',21)+'</button>':'';
     const detail=shots.length?'<div class="ft-attempts" data-index="'+selected+'">'+
@@ -100,6 +154,7 @@ window.FullTime=(()=>{
       step(1,txt('次のシュート','つぎの シュート'))+'</div>':'';
     const route=shots.length?'<g class="ft-trace" aria-hidden="true">'+shotRoute(s,shots[selected])+'</g>':'';
     const key=shots.length?'<div class="ft-trace-info" role="status">'+shotInfo(shots[selected],kid)+'</div>':'';
+    const profile=shots.some(p=>routeFor(p)?.arc)?'<div class="ft-profile">'+shotHeight(shots[selected],kid)+'</div>':'';
     const box='<path d="M0 55H66V217H0M0 99H22V173H0M66 107a36 36 0 0 1 0 58"/><circle cx="44" cy="136" r="1.7"/>';
     const home=shots.filter(p=>!p.team);
     const range=s.eleven&&home.length?txt('マリノス 22m以内 ','マリノス 22mまで ')+
@@ -110,7 +165,7 @@ window.FullTime=(()=>{
       '<div class="ft-key"><span>● '+counts[0]+' →</span><span>← '+counts[1]+' ◆</span></div>'+
       '<svg role="img" aria-label="'+txt('シュート位置','シュートした ところ')+'　'+counts.join('　')+'" viewBox="-20 -20 460 312">'+
       zone+'<g fill="none" stroke="#ffffff80" stroke-width="1.4"><path d="M0 0H420V272H0ZM210 0V272M0 121H-7V151H0M420 121H427V151H420"/>'+
-      '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+route+points+cursor+'</svg>'+key+detail+
+      '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+route+points+cursor+'</svg>'+key+detail+profile+
       '<small>'+(range?'<b>'+range+'</b>'+(shots.some(p=>p.goal)?txt('　白枠は得点','　しろわくは ゴール'):''):
         shots.length?txt('白い縁は得点につながったシュート','しろい わくは ゴール') :
         txt('両チームともシュートなし','どちらも シュートは なかったよ'))+'</small></div>';
@@ -125,7 +180,10 @@ window.FullTime=(()=>{
       if(+row.dataset.index===i)return;
       row.dataset.index=String(i);
       cursor.setAttribute('transform',shotFocus(s,i));
+      cursor.querySelector('.ft-pick').innerHTML=selectedMark(shots[i]);
       card.innerHTML=shotDetail(s,i,kid);
+      const profile=map.querySelector('.ft-profile');
+      if(profile)profile.innerHTML=shotHeight(shots[i],kid);
       map.querySelector('.ft-trace').innerHTML=shotRoute(s,shots[i]);
       map.querySelector('.ft-trace-info').innerHTML=shotInfo(shots[i],kid);
     }
@@ -152,7 +210,15 @@ window.FullTime=(()=>{
         const distance=Math.hypot(e.clientX-q.x,e.clientY-q.y);
         if(distance<gap){gap=distance;nearest=i}
       });
-      if(nearest>=0)select(nearest);
+      if(nearest<0)return;
+      const q=shotFocus(s,nearest);
+      const same=[];
+      // Drawing order is non-goals followed by goals. Pick the visible
+      // mark first, then step through the stack on repeated taps.
+      for(const goal of [true,false])for(let i=shots.length-1;i>=0;i--){
+        if(!!shots[i].goal===goal&&shotFocus(s,i)===q)same.push(i);
+      }
+      select(same[(same.indexOf(+row.dataset.index)+1)%same.length]);
     },{signal});
   }
   function highlights(s,kid,replay){
@@ -270,8 +336,8 @@ window.FullTime=(()=>{
     const canvas=find('canvas'),toggle=find('[data-ft-toggle]'),range=find('input');
     const clock=find('.ft-review-controls span'),title=find('#ft-review-title');
     const camera=find('[data-ft-angle]');
-    const options=['flat','side','goal','track'];
-    const angles=kid?['2D','3D','ゴールよこ','おいかけ']:['2D','3D 中継','ゴール横','追走'];
+    const options=['flat','side','goal','net','track'];
+    const angles=kid?['2D','3D','ゴールよこ','ゴールうら','おいかけ']:['2D','3D 中継','ゴール横','ゴール裏','追走'];
     let player,trigger,t,playing,last,raf,desk,axis=0;
     function showAngle(){
       if(camera.hidden)return;
@@ -283,7 +349,7 @@ window.FullTime=(()=>{
       }
       const selected=canvas.dataset.world==='3d'?Math.max(1,options.indexOf(canvas.dataset.angle)):0;
       camera.querySelector('span').textContent=angles[selected];
-      const next=(selected+1)%(reduced.matches?2:4);
+      const next=(selected+1)%(reduced.matches?2:options.length);
       camera.dataset.next=String(next);
       camera.setAttribute('aria-label',(kid?'カメラを かえる。':'カメラ切替。現在は')+angles[selected]+
         (kid?'。つぎは ':'。次は')+angles[next]);

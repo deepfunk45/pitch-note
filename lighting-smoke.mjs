@@ -71,7 +71,7 @@ try{
     const clip=r.clips.get(0)||r.saves[0];
     if(!clip)throw new Error('No goal or save in fixture');
     const viewer=MatchReplay.player(canvas,clip);
-    for(const angle of ['goal','track']){
+    for(const angle of ['goal','net','track']){
       canvas.dataset.angle=angle;
       test(angle,viewer.resize,()=>viewer.draw(viewer.duration*.91),490,529);
     }

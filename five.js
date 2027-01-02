@@ -710,11 +710,23 @@ window.Five=(()=>{
       const open=clamp((front+.35)/.6,0,1)*clamp((hip+.05)/.65,0,1);
       redirect=Math.min(3.15,across*1.6)*touch*open*(1-pressure)*(1-a.power**3);
     }
+    // A settled pass lets the kicker swing through the ball without
+    // lifting it. Fade the extra pace with pressure, misalignment, a
+    // moving plant foot or a full swing. Keep the user's elevation.
+    let drive=power;
+    if(s.level===2&&!p.team&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
+        s.previousPass&&!c?.corner&&!touch&&!z){
+      const tx=(a.x-b.x)/(unit*d),ty=(a.y-b.y)/(unit*d);
+      const front=((b.x-p.x)*tx+(b.y-p.y)*ty)/unit;
+      const square=clamp((p.dx*tx+p.dy*ty-.58)/.35,0,1);
+      const plant=clamp(1-Math.abs(front-.6)/.36,0,1)*clamp(1-Math.hypot(vx,vy)/3,0,1);
+      drive+=(1-power)*.56*plant*square*(1-pressure);
+    }
     // Give a direct free kick a little extra hang time. At ~22 metres a
     // half charge clears a standing wall 9.15 m away and dips under the bar.
     const speed=head?headingPace(p,head,(a.x-b.x)/(d*unit),(a.y-b.y)/(d*unit),power,strain):
       corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):
-      (18+13*power+redirect)*(1-strain);
+      (18+13*drive+redirect)*(1-strain);
     const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
     // Extra power raises the shot. From outside the box a fully charged
     // drive can skim the bar or go over, even if aimed between the posts.
@@ -1095,7 +1107,10 @@ window.Five=(()=>{
         wx:a.wx??-f.vy/s.radius,wy:a.wy??f.vx/s.radius,wz:a.wz||0,
         peak:a.peak||0,duration:a.duration||0,goalZ:a.goalZ,bounces:0});
       b.vx=f.vx;b.vy=f.vy;b.vz=f.vz;
-      if(shot)s.lastShotKmh=Math.round(3.6*Math.hypot(f.vx,f.vy,f.vz)/pitch.unit);
+      if(shot){
+        f.startZ=b.z;
+        s.lastShotKmh=Math.round(3.6*Math.hypot(f.vx,f.vy,f.vz)/pitch.unit);
+      }
     }else if(shot){
       Object.assign(s.flight,{duration:a.duration,vz:a.vz,goalZ:a.goalZ,gravity:smallGravity});
     }else{
@@ -1361,7 +1376,12 @@ window.Five=(()=>{
     s.held+=dt;
     if(s.space>0)s.space-=dt*(1+p.speed*(s.level===0?1.6:1.2));
     if(p.gk){
-      if(s.held>.68)release(s,plan(s,'pass',.55,{}));
+      // After a save every teammate can still be beyond the offside
+      // line. Let them drop into support before distributing.
+      if(s.held>.68){
+        const pass=plan(s,'pass',.55,{});
+        if(pass)release(s,pass);
+      }
       return;
     }
     if(!p.team)return;
@@ -1473,7 +1493,7 @@ window.Five=(()=>{
       p.throwTime=Math.max(0,p.throwTime-dt);
       if(p.cooldown>0)p.cooldown-=dt;
       if(p===s.owner&&p.gk){
-        if(p.contact?.claim){
+        if(p.contact?.claim||p.leap?.save){
           // The catch does not stop the airborne keeper's momentum.
           // Brake on the grass after landing, before distribution.
           const speed=Math.hypot(p.vx,p.vy);
@@ -1493,7 +1513,9 @@ window.Five=(()=>{
         // Hold the wall together until the kick reaches it.
         continue;
       }
-      if(p.parry&&!s.drill)plantKeeper(p,dt);
+      // Momentum carries the keeper through a high parry. Friction and
+      // the recovery plant can start only after the feet reach the turf.
+      if(p.parry&&!s.drill&&!p.leap?.z)plantKeeper(p,dt);
       if(p.parry?.rise===0){
         p.dive=Math.max(0,p.dive-dt*6);
       }else if(p.tackle>0){
@@ -1510,6 +1532,7 @@ window.Five=(()=>{
         if(p===s.owner)t=s.choice?.kind==='carry'?s.choice:{x:p.x,y:p.y,speed:0};
         else t=window.FiveAI.target(s,p);
         const plant=p.parry?.rise??1;
+        if(p.gk&&t.jump&&!p.leap)p.leap=t.jump;
         if(p.gk&&t.claim&&!p.leap)contestCross(s,p,t.claim);
         move(p,t.x,t.y,t.speed*plant,dt);
         if(p.gk)p.dive+=clamp((t.dive||0)*plant-p.dive,-dt*6,dt*9);

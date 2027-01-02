@@ -216,7 +216,12 @@ window.FiveAI=(()=>{
         const m=pitch.unit,drag=f.drag||0;
         const t0=clamp((p.x-b.x)/f.vx,0,3);
         const air=drag?-Math.log1p(-Math.min(.95,t0*drag))/drag:t0;
-        const high=!f.bounces&&t0>0&&(b.z+air*((f.vz||0)-4.905*m*air)>1.82*m);
+        // On hard both keepers can push across a rising shot. Retreat
+        // only for a ball above the overhead reach, leaving the lob,
+        // set pieces, crosses and training on their own reads.
+        const height=b.z+air*((f.vz||0)-4.905*m*air);
+        const open=s.level===2&&f.sight!=null&&!s.drill&&!f.restart&&!f.chip&&!f.bounces&&t0>0;
+        const high=!f.bounces&&t0>0&&height>(open?2.32:1.82)*m;
         const target=high?local(p,pitch.left+.08*m):p.x;
         const t=clamp((target-b.x)/f.vx,0,high?2.6:.95);
         // Judge bend from the ball in flight after reacting. The closer
@@ -229,13 +234,32 @@ window.FiveAI=(()=>{
         // Bound the backwards component of the stride independently from
         // the lateral shuffle. Deceleration and planting are handled by move.
         let speed=pace;
+        if(open&&!high){
+          const rise=clamp((height/m-1.6)/.4,0,1);
+          speed+=(rateFor(4.55)-speed)*rise;
+        }
         if(high){
           const dx=target-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1;
           const back=clamp(-(p.dx*dx+p.dy*dy)/d,0,1);
           const factor=152/rateFor(2.65);
           speed=152/Math.sqrt(1+(factor*factor-1)*back*back);
         }
-        return {x:target,y,speed,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+        const decision={x:target,y,speed,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};
+        if(open&&!p.leap&&!p.parry&&air>.11&&air<.33&&height>1.84*m){
+          // Intercept in the keeper's moving frame. A side step may
+          // already have taken him past the best point for a jump.
+          const vx=f.vx-p.vx,vy=f.vy-p.vy;
+          const eta=((p.x-b.x)*vx+(p.y-b.y)*vy)/(vx*vx+vy*vy||1);
+          if(eta>.1&&eta<.33){
+            const at=window.BallPhysics.sample(b,f,eta);
+            const miss=Math.hypot(at.x-p.x-p.vx*eta,at.y-p.y-p.vy*eta)/m;
+            const peak=clamp(at.z/m-1.78,.1,.32),half=Math.sqrt(2*peak/9.81);
+            if(eta<=half+.035&&miss<1.5&&at.z/m<2.3+peak&&at.z/m>1.83)
+              decision.jump={time:Math.min(0,half-eta),duration:2*half,peak,z:0,oz:0,vz:0,
+                save:true};
+          }
+        }
+        return decision;
       }
       if(f?.loft){
         const claim=highBall(s,p,skill);

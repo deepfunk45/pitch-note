@@ -153,7 +153,7 @@ dialog.ft-screen::backdrop{background:transparent}
 .ft-screen :focus-visible{outline:3px solid #ffdf64;outline-offset:-2px}
 .ft-map{text-align:center}
 .ft-map>svg{
-  margin:6px auto 4px;display:block;max-height:clamp(156px,22dvh,230px);
+  margin:6px auto 4px;display:block;max-height:clamp(188px,26dvh,247px);max-width:100%;
   border:1px solid #88eecd80;border-radius:10px;
   background:repeating-linear-gradient(90deg,#6dffc711 0 10%,transparent 10% 20%),linear-gradient(166deg,#096150,#054434)
 }
@@ -219,6 +219,18 @@ dialog.ft-screen::backdrop{background:transparent}
   .ft-attempt strong{font-size:13px}
   .ft-shirt{width:32px;height:30px;font-size:14px}
 }
+.ft-profile{width:min(100%,380px);margin:6px auto 3px}
+.ft-profile:empty{display:none}
+.ft-arc{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 10px;
+  border:1px solid #89b6dc55;border-radius:8px;padding:4px 11px 4px 7px;
+  background:linear-gradient(112deg,#0e3048,#0c203b);
+  text-align:right;font-size:11px;font-weight:700;color:#c6dcf5;line-height:1.25
+}
+.ft-arc svg{display:block;width:100%;max-height:64px}
+.ft-arc b{display:block;font:italic 800 20px/1.12 Arial,sans-serif;color:#ffe768}
+.ft-map .ft-arc small{grid-column:1/-1;font-size:11px;font-variant-numeric:tabular-nums;color:#d1e8fa;text-align:center}
+.ft-arc i{display:inline-block;width:14px;border-top:1px dashed #95bad8;vertical-align:middle;margin-right:4px}
 .ft-map small{font-weight:600;color:#d0daeb;font-size:12px}
 .ft-map small b{color:#b8e8ff;font-variant-numeric:tabular-nums}
 .ft-key{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:clamp(12px,1.3vw,15px);font-weight:700;color:#8dc5ff}
@@ -424,7 +436,7 @@ dialog.ft-half[open]::backdrop{animation:ft-in .45s both}
   .ft-format{display:none}
   .ft-tabs{margin-bottom:3px;padding:2px}
   .ft-tabs button{min-height:32px;font-size:12px;gap:5px}
-  .ft-map>svg{height:clamp(90px,27dvh,142px);margin-block:3px}
+  .ft-map>svg{height:clamp(138px,40dvh,190px);margin-block:3px}
   .ft-key,.ft-map small{font-size:11px}
   .ft-sheet .ft-kicker{font-size:16px;gap:10px;margin:0 0 7px}
   .ft-club{padding:4px 2px 7px}

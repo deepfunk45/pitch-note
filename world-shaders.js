@@ -425,6 +425,10 @@ window.MatchShaders=(()=>{
           yarn*=vec3(.906,.993,1.05);
         #endif
         float opacity=(.92-.22*depth)*(.88+.12*high);
+        // The low camera behind the net focuses through the near
+        // mesh. Keep the side panels, seams and goal ripple visible.
+        if(abs(eye.x)>55.8&&abs(eye.z)<3.72&&eye.y<2.5&&eye.x*pos.x>0.&&id<1.5)
+          opacity*=.16;
         ink=vec4(yarn,max(wire*.57,net*opacity));return;
       }
       vec3 normal=normalize(nrm),albedo=tint;

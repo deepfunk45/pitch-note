@@ -72,7 +72,7 @@ async function recall(kid){
   const p=await page();await p.goto(base+'#records/'+course+'/'+size);
   const click=selector=>p.locator(selector).first().tap();
   const before=await p.evaluate(k=>localStorage.getItem(FiveScreen.key(k)),kid);
-  for(const [name,width,height] of [['pc',1280,800],['phone',390,844],['wide',844,390],['small',320,568]]){
+  for(const [name,width,height] of [['pc',1280,800],['phone',390,844],['wide',844,390],['short',568,320],['small',320,568]]){
     await p.setViewportSize({width,height});
     const button=p.locator('[data-recall="0"]');
     await button.scrollIntoViewIfNeeded();
@@ -91,6 +91,12 @@ async function recall(kid){
     const arrow=p.locator('[data-note-return] path');
     assert((await arrow.getAttribute('d')).startsWith('M'));
     await click('[data-ft-tab=map]');
+    const pitch=p.locator('.ft-map > svg');
+    await pitch.scrollIntoViewIfNeeded();
+    const box=await pitch.boundingBox();
+    assert(box.width>195&&box.height>130,name+' pitch: '+JSON.stringify(box));
+    assert(await p.locator('.ft-attempts button').evaluateAll(buttons=>
+      buttons.every(b=>b.clientWidth>=42&&b.clientHeight>=42)));
     await snap(p,course+'-'+name+'-shots');
     const state=await p.evaluate(()=>{
       const d=document.querySelector('.note-recall');

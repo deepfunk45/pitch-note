@@ -116,7 +116,11 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   if(n===3){
     shotLog[1].route={lead:[680,313,720,340],ball:[850,344,916,344],clock:29,added:0};
     shotLog[2].route={lead:[],ball:[870,355],clock:60,added:1};
-    if(eleven){shotLog[1].route.speed=91;shotLog[2].route.speed=102}
+    if(eleven){
+      shotLog[1].route.speed=91;shotLog[2].route.speed=102;
+      shotLog[1].route.arc={kind:'line',cm:[11,114,106],ms:393};
+      shotLog[2].route.arc={kind:'parry',cm:[11,94],ms:163};
+    }
   }
   const s={shotLog,eleven,score:[+(n>1),0],goals:n>1?[{team:0,clock:30,num:9}]:[],
     stats:[0,1].map(team=>({shots:shotLog.filter(p=>p.team===team).length,time:25,saves:0,completed:0,passes:0,lofts:0,fouls:0}))};
@@ -135,6 +139,8 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   assert.match(html,/class="ft-flight"/);
   assert.match(html,/>0:29</);
   assert.equal(html.includes('91 km/h'),eleven);
+  assert.equal(html.includes('1.1m'),eleven);
+  assert.equal(html.includes('0.39'),eleven);
   const map=modal.querySelector('.ft-report').querySelector('.ft-map');
   const row=map.querySelector('.ft-attempts'),pitch=map.querySelector('svg');
   const caption=map.querySelector('.ft-selection'),cursor=map.querySelector('.ft-target');
@@ -152,7 +158,9 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   assert.equal(cursor.transform,'translate(378 136)');
   row.dispatchEvent(new Event('click'));assert.equal(row.dataset.index,'0');
   assert.match(caption.innerHTML,/ベイシティ/);
-  assert.equal(path.innerHTML,'');assert.equal(meta.innerHTML,'');
+  assert.equal(path.innerHTML,'');
+  assert(meta.innerHTML.includes(kid?'ばしょ のみ':'位置のみ'));
+  assert.equal(map.querySelector('.ft-profile').innerHTML,'');
   const key=Object.assign(new Event('keydown',{cancelable:true}),{key:'ArrowLeft'});
   row.dispatchEvent(key);assert(key.defaultPrevented);assert.equal(row.dataset.index,'2');
   pitch.getScreenCTM=()=>({a:.5,d:.5,e:80,f:35});
@@ -163,6 +171,13 @@ for(const kid of [true,false])for(const eleven of [false,true])for(const n of [0
   tap(269);assert.equal(row.dataset.index,'1');
   assert.match(caption.innerHTML,/ゴール！/);
   assert(path.innerHTML.includes('ft-lead')&&meta.innerHTML.includes('0:29'));
+  const pick=cursor.querySelector('.ft-pick');
+  assert.match(pick.innerHTML,/stroke="white"/);
+  tap(269);assert.equal(row.dataset.index,'2');
+  assert(!pick.innerHTML.includes('white'));
+  assert.equal(caption.innerHTML.includes(kid?'はじいた':'GKが弾く'),eleven);
+  assert.equal(map.querySelector('.ft-profile').innerHTML.includes('0.16'),eleven);
+  tap(269);assert.equal(row.dataset.index,'1');
   ctrl.abort();tap(101);assert.equal(row.dataset.index,'1');
   assert.equal(JSON.stringify(s),before);
 }

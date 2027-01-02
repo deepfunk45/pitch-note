@@ -69,7 +69,7 @@ for(const [w,h,padRight,padTop] of settings){
   }
   for(const attack of [-1,1])for(const flank of [-1,1]){
     const target={x:attack>0?g.right:g.left,y:g.mid+flank*g.halfGoal};
-    for(const angle of ['side','goal','track']){
+    for(const angle of ['side','goal','net','track']){
       const replay={x:500,y:320,zoom:4,cx:target.x,cy:target.y,cz:g.ball,angle,flank,attack};
       const shot={...s,ball:target,replay};
       base.move(shot,13,false);q.adjust(base,shot,false);
@@ -80,4 +80,4 @@ for(const [w,h,padRight,padTop] of settings){
     }
   }
 }
-console.log('✓ Goal geometry, 3D projection and pick, six viewports, both goal lines, fixed camera and three XI replay angles');
+console.log('✓ Goal geometry, 3D projection and pick, six viewports, both goal lines, fixed camera and four XI replay angles');

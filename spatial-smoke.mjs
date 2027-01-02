@@ -111,7 +111,7 @@ async function exercise(name,width,height,kid=false,noGPU=false){
       assert.equal(state[3],light);
       await shot('replay-'+angle);
     };
-    for(const a of ['side','goal','track','flat']){
+    for(const a of ['side','goal','net','track','flat']){
       if(!touch&&a==='track')await p.keyboard.press('c');
       else await click('[data-ft-angle]');
       await check(a);
