@@ -218,7 +218,8 @@ if(process.env.COMBINATION_GRID==='1')variedCombinations();
 // Follow full matches across two starting grids. Compare repeated wide
 // deliveries to the same centre forward with the first one in each game.
 // PassBook observes the point of release and the actual first contact.
-if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457]){
+if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457,34567]){
+  const away={shots:0,goals:0,within16:0,metres:0,wins:0,draws:0,losses:0};
   const range={games:0,scored:0,goals:0,shots:0,passes:0,completed:0};
   const first=[],repeat=[];
   for(const kid of [false,true])for(const system of [0,1,2])for(const plan of F.plans){
@@ -229,6 +230,10 @@ if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457]){
     const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);
     window.PassBook={
       release({flight:f,ball:b,previousPass,shotLog}){
+        if(f.kind==='shot'&&f.from.team===1){
+          const distance=P.goalDistance(b,1);
+          away.shots++;away.metres+=distance;away.within16+=Number(distance<=16);
+        }
         if(wide&&f.kind==='shot'&&f.from===wide.receiver&&wide.from===previousPass){
           const near=Math.min(...s.teams[1].filter(p=>!p.gk).map(p=>Math.hypot(p.x-b.x,p.y-b.y)/P.unit));
           (seen?repeat:first).push({log:shotLog,index:shotLog.length,near});
@@ -259,10 +264,14 @@ if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457]){
     assert.equal(s.phase,'end');
     if(key)up(key);
     close();delete window.PassBook;
+    away.goals+=s.score[1];
+    away[s.score[1]>s.score[0]?'wins':s.score[1]===s.score[0]?'draws':'losses']++;
     range.games++;range.scored+=Number(s.score[0]>0);range.goals+=s.score[0];
     for(const stat of ['shots','passes','completed'])range[stat]+=s.stats[0][stat];
   }
   const totals=rows=>({shots:rows.length,goals:rows.filter(r=>r.log[r.index].goal).length,
     nearest:rows.length?+(rows.reduce((sum,r)=>sum+r.near,0)/rows.length).toFixed(2):null});
+  const {metres,...stats}=away;
+  console.log('Away XI',offset,stats,'mean shot distance',away.shots?(metres/away.shots).toFixed(2):null);
   console.log('Full XI keyboard matches',offset,range,'first',totals(first),'repeat',totals(repeat));
 }

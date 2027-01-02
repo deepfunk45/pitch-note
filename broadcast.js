@@ -373,7 +373,12 @@ window.Broadcast=(()=>{
         const want=hi-lo>2*safe?(hi+lo)*.5:clamp(aim,hi-safe,lo+safe);
         // Two low-pass stages give both release and reception a gradual
         // change in speed. Keep the existing hard bounds for the live ball.
-        focus[axis]=reset?want:focus[axis]+(want-focus[axis])*mix(10);
+        // The pad correction also moves the view left as the right
+        // post enters. Ease the lead before the existing ball clamps.
+        const next=reset?want:focus[axis]+(want-focus[axis])*mix(10);
+        const approaching=axis==='x'&&padX<W&&attacking&&focus.posts&&!reset&&
+          !s.setPiece&&!s.drill&&s.phase==='play'&&!shot&&s.aim?.kind!=='shoot';
+        focus[axis]=approaching?Math.min(next,focus[axis]+dt*720/zoom):next;
         let center=prev+(focus[axis]-prev)*mix(10);
         if(fit<zoom){
           // A wide screen can reveal the whole pitch during a switch.
@@ -603,7 +608,7 @@ window.Broadcast=(()=>{
         // Ease the correction out as a post leaves the camera.
         const edge=Math.max(x-W,y-height);
         const anticipate=post&&s.eleven&&mode==='follow';
-        const a=clamp(edge/330,0,1);
+        const a=clamp(edge/Math.max(330,2*(W-padX)),0,1);
         const outside=anticipate?a*a*(3-2*a):clamp(edge/120,0,1);
         const scale=anticipate?Math.max(padX/Math.min(x,W),padY/Math.min(y,height)):Math.max(padX/x,padY/y);
         // The right post is behind play while defending. Fade its

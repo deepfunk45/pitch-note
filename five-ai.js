@@ -1343,6 +1343,28 @@ window.FiveAI=(()=>{
     if(s.half!==2)return 0;
     return Math.sign(s.score[0]-s.score[1])*clamp((s.clock/s.seconds-1)*1.35,0,1);
   }
+  // When receiving at an angle, look across the box for a teammate
+  // with a better view of goal before taking a pressured long shot.
+  function squareOption(s,range){
+    const m=pitch.unit,b=s.ball,a=s.owner;
+    if(b.z>.28*m||range<14*m||range>25*m||Math.abs(b.y-mid)<4*m)return null;
+    let pick,best=0;
+    for(const q of s.teams[1]){
+      if(q===a||q.gk||q.sentOff||q.recover>0||window.Referee.isOffside(s,a,q))continue;
+      const d=dist(q,b);
+      if(d<6*m||d>23*m)continue;
+      const lead=Math.max(Math.min(.39,d/440),Math.hypot(q.vx,q.vy)/(16*m));
+      const x=q.x+q.vx*lead,y=q.y+q.vy*lead;
+      if(Math.abs(y-mid)>8.5*m||x<pitch.left||x>pitch.left+19*m)continue;
+      const better=(range-Math.hypot(x-pitch.left,y-mid)+.32*(Math.abs(b.y-mid)-Math.abs(y-mid)))/m;
+      if(better<4.5)continue;
+      const space=gap(s,x,y,false);
+      if(space<2.4*m||s.teams[0].some(p=>Math.hypot(x-p.x,y-p.y)<2.6*m))continue;
+      const quality=better+.6*Math.min(5,space/m)-.1*d/m;
+      if(quality>best){best=quality;pick=q}
+    }
+    return pick?{kind:'pass',receiver:pick,power:.48,through:false}:null;
+  }
   function attack(s){
     const a=s.owner,b=s.ball,g=s.teams[0][0],skill=level(s);
     const speed=s.eleven?(s.kid?[116,132,148]:[123,144,164])[skill]:(s.kid?[86,94,131]:[106,112,156])[skill];
@@ -1358,7 +1380,19 @@ window.FiveAI=(()=>{
       Math.max(gap(s,85,mid-pitch.corner,true),gap(s,85,mid+pitch.corner,true))>.41*pitch.unit;
     const ready=settled||urgent||heading;
     const range=s.eleven?[160,168,186][skill]+(pressured?27:0):[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
-    if(ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83)){
+    const canShoot=ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83);
+    if(ready&&s.eleven&&!skill&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
+        !s.ballControl?.corner&&!s.lastPlay&&!heading){
+      const square=squareOption(s,goalDist);
+      if(square)return square;
+      // Use a clear approach to get closer before shooting from distance.
+      const m=pitch.unit;
+      if(canShoot&&goalDist>14.5*m&&pressure>1.65*m&&s.held<2.1&&b.z<.4*m){
+        const x=b.x-4*m,y=b.y+(mid-b.y)*.16;
+        if(gap(s,x,y,false)>1.4*m)return {kind:'carry',x,y,speed};
+      }
+    }
+    if(canShoot){
       // Compare both corners. In a tight angle the near side may be blocked.
       const corner=[-1,1].map(side=>{
         const y=mid+side*(s.eleven?pitch.corner-2+skill:s.kid?48:52+skill),free=gap(s,85,y,true);
