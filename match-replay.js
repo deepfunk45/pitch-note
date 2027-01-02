@@ -35,7 +35,8 @@ window.MatchReplay=(()=>{
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
     const feet=s.eleven?window.Footwork?.record(s):undefined;
-    return {at,squad,data,special,feet,motionTime:s.motionTime,system:s.system,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+    return {at,squad,data,special,feet,motionTime:s.motionTime,system:s.system,matchTime:s.clock+s.addedTime,
+      ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
       shot:s.eleven&&s.aim?.kind==='shoot'?{kind:'shoot',x:s.aim.x,y:s.aim.y}:null,
@@ -133,7 +134,35 @@ window.MatchReplay=(()=>{
       }
       lastOwner=s.owner;lastFlight=s.flight;at++;
     }
-    return {tick,clips,get saves(){
+    // Read only while the formation board is open. The clock, unlike the
+    // physics tick, measures the same half-second at every match tempo.
+    function recent(){
+      const views=[];
+      if(!s.eleven||s.phase!=='play'||s.setPiece||s.kickoffTaker||active||activePlayers!==s.players)return views;
+      const now=s.clock+s.addedTime;
+      let newer;
+      for(let i=frames.length-1;i>=0&&views.length<4;i--){
+        const a=frames[i],ago=(views.length+1)/2;
+        if(a.squad!==squad||a.system!==s.system||!Number.isFinite(a.matchTime))break;
+        if(now-a.matchTime<ago){newer=a;continue}
+        // Interpolate adjacent samples, never across a restart or a change
+        // of personnel. Copy coordinates only. No pose buffer escapes.
+        if(!newer||newer.matchTime-a.matchTime>.04)break;
+        const t=clamp((now-ago-a.matchTime)/(newer.matchTime-a.matchTime),0,1);
+        const ball={x:lerp(a.ball.x,newer.ball.x,t),y:lerp(a.ball.y,newer.ball.y,t)};
+        const players=s.players.map((p,j)=>{
+          const k=j*xiKeys.length;
+          return {slot:p.slot,team:p.team,num:p.num,member:p.member,
+            x:lerp(a.data[k],newer.data[k],t),y:lerp(a.data[k+1],newer.data[k+1],t)};
+        });
+        const teams=[[],[]],bySlot=[Array(11).fill(null),Array(11).fill(null)];
+        for(const p of players){teams[p.team].push(p);bySlot[p.team][p.slot]=p}
+        views.push({ago,players,teams,bySlot,ball,system:a.system});
+        newer=a;
+      }
+      return views;
+    }
+    return {tick,clips,recent,get saves(){
       // Physics is recorded before each tick. A catch can blow the final
       // whistle on that very tick, with no subsequent tick to record it.
       if(s.phase==='end'||s.phase==='half')trackSave(true);

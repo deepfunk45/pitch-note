@@ -916,15 +916,17 @@ window.FiveScreen=(()=>{
         if(s.phase==='half'||s.phase==='end')return;
         paused=true;stopWatch();input.clear();Match.stopWhistle();panel();
       }
-      let inspected,live;
-      const refit=()=>{if(live&&modal.open)B.fit(modal,s)};
+      let inspected,live,views=[],step=0;
+      const refit=()=>{if(live&&modal.open)B.fit(modal,views[step]||s,views.slice(step),inspected)};
       if(eleven)window.addEventListener('resize',refit,{signal});
-      function openBoard(index=s.user.slot,current=!s.kickoffTaker&&s.phase==='play'){
+      function openBoard(index=s.user.slot,current=!s.kickoffTaker&&s.phase==='play',back=0){
         if(!eleven||s.phase==='half'||s.phase==='end')return;
         paused=true;stopWatch();input.clear();Match.stopWhistle();setLiveTouch(false);inspected=index;live=current;
+        if(!back)views=current?[s,...(replay?.recent?.()||[])]:[];
+        step=views[back]?back:0;
         modal.classList.add('xi-modal');
         const preview=drill?s.system:cfg.system;
-        modal.innerHTML=B.inspect(kid,s,index,current,preview);
+        modal.innerHTML=B.inspect(kid,s,index,current,preview,views,step);
         if(!modal.open)modal.showModal();
         refit();
         modal.scrollTop=0;
@@ -949,7 +951,14 @@ window.FiveScreen=(()=>{
           inspected=b.hasAttribute('data-controlled')?s.user.slot:+b.dataset.roleSlot;
           for(const item of modal.querySelectorAll('[data-role-slot]'))
             item.setAttribute('aria-pressed',String(+item.dataset.roleSlot===inspected));
-          modal.querySelector('.xi-detail').outerHTML=B.detail(kid,inspected,s.bySlot[0][inspected].member,true,drill?s.system:cfg.system);
+          modal.querySelector('.xi-detail').outerHTML=B.detail(kid,inspected,s.bySlot[0][inspected].member,true,live||drill?s.system:cfg.system);
+          refit();
+        }
+        if(b.hasAttribute('data-step-back')){
+          const top=modal.scrollTop;
+          openBoard(inspected,true,+b.dataset.stepBack);
+          modal.scrollTop=top;
+          modal.querySelector('[data-step-back="'+step+'"]').focus({preventScroll:true});
         }
         if(b.hasAttribute('data-snapshot')){
           live=b.dataset.snapshot==='1';openBoard(inspected,live);

@@ -223,3 +223,28 @@
   .is-snapshot .xi-line-key{width:10px;margin-right:3px}
   .is-snapshot .xi-caption{font-size:11px}
 }
+
+/* Each button is a real half-second sample, from oldest to newest. */
+.xi-time{
+  display:flex;gap:3px;position:relative;padding:4px;border-radius:10px;
+  margin-top:5px;background:#071d35;color:#c1d8f5;isolation:isolate
+}
+.xi-time:before{
+  content:"";position:absolute;inset:12px 10% auto;height:2px;
+  background:#416184;z-index:-1
+}
+.xi-time button{
+  display:grid;justify-items:center;align-content:center;gap:4px;flex:1;min-width:0;
+  min-height:41px;padding:2px 0;border-radius:7px;white-space:nowrap;
+  font-size:12px;line-height:1.2;font-weight:750;font-variant-numeric:tabular-nums
+}
+.xi-time button:before{content:"";height:8px;width:8px;background:#96b2d4;box-shadow:0 0 0 2px #071d35;border-radius:50%}
+.xi-time button[aria-pressed=true]{background:#74f7de;color:#09203d}
+.xi-time button[aria-pressed=true]:before{background:#09203d;box-shadow:none}
+.xi-time button:focus-visible{outline:2px solid #ffe765;outline-offset:1px}
+@media(max-width:370px){.xi-time button{font-size:11px}}
+@media(orientation:landscape) and (max-height:500px){
+  .xi-time button{min-height:34px;gap:2px}
+  .xi-time{margin-top:3px}
+  .xi-time:before{top:11px}
+}

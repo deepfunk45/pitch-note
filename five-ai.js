@@ -611,6 +611,22 @@ window.FiveAI=(()=>{
       t.speed=Math.max(t.speed,rateFor(high?5.75:5.15));
     }
     const q=s.marking?.lanes[p.slot];
+    // On a diagonal pass one outside CB steps out while the other recovers.
+    // Keep the spare man close enough to cover either, without stepping up
+    // into a ball in flight. A visible run in behind still takes priority.
+    const f=s.flight;
+    if(!q&&high&&s.system===2&&p.slot===5&&depth>35&&f?.kind==='pass'&&
+        f.vx<0&&!f.loft&&!s.ballControl?.corner&&t.x<p.x){
+      const a=s.bySlot[0][2],c=s.bySlot[0][3];
+      if(a&&c&&!a.sentOff&&!c.sentOff){
+        let hold=Math.min(p.x,Math.min(a.x,c.x)-3.5*m,b.x-10*m);
+        for(const r of s.teams[1]){
+          if(r.gk||Math.abs(r.y-mid)>19*m)continue;
+          hold=Math.min(hold,r.x+Math.min(0,r.vx)*.55-3.5*m);
+        }
+        t.x+=Math.max(0,hold-t.x)*clamp((depth-35)/7,0,1);
+      }
+    }
     if(!q||q===s.owner)return t;
     const up=s.marking.highLine,distGoal=Math.hypot(q.x-pitch.left,q.y-mid)||1;
     const gap=dist(b,q)||1;

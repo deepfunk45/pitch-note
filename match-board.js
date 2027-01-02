@@ -104,7 +104,22 @@ window.MatchBoard=(()=>{
     if(!backs.length)return kid?'いまの ばしょ':'現在の配置';
     return `<i class="xi-line-key" aria-hidden="true"></i>${kid?'ボールの うしろのDF':'ボールより後ろのDF'}　${behind} / ${backs.length}`;
   }
-  function fit(modal,s){
+  function track(views,index,w,h){
+    if(views.length<2)return '';
+    const pts=views.map(frame=>frame.bySlot[0][index]).filter(Boolean).reverse().map(player=>{
+      const p=place(player);
+      return [p.x*w/100,p.y*h/100];
+    });
+    if(pts.length<2)return '';
+    const path='M'+pts.map(p=>p.join(' ')).join('L');
+    const [x,y]=pts.at(-1);
+    return `<g data-track stroke-linejoin="round" stroke-linecap="round">
+      <path d="${path}" stroke="#062440" stroke-width="5"/>
+      <path d="${path}" stroke="#ffe765" stroke-width="2.5"/>
+      ${pts.slice(0,-1).map(([u,v])=>`<circle cx="${u}" cy="${v}" r="2.5" stroke="#122338" fill="#ffe765"/>`).join('')}
+      <circle cx="${x}" cy="${y}" r="7" stroke="#ffe765" stroke-width="2"/></g>`;
+  }
+  function fit(modal,s,views=[],index){
     const field=modal.querySelector('.is-snapshot .xi-pitch');
     if(!field)return;
     const w=field.clientWidth,h=field.clientHeight;
@@ -113,7 +128,7 @@ window.MatchBoard=(()=>{
     const leads=field.querySelector('svg');
     leads.setAttribute('viewBox','0 0 '+w+' '+h);
     const color=i=>R.color(s.teams[0][i].slot,s.system);
-    leads.innerHTML=defensiveLine(s,w,h)+vectors(s,w,h)+tags.map(({x,y,px,py},i)=>
+    leads.innerHTML=defensiveLine(s,w,h)+vectors(s,w,h)+track(views,index,w,h)+tags.map(({x,y,px,py},i)=>
       `<path d="M${px} ${py}L${x} ${y}" stroke="${color(i)}"/>
        <circle cx="${px}" cy="${py}" r="4" fill="${color(i)}" stroke="#102341"/>`).join('');
     field.querySelectorAll('button').forEach((button,i)=>{
@@ -172,17 +187,27 @@ window.MatchBoard=(()=>{
     </div>`;
   }
   // A whistle freezes play until the user returns, even while the board is toggled.
-  function inspect(kid,s,index,live,system=s.system||0){
+  function timeline(kid,views,step){
+    if(views.length<2)return '';
+    return `<div class="xi-time" role="group" aria-label="${kid?'うごきを みる':'直前の動きを見る'}">
+      ${views.map((frame,i)=>`<button type="button" data-step-back="${i}" aria-pressed="${step===i}">${i?frame.ago+'秒前':(kid?'いま':'今')}</button>`).reverse().join('')}
+    </div>`;
+  }
+  function inspect(kid,s,index,live,system=s.system||0,views=[],step=0){
     const txt=(a,b)=>kid?b:a,team=s.bySlot[0].map(p=>p?.member);
+    const view=views[step]||s;
+    // A pending change of system takes effect on resume. Only preview it
+    // on the formation tab, never on recorded positions.
+    const shown=live?s.system||0:system;
     if(!team[index])index=s.user.slot;
     return `<div class="xi-inspect"><div class="xi-inspect-head"><h2 id="five-status">ポジション</h2>
       <button type="button" data-five="continue" autofocus>${txt('試合に戻る','つづける')} ▶</button></div>
       <div class="xi-views"><div class="xi-switch" role="group" aria-label="${txt('配置を比較','くらべる')}">
         <button type="button" data-snapshot="0" aria-pressed="${!live}">${(s.system||0)===system?txt('基本配置','きほん'):txt('変更後の配置','つぎの ならび')}</button>
-        <button type="button" data-snapshot="1" aria-pressed="${live}">${txt('現在の配置','いま')}</button>
-      </div><span>${live?txt('橙は相手、白はボール','オレンジが あいて'):txt('右に攻める時は上が左サイド','うえが ひだりサイド')}</span></div>
-      <div class="xi-inspect-grid"><div data-diagram>${board(kid,team,index,live?s:null,system)}${live?instructions(kid,s):''}</div>
-        <div class="xi-notes" aria-live="polite">${detail(kid,index,team[index],true,system)}
+        <button type="button" data-snapshot="1" aria-pressed="${live}">${step?txt('直前の配置','さっき'):txt('現在の配置','いま')}</button>
+      </div><span>${live?txt('橙は相手、白はボール','オレンジが あいて')+(views.length>step+1?'<br>'+txt('黄色の実線は選手の動き','きいろは うごいた みち'):''):txt('右に攻める時は上が左サイド','うえが ひだりサイド')}</span></div>
+      <div class="xi-inspect-grid"><div data-diagram>${board(kid,team,index,live?view:null,shown)}${live?timeline(kid,views,step)+instructions(kid,view):''}</div>
+        <div class="xi-notes" aria-live="polite">${detail(kid,index,team[index],true,shown)}
           <button type="button" data-controlled>${txt('操作中の選手へ','じぶんの せんしゅへ')}　${Q.tag(s.user.member,kid)}</button>
         </div></div></div>`;
   }
