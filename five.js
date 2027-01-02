@@ -108,6 +108,7 @@ window.Five=(()=>{
     if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
     p.throwIn=p.feetOnly=false;p.throwTime=0;
     p.dx=sign(p);p.step=0;p.contact=null;p.celebrate=false;
+    if(p.eleven&&!p.gk)window.Footwork?.reset(p);
   }
   function make(kid,level,seconds,members,seed){
     const eleven=members.length===formation.length;
@@ -1679,9 +1680,15 @@ window.Five=(()=>{
       const elapsed=live?tick/s.tempo:tick;
       if(s.acc+1e-10<elapsed)return;
       const pass=onPassEnd&&s.flight?.kind==='pass'?s.flight:null;
+      if(s.eleven)window.Footwork?.prepare(s);
       if(record)record();
       s.acc-=elapsed;step(s,tick,elapsed);
-      if(s.eleven)updateSwitch(s);
+      if(s.eleven){
+        updateSwitch(s);
+        // Sample animation after all contacts have resolved, including
+        // every fixed tick between paints on a slower display.
+        window.Footwork?.update(s,tick);
+      }
       // Resolve buffered one-touch input at contact, even when several
       // physics steps fit between successive frames on a slower screen.
       if(pass&&s.flight!==pass)onPassEnd();

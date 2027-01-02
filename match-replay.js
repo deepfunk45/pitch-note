@@ -25,7 +25,8 @@ window.MatchReplay=(()=>{
       }
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
-    return {at,squad,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+    const feet=s.eleven?window.Footwork?.record(s):undefined;
+    return {at,squad,data,special,feet,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
       shot:s.eleven&&s.aim?.kind==='shoot'?{kind:'shoot',x:s.aim.x,y:s.aim.y}:null,
@@ -198,6 +199,7 @@ window.MatchReplay=(()=>{
           const value=a.data[n],next=nextPose.data[n++];
           q[key]=(key==='kick'||key==='trap'||key==='tackle')&&next>value?value:blend(value,next);
         }
+        if(a.feet)window.Footwork?.replay(q,j,a,nextPose,k,j*fields.length);
         return q;
       });
       const ball={};

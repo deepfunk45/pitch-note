@@ -60,7 +60,9 @@
   });
   const UP={x:0,y:1,z:0},X={x:1,y:0,z:0},Z={x:0,y:0,z:1};
   const empty={};
+  let initialized=false;
   function create(){
+    initialized=true;
     // Keep the buffers between frames and only grow when visible detail
     // requires it. The valid prefixes are vertexCount * 9 and indexCount.
     let vertices=new Float32Array(9*16384),indices=new Uint32Array(65536),nv=0,ni=0;
@@ -227,7 +229,10 @@
       const heightScale=1+style*.024+(gk?.021:0);
       const bulk=1+.032*((id*7%5)-2)+(gk?.025:0);
       const root=v((p.x-500)/metre,0,(p.y-g.mid)/metre);
-      const speed=clamp(p.speed||0),phase=p.step||0,trap=clamp(pose.trap??p.trap??0);
+      // Preserve releases, receipts, tackles, keeper poses and reactions.
+      const plant=p.plantWeight===1&&!gk&&!p.kick&&!p.tackle&&!p.recover&&!p.throwIn&&!p.throwTime&&!contact&&
+        !pose.reaction&&!pose.gloves&&!pose.windup&&pose.receive==null&&!p.trap;
+      const speed=clamp(plant?p.plantSpeed:p.speed||0),phase=plant?p.plantPhase:p.step||0,trap=clamp(pose.trap??p.trap??0);
       const ball=contact||pose.ball;
       const ballX=ball?(ball.x-p.x)/g.bodyScale:0;
       const height=ball?((ball.z||0)+g.ball)/g.bodyScale:0;
@@ -240,9 +245,9 @@
       const overhead=toss?1-smooth(release):0;
       const kick=contact||toss?0:clamp(p.kick||0),load=clamp(pose.load||0)*(1-kick);
       const prep=!gk&&!kick&&pose.windup;
-      const mark=!gk&&!ball&&!p.tackle&&!p.recover&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
+      const mark=plant?p.plantMark:!gk&&!ball&&!p.tackle&&!p.recover&&!pose.reaction&&pose.receive==null&&pose.marking!=null?
         smooth(1-kick/.45)*smooth((25-pose.marking)/14)*(1-smooth((speed-.37)/.41)):0;
-      const heading=prep?motion.markHeading(baseHeading,prep.heading,smooth(load/.8),prep.side):
+      const heading=plant?p.plantHeading:prep?motion.markHeading(baseHeading,prep.heading,smooth(load/.8),prep.side):
         mark?motion.markHeading(baseHeading,watch,mark,id%2?1:-1):baseHeading;
       const f=dir(heading),dx=f.x,dy=f.z,axes=frame(root,UP,f);
       const action=kick&&p.strike?motion.strikePose(p,kick,true,dx,dy):null;
@@ -294,16 +299,17 @@
       const ax=p.ax||0,ay=p.ay||0,thrust=vn?(vx*ax+vy*ay)/vn:0;
       const drive=gait*clamp(thrust/8.5),stop=gait*clamp(-thrust/11);
       const pitch=gait*clamp((dx*ax+dy*ay)/9,-1,1),bank=gait*clamp((dx*ay-dy*ax)/9,-1,1);
+      const shufflePhase=plant?phase:2*phase;
       const support=gait*sin(phase-.66),settleStep=gait*cos(phase+.16);
       const stride=sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
       const breath=t?.0093*sin(t*3+num)*(1-dive)*(1-weight):0;
       const rest=(1-clamp(run+weight+swing+load+trap+dive+overhead+tackle+recover))*sin(.84*t+num*1.76+team);
-      const bounce=run*(.8+.65*speed)*((1-quick)*cos(2*phase-1.47)+quick*.56*cos(4*phase-1.47));
+      const bounce=run*(.8+.65*speed)*((1-quick)*cos(2*phase-1.47)+quick*.56*cos(2*shufflePhase-1.47));
       const rise=nod*(action?.rise||0)*M,air=nod*smooth((rise/M-5)/9);
       const jump=max(0,rise)+.26*leap;
       const hipF=(intake?.shiftF||action?.shiftF||setup&&setup.shiftF*anticipate||0)*M;
       const hipS=(1.4*rest-.8*stride-turn*1.6-sideKick*2.6*(swing+.37*anticipate)+mark*turn*3.2+
-        .95*quick*run*sin(2*phase)+1.65*support+1.45*bank+(intake?.shiftS||action?.shiftS||setup&&setup.shiftS*anticipate||0))*M;
+        .95*quick*run*sin(shufflePhase)+1.65*support+1.45*bank+(intake?.shiftS||action?.shiftS||setup&&setup.shiftS*anticipate||0))*M;
       const hipY=.906*heightScale+rise+.26*leap+M*(bounce*(1-.29*jog-.33*stop)+.4*rest-
         5.2*stance-1.52*run-1.9*load-10.7*tackle-1.7*drive-4.3*stop-1.8*bank*bank-4.4*dip-
         2.1*turn*turn-3.4*bow-2.6*brake-3*recover-(action?weight*(2.5+action.dip):setup?anticipate*setup.dip:0)-2*nod-
@@ -382,6 +388,19 @@
       const thigh=.447*heightScale,shin=.428*heightScale;
       for(let i=0;i<2;i++){
         const side=i?1:-1,hitting=side===sideKick,leg=body.legs[i];
+        if(plant){
+          // Invert the boot transform about its front stud. Raising the
+          // heel must leave that pitch coordinate untouched.
+          const x=i?p.rightToeX:p.leftToeX,z=i?p.rightToeZ:p.leftToeZ;
+          const tilt=-(i?p.rightRoll:p.leftRoll),angle=i?p.rightYaw:p.leftYaw;
+          const lift=i?p.rightLift:p.leftLift;
+          const a=.081*sin(tilt)+.183*cos(tilt);
+          leg.ankle=v(root.x+x-a*cos(angle),lift+.081*cos(tilt)-.183*sin(tilt),root.z+z-a*sin(angle));
+          leg.side=side;leg.tilt=tilt;leg.heading=angle;
+          leg.socket=plus(scale(sockets.r,.088*side*bulk),UP,-.018*support*side);
+          leg.arc=lift*(.48*jog+sprint);
+          continue;
+        }
         const foot=motion.footfall(phase,side,speed,true);
         if(gait){
           const bias=clamp((side<0?p.leftPlant:p.rightPlant)||0,-.28,.28);
@@ -544,10 +563,10 @@
         l.toe=at(l.boot,0,-.045,.181);
         const arm=body.arms[i];
         const shoulder=at(chest,.191*side*bulk,spineLength-.066-.017*support*side-.024*side*bank,.002);
-        const armStep=side*(-stride*(1-.23*jog+.17*sprint+.37*drive-.37*stop)+.29*quick*run*sin(2*phase+.64));
+        const armStep=side*(-stride*(1-.23*jog+.17*sprint+.37*drive-.37*stop)+.29*quick*run*sin(shufflePhase+.64));
         const guard=gk?(.46+.54*(pose.ready||0))*(1-reaction):0;
         const balance=(hitting?tackle:load*(1-headingIn)+swing)+.48*meet+.64*recover+.55*(nod+headingIn)+.32*brake+
-          air*(hitting?.22:.44)+mark*(.51+side*turn*.16+.08*side*sin(2*phase)*run)+.45*stop+.32*abs(bank)-.19*side*bank;
+          air*(hitting?.22:.44)+mark*(.51+side*turn*.16+.08*side*sin(shufflePhase)*run)+.45*stop+.32*abs(bank)-.19*side*bank;
         const back=hitting?swing+load*(1-headingIn):tackle;
         const shoulderAngle=clamp(-.18+armStep*(.69+.05*style)-run*.11+side*.17*rest+.48*balance-.7*back,-1.11,1.13);
         const lag=side*settleStep*along*(.12+.17*sprint);
@@ -775,8 +794,9 @@
             at(l.boot,.027,y-.003,z+.001),at(l.boot,-.027,y-.003,z+.008),laces,l.boot.u);
         }
         if(detail>2){
-          for(let i=0;i<4;i++){
-            const x=i%2?.026:-.026,z=i<2?-.033:.126;
+          // The leading stud ends at the same toe pivot as the flat sole.
+          for(let i=0;i<5;i++){
+            const x=i===4?0:i%2?.026:-.026,z=i===4?.173:i<2?-.033:.126;
             start(l.boot,4);
             row(-.081,.009,.01,sole,.88,-.4,z,true,x);
             row(-.066,.014,.015,sole,1,0,z,true,x);
@@ -971,5 +991,5 @@
     }
     return {begin,add,end};
   }
-  window.PlayerRig=Object.freeze({create});
+  window.PlayerRig=Object.freeze({create,get initialized(){return initialized}});
 })();

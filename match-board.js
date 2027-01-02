@@ -124,6 +124,7 @@ window.MatchBoard=(()=>{
   function detail(kid,i,p,expanded=false){
     const txt=(a,b)=>kid?b:a;
     return `<div class="xi-detail">
+      ${window.PlayerPortrait?.render(p,{small:true})||''}
       <div class="xi-name"><b style="color:${R.color(i)}">${R.code(i)}</b><strong>${R.name(i,kid)}</strong>
         <span>${p.num} ${kid?p.kana:p.name}</span></div><p>${R.job(i,kid)}</p>
       ${expanded?`<div class="xi-assign"><div><b>${txt('攻撃','せめ')}</b>${R.attack(i,kid)}</div>

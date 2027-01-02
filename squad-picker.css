@@ -1,0 +1,246 @@
+/* Squad selection. The target role stays fixed while a candidate is inspected. */
+#info:has(.squad-stage){
+  --sp-line:#80b5ed36;--sp-pop:#6cffdd;--sp-pale:#bcd6f4;
+  width:min(1050px,calc(100vw - 36px));height:min(690px,93dvh);
+  max-height:calc(100dvh - 12px);max-width:calc(100vw - 12px);
+  padding:0;background:#081c36;color:#f9fbff;border:1px solid #95b7e152;
+  box-shadow:0 22px 88px #010815b0;border-radius:20px;overflow:hidden;
+}
+.squad-stage{
+  height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:0;
+  grid-template-columns:minmax(0,1.23fr) minmax(350px,1fr);
+  font-feature-settings:"palt" 1;line-height:1.4
+}
+.squad-stage header{
+  display:flex;align-items:center;gap:12px;grid-column:1/-1;
+  padding:10px 16px 10px 24px;background:#0c2341;border-bottom:1px solid var(--sp-line)
+}
+#info .squad-stage header h2{margin:0;font-size:22px;font-weight:820;letter-spacing:.02em}
+.squad-stage header>span{
+  display:flex;align-items:center;font-weight:800;color:var(--sp-pop);
+  gap:8px;line-height:1.4;font-size:14px
+}
+.squad-stage header>span:before{content:"";height:1em;width:1px;background:#6887b3}
+#info .squad-stage header .ctl{margin-left:auto;width:44px;height:44px;border:1px solid var(--sp-line)}
+.sp-profile{min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.sp-poster{
+  position:relative;isolation:isolate;container-type:size;overflow:hidden;
+  flex:1 0 215px;min-height:0;background:linear-gradient(118deg,#071b43,#0943bb);
+  border-bottom:3px solid var(--sp-pop);
+}
+.sp-sky,.sp-sky:after,.sp-portrait{position:absolute;inset:0}
+.sp-sky{z-index:-2}
+.sp-sky .pn-ground{display:block;position:absolute;inset:auto -5% 0 auto;width:auto;height:100%;opacity:.93}
+.sp-sky:after{
+  content:"";background:linear-gradient(100deg,#071736 0,#031f56de 28%,#06399348 63%,transparent)
+}
+.sp-poster:after{
+  content:"";position:absolute;top:-30%;height:165%;width:2%;right:18%;z-index:-1;
+  transform:skewX(-20deg);background:var(--sp-pop);box-shadow:4.5cqw 0 #ff3858,13cqw 0 #c7f4ff45;
+}
+.sp-portrait{display:flex;align-items:stretch;pointer-events:none}
+.sp-portrait>.pn-portrait{
+  position:absolute;height:99%;max-width:54%;width:auto;right:1%;bottom:-1px;
+  filter:drop-shadow(-9px 0 12px #00184a66)
+}
+.sp-copy{
+  position:relative;z-index:1;display:flex;align-items:flex-start;flex-direction:column;
+  width:clamp(44%,calc(98% - 80cqh),56%);padding:clamp(12px,4.5cqw,27px) 0 clamp(15px,4.5cqw,27px) clamp(13px,4.5cqw,27px)
+}
+.sp-copy small{
+  display:flex;align-items:center;gap:9px;color:var(--sp-pop);font-size:clamp(12px,2.75cqw,16px);
+  font-weight:780;letter-spacing:.065em
+}
+.sp-copy small:before{content:"";display:block;width:5px;height:1em;background:var(--sp-pop);margin-left:10px;transform:skewX(-22deg);box-shadow:-9px 0 #ff435b}
+.sp-copy>div{margin:auto 0 .35em;display:flex;align-items:baseline;gap:3.4cqw}
+.sp-copy b{font:italic 1000 clamp(52px,min(18cqw,12dvh),112px)/.87 Arial,sans-serif;letter-spacing:-.06em}
+.sp-copy i{font:italic 900 clamp(19px,5.2cqw,32px) Arial,sans-serif;color:#6cffdd}
+.sp-copy strong{
+  font-size:clamp(19px,6.8cqw,40px);letter-spacing:.025em;font-weight:850;
+  line-height:1.2;overflow-wrap:anywhere;text-shadow:0 2px 9px #06152f
+}
+.sp-copy strong.long{font-size:clamp(15px,5.15cqw,32px);letter-spacing:0}
+.sp-copy strong span{display:inline-block;max-width:100%}
+.sp-copy strong{max-width:100%}
+.sp-copy strong:not(.long){font-size:min(6.4cqw,38px)}
+#info .sp-copy p{font-size:clamp(13px,3.25cqw,18px);margin:.35em 0 0;color:#d4eafd;font-weight:600}
+.sp-role{
+  margin:auto 0;display:grid;grid-template-columns:minmax(0,1fr) 122px;grid-template-rows:auto auto 1fr;
+  padding:20px clamp(16px,2.5vw,28px) 10px;gap:0 18px;align-items:center
+}
+.sp-role h3{display:flex;align-items:center;font-size:clamp(17px,2vw,22px);line-height:1.38;margin:0;gap:.55em;font-weight:780}
+.sp-role h3 b{color:var(--sp-pop);font:900 italic 1em Arial,sans-serif}
+#info .sp-role p{color:var(--sp-pale);line-height:1.58;margin-top:6px;font-size:15px}
+.sp-diagram{grid-column:2;grid-row:1/3;width:100%;padding:7px;background:#123856;border-radius:9px;border:1px solid var(--sp-line)}
+.sp-role dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;margin:16px 0 0;grid-column:1/-1}
+.sp-role dt,.sp-role dd{margin:0;font-size:15px;line-height:1.5;font-weight:620}
+.sp-role dt{align-self:start;background:#542733;color:#ffbfaa;border-radius:5px;padding:2px 7px;font-size:13px;white-space:nowrap}
+.sp-role dt~dt{background:#164278;color:#c2e3ff}
+#info .sp-footnote,#info .sp-options p{color:#a9c4e1;line-height:1.45;margin:0;padding:7px 22px 16px;font-size:12px}
+.sp-options{
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;
+  background:#0e2747;border-left:1px solid var(--sp-line)
+}
+.sp-list-head{
+  display:flex;align-items:center;gap:14px;font-size:14px;padding:16px 22px;
+  color:#d5e7fc;border-bottom:1px solid var(--sp-line)
+}
+.sp-list-head strong{font:italic 900 22px Arial,sans-serif;color:var(--sp-pop)}
+.squad-stage .five-roster{
+  display:flex;min-height:0;flex-direction:column;gap:0;overflow-y:auto;overscroll-behavior:contain;margin:0;
+  scrollbar-width:thin;scrollbar-color:#629ad4 #152b43;scroll-padding-block:2px
+}
+#info .squad-stage .five-roster button{
+  background:transparent;position:relative;width:100%;flex:none;padding:0 16px;
+  display:grid;grid-template-columns:44px 2.2em minmax(0,1fr) auto;align-items:center;
+  gap:8px;border:none;border-bottom:1px solid var(--sp-line);border-radius:0;color:white;
+  font-size:16px;line-height:1.33;min-height:51px;box-shadow:none;letter-spacing:0
+}
+.sp-crop{width:40px;height:50px;display:flex;align-items:end;align-self:end;overflow:hidden}
+.sp-crop .pn-portrait{width:100%;height:auto;display:block}
+#info .squad-stage .five-roster button b{width:auto;height:auto;display:block;background:none;text-align:center;font:italic 900 19px Arial,sans-serif}
+#info .squad-stage .five-roster button[aria-pressed=true]{background:#184984;box-shadow:inset 4px 0 var(--sp-pop)}
+#info .squad-stage .five-roster button:focus-visible{outline:3px solid #ffdc5c;outline-offset:-3px;z-index:1}
+#info .squad-stage .five-roster button small{
+  display:flex;align-items:center;gap:3px;font-size:13px;font-weight:700;
+  white-space:nowrap;color:#bfd7f7
+}
+#info .squad-stage .five-roster button[aria-pressed=true] small{color:var(--sp-pop)}
+#info .sp-options p{padding:12px 18px 14px;border-top:1px solid var(--sp-line)}
+@media(hover:hover){
+  #info .squad-stage .five-roster button:hover{background:#215695}
+}
+@media(max-height:680px) and (min-width:741px), (max-width:740px) and (orientation:landscape){
+  #info:has(.squad-stage){height:calc(100dvh - 14px);width:min(950px,calc(100vw - 22px))}
+  .squad-stage header{padding:3px 10px 3px 15px}
+  #info .squad-stage header h2{font-size:18px}
+  .sp-role{padding:10px 14px;gap:0 8px;grid-template-columns:1fr 76px}
+  .sp-role dl{margin-top:8px;gap:5px 9px}
+  .sp-role dt,.sp-role dd,#info .sp-role p{font-size:13px}
+  .sp-role h3{font-size:17px}
+  .sp-list-head{padding:8px 16px}
+  .sp-poster{flex-basis:152px;max-height:270px}
+  #info .sp-footnote{padding:4px 16px 9px}
+  .sp-copy{padding:12px 0 12px 16px}
+  .sp-copy strong{font-size:22px}
+  .sp-copy strong.long{font-size:clamp(14px,4.4cqw,19px)}
+}
+@media(max-width:740px) and (orientation:portrait){
+  #info:has(.squad-stage){height:min(900px,96dvh);width:min(500px,calc(100vw - 16px));border-radius:14px}
+  .squad-stage{grid-template-columns:100%;grid-template-rows:auto auto minmax(0,1fr)}
+  .squad-stage header{padding:4px 9px 4px 15px}
+  #info .squad-stage header h2{font-size:18px}
+  .sp-profile{display:grid;grid-template-rows:clamp(136px,23dvh,233px) minmax(0,1fr);max-height:53dvh}
+  #info .sp-footnote{display:none}
+  .sp-options{border:none;border-top:1px solid var(--sp-line)}
+  .sp-role{padding:10px 15px 12px;gap:0 9px;grid-template-columns:1fr 80px}
+  .sp-role h3{font-size:16px}
+  .sp-role dl{margin-top:9px;gap:6px}
+  .sp-role dt,.sp-role dd,#info .sp-role p{font-size:13px}
+  .sp-role dt{font-size:12px}
+  .sp-role dd{font-weight:550}
+  #info .sp-role p{margin-top:3px}
+  .sp-list-head{flex-wrap:nowrap;font-size:13px;padding:5px 15px;gap:10px}
+  .sp-list-head strong{font-size:18px}
+  #info .sp-options p{padding:7px 15px}
+  #info .squad-stage .five-roster button{font-size:15px;padding:0 9px;grid-template-columns:42px 2em 1fr auto;gap:5px;min-height:52px}
+  #info .squad-stage .five-roster button small{font-size:12px}
+}
+
+@media(max-width:740px) and (orientation:landscape){
+  .squad-stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .sp-copy strong{font-size:17px}
+  .sp-copy strong.long{font-size:14px}
+  .sp-copy b{font-size:42px}
+  #info .squad-stage .five-roster button{font-size:13px;gap:4px;padding:0 6px;grid-template-columns:34px 21px 1fr auto;min-height:45px}
+  #info .squad-stage .five-roster button b{font-size:16px}
+  #info .squad-stage .five-roster button small{font-size:11px}
+  #info .squad-stage .five-roster button small svg{width:14px}
+  .sp-crop{width:34px;height:44px}
+  .sp-list-head{padding:6px 12px;font-size:12px;gap:8px}
+  .sp-list-head strong{font-size:17px}
+  .sp-poster{flex-basis:125px}
+  .sp-role{padding:10px;grid-template-columns:1fr 60px}
+  .sp-role h3{font-size:15px}
+  #info .sp-options p{padding:6px}
+}
+
+.sp-about{display:none}
+#info:has(.squad-stage){
+  max-height:calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-width:calc(100vw - 12px - env(safe-area-inset-left) - env(safe-area-inset-right))
+}
+@media(max-width:740px) and (orientation:portrait) and (max-height:765px),
+      (orientation:landscape) and (max-height:409px){
+  .sp-profile{display:flex;flex-direction:column;overflow:auto}
+  .sp-profile .sp-role{display:block;margin:0;padding:0 12px 0 14px}
+  .sp-role-title{display:flex;align-items:center;gap:5px;justify-content:space-between}
+  .sp-role h3{font-size:clamp(13px,4.2vmin,16px);gap:.35em}
+  .sp-role .sp-about{display:inline-flex;align-items:center;flex-shrink:0;gap:2px;color:#6cffdd;font-size:13px;font-weight:700;padding:0 3px;min-height:44px}
+  .sp-about[aria-expanded=false] span+span,.sp-about[aria-expanded=true] span:first-child,
+  .sp-profile:not(.sp-read) .sp-role>:not(.sp-role-title),.sp-profile.sp-read .sp-poster,.sp-diagram,#info .sp-footnote{display:none}
+  .sp-read .sp-about svg{transform:rotate(180deg)}
+  .sp-read .sp-role{padding-bottom:10px}
+  #info .sp-read .sp-role p{margin:0}
+}
+@media(max-width:740px) and (orientation:portrait) and (max-height:765px){
+  .sp-profile{height:clamp(176px,34dvh,255px);max-height:none}
+  .sp-poster{flex-basis:132px}
+  .sp-copy{padding:10px 0 9px 14px}
+  .sp-copy b{font-size:clamp(36px,7.2dvh,53px)}
+  .sp-copy strong{font-size:clamp(17px,3.55dvh,25px)}
+  .sp-copy strong.long{font-size:clamp(14px,2.42dvh,19px)}
+  #info .sp-copy p{margin:2px 0 0}
+}
+@media(orientation:landscape) and (max-height:409px){
+  .sp-poster{max-height:none;flex-basis:125px}
+  .sp-profile.sp-read .sp-role{padding-top:8px}
+  .sp-read .sp-role dl{margin-top:11px}
+  .sp-read .sp-role dd+dt,.sp-read .sp-role dd~dd{margin-top:4px}
+}
+@media(min-width:741px) and (max-height:340px){
+  .sp-copy{padding:8px 0 8px 12px}
+  .sp-copy b{font-size:40px}
+  .sp-copy strong.long{font-size:16px}
+  #info .sp-copy p{font-size:12px}
+}
+
+.sp-label span{display:inline-block;max-width:100%}
+.xi-detail:has(.pn-portrait),.shirt-detail:has(.pn-portrait){
+  position:relative;padding-left:66px;display:flex;flex-direction:column;justify-content:center;
+  min-height:70px;align-self:center
+}
+.xi-detail>.pn-portrait,.shirt-detail>.pn-portrait{
+  position:absolute;top:0;left:0;height:68px;width:auto;border-radius:10px;background:#173864;
+  border-bottom:2px solid #50f2cc
+}
+.shirt-detail>.pn-portrait{height:72px}
+.xi-assign,.study-shirts .shirt-detail p{margin-left:-66px;min-width:100%}
+.xi-notes .xi-name{flex-wrap:wrap}
+.xi-notes .xi-detail:has(.pn-portrait) .xi-assign{margin-top:13px}
+.five-pick:has(svg){
+  display:grid;place-items:center;grid-template-columns:1fr;
+  grid-template-rows:clamp(38px,6vw,58px) auto;gap:2px;min-width:44px;transition:filter .17s
+}
+.five-pick svg{height:100%;grid-area:1/1;color:#1151e5;filter:drop-shadow(0 3px 3px #01173977)}
+.five-pick:first-child svg{color:#f0a51b}
+.five-pick:has(svg) b{
+  grid-area:1/1;z-index:1;clip-path:none;background:transparent;aspect-ratio:auto;
+  width:auto;padding:0;height:100%;transform:translateY(4%);text-shadow:0 1px 2px #00103677;
+  font:900 clamp(15px,2.6vw,21px)/1 Arial,sans-serif;letter-spacing:-.025em
+}
+.five-pick:has(svg) span{grid-area:2/1;letter-spacing:-.03em}
+.five-pick:focus-visible svg,.five-pick:hover svg{filter:brightness(1.18) drop-shadow(0 0 5px #5afde077)}
+@media(max-width:950px),(max-height:600px){
+  .xi-detail:has(.pn-portrait),.shirt-detail:has(.pn-portrait){min-height:54px;padding-left:51px}
+  .xi-detail>.pn-portrait,.shirt-detail>.pn-portrait{height:52px;border-radius:7px}
+  .xi-assign,.study-shirts .shirt-detail p{margin-left:-51px}
+  .xi-notes .xi-detail:has(.pn-portrait) .xi-assign{margin-top:13px}
+}
+@media(max-width:410px){
+  .xi-detail:has(.pn-portrait),.shirt-detail:has(.pn-portrait){padding-left:44px}
+  .xi-detail>.pn-portrait,.shirt-detail>.pn-portrait{height:46px}
+  .xi-assign,.study-shirts .shirt-detail p{margin-left:-44px}
+  .shirt-detail strong{flex-wrap:wrap;font-size:15px}
+  .five-pick:has(svg) span{font-size:10.5px}
+}

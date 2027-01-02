@@ -85,7 +85,7 @@ window.Shirts=(()=>{
       for(const b of guide.querySelectorAll('[data-group]')){
         b.setAttribute('aria-pressed',String(b.dataset.group===slot.pos));
       }
-      find('.shirt-detail').innerHTML=`<strong><b>${player.pos}</b>${tag(player)}</strong>
+      find('.shirt-detail').innerHTML=`${window.PlayerPortrait?.render(player,{small:true})||''}<strong><b>${player.pos}</b>${tag(player)}</strong>
         <div><span>${say(slot.role,slot.krole)}</span>${tips[slot.id][+kid]}</div>`;
       if(studyOnly){
         find('.shirt-detail').innerHTML+='<p>'+say('番号は選手を見分ける印です。同じ番号でも、チームや作戦によって役割が変わります。','ばんごうは だれかを みわける しるし。おなじ ばんごうでも やくわりは かわるよ。')+'</p>';

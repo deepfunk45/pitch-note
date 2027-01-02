@@ -225,7 +225,7 @@ window.FiveScreen=(()=>{
       labels.map((item,i)=>'<button data-choice="'+name+'" value="'+values[i]+'" aria-pressed="'+(values[i]===cfg[name])+'">'+item+'</button>').join('')+'</div></div>';
     function selection(){
       return members().map((p,i)=>'<button class="five-pick" data-slot="'+i+'" aria-label="'+p.pos+' '+p.num+' '+(kid?p.kana:p.name)+' '+txt('を変更','を かえる')+'">'+
-        '<b>'+p.num+'</b><span>'+(kid?'':'<small>'+p.pos+'</small>')+(kid?p.kana:p.short)+'</span></button>').join('');
+        (window.Shirts?.uniform||'')+'<b>'+p.num+'</b><span>'+(kid?'':'<small>'+p.pos+'</small>')+(kid?p.kana:p.short)+'</span></button>').join('');
     }
     function roleSummary(){
       return B.detail(kid,selected,members()[selected])+
@@ -233,21 +233,7 @@ window.FiveScreen=(()=>{
     }
     function choose(i){
       slot=i;
-      const pos=eleven?Q.slots[i].pos:positions[i];
-      const nums=members().map(p=>p.num);
-      const title=eleven?txt('ポジションと選手','ポジションと せんしゅ'):
-        txt(pos+' を選ぶ',['キーパー','まもり','つなぎ','つなぎ','せめ'][i]+'を えらぼう');
-      info.innerHTML='<div class="row sides"><h2 id="info-title">'+title+'</h2>'+
-        '<button class="ctl" data-close aria-label="とじる">'+icon('close')+'</button></div>'+
-        (eleven?B.detail(kid,i,members()[i],true)+'<div class="xi-subhead">'+
-          txt(pos+' から選手を交代','せんしゅを こうたい')+'</div><p class="xi-share">'+
-          txt('練習の11人にも反映します。','れんしゅうの なかまも かわるよ。')+'</p>':'')+
-        '<div class="five-roster">'+Q.list.filter(p=>p.pos===pos).map(p=>{
-          const j=nums.indexOf(p.num),here=j===i;
-          return '<button data-pick="'+p.num+'" aria-pressed="'+here+'"><b>'+p.num+'</b>'+
-            (kid?p.kana:p.name)+(j>=0?'<small>'+(here?'✓':(eleven?R.code(j)+' ':'')+txt('入替','いれかえ'))+'</small>':'')+'</button>';
-        }).join('')+'</div>';
-      info.showModal();info.scrollTop=0;
+      window.SquadPicker.open(info,{slot,kid,eleven,team:members()});
     }
     info.addEventListener('click',e=>{
       if(e.target.closest('[data-close]'))info.close();
