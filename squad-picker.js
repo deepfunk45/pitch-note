@@ -1,5 +1,5 @@
 // A choice always names the destination, even when swapping two starters.
-// Only a click commits a lineup change. Looking around cannot edit storage.
+// A touch can inspect as many players as needed before confirming.
 window.SquadPicker=(()=>{
   'use strict';
   const preview=(member,small=false)=>window.PlayerPortrait?.render(member,{small})||'';
@@ -42,7 +42,7 @@ window.SquadPicker=(()=>{
       diagram(slot,eleven)+'<dl id="sp-notes"><dt>'+txt('攻撃','せめ')+'</dt><dd>'+on+'</dd>'+
       '<dt>'+txt('守備','まもり')+'</dt><dd>'+off+'</dd></dl></div>';
   }
-  function open(info,{slot,kid,eleven,team}){
+  function open(info,{slot,kid,eleven,team,onChoose}){
     const Q=window.Squad,R=window.MatchRoles,active=team[slot],pos=active.pos;
     const names=team.map(p=>p.num),choices=Q.list.filter(p=>p.pos===pos);
     const txt=(a,b)=>kid?b:a,label=p=>kid?p.kana:p.name;
@@ -60,6 +60,8 @@ window.SquadPicker=(()=>{
         '<b>'+p.num+'</b><span class="sp-label">'+surname(p)+'</span><small>'+action(p)+
         (here?tick:i>=0?swap:icon('m9 5 7 7-7 7'))+'</small></button>';
     };
+    const shared=txt(eleven?'練習の11人にも反映します':'5対5だけに反映します',
+      eleven?'れんしゅうでも かわるよ':'5たい5だけ かわるよ');
     info.innerHTML='<section class="squad-stage"><header>'+
       '<h2 id="info-title">'+txt('選手を選ぶ','せんしゅを えらぶ')+'</h2>'+
       '<span>'+txt(eleven?'11対11':'5対5',eleven?'11たい11':'5たい5')+'</span>'+
@@ -69,13 +71,41 @@ window.SquadPicker=(()=>{
       '<div class="sp-portrait"></div></div>'+duties(slot,eleven,kid)+
       '<p class="sp-footnote">'+txt('イラストはゲーム用のアバターです。','ゲームの キャラクターだよ。')+'</p></div>'+
       '<div class="sp-options"><div class="sp-list-head"><strong>'+pos+'</strong><span>'+
-      txt('選ぶとすぐに交代','えらぶと すぐに こうたい')+'</span></div>'+
+      shared+'</span></div>'+
       '<div class="five-roster" role="group" aria-label="'+txt('交代する選手','こうたいする せんしゅ')+'">'+
       [active,...choices.filter(p=>p.num!==active.num)].map(row).join('')+'</div>'+
-      '<p>'+txt(eleven?'練習の11人にも反映します。':'5対5のメンバーだけが変わります。',
-       eleven?'れんしゅうの なかまも かわるよ。':'5たい5の なかまを かえるよ。')+'</p></div></section>';
+      '<div class="sp-change"><div class="sp-pair" role="status" aria-atomic="true"></div>'+
+      '<button type="button" data-confirm disabled></button></div></div></section>';
     const poster=info.querySelector('.sp-portrait'),list=info.querySelector('.five-roster');
-    let shown;
+    const pair=info.querySelector('.sp-pair'),confirm=info.querySelector('[data-confirm]');
+    const first=list.firstElementChild,compact=window.matchMedia('(max-width:740px), (max-height:500px), (pointer:coarse)');
+    let shown,pending,directTouch;
+    function commit(p){
+      if(!info.open||!p)return;
+      if(p.num===active.num)info.close();
+      else onChoose(p.num);
+    }
+    const idCard=(p,caption)=>'<span><small>'+caption+'</small><strong><b>'+p.num+'</b> '+
+      txt(p.short,p.kana)+'</strong></span>';
+    function review(row){
+      pending?.removeAttribute('data-preview');
+      pending=row===first?null:row;
+      pending?.setAttribute('data-preview','');
+      const p=pending&&Q.byNum.get(+pending.dataset.pick);
+      const other=p?names.indexOf(p.num):-1;
+      const switching=other>=0;
+      const verb=switching?txt('入れ替える','いれかえ'):txt('交代する','こうたい');
+      const role=i=>eleven?R.code(i):i===2?txt('左','ひだり'):txt('右','みぎ');
+      const source=switching?role(slot):txt('現在','いま');
+      const dest=switching?role(other):txt('候補','つぎ');
+      pair.innerHTML=p?idCard(active,source)+(switching?swap:icon('M3 12h18m-7-7 7 7-7 7'))+
+        idCard(p,dest):'<span class="sp-hint">'+(compact.matches||directTouch?
+          txt('候補をタップして比較','タップして くらべよう'):txt('候補をクリックして決定','クリックで けってい'))+'</span>';
+      confirm.disabled=!p;
+      confirm.textContent=p?verb:txt('決定','きめる');
+      confirm.setAttribute('aria-label',p?tag(active)+' と '+tag(p)+' を'+verb:confirm.textContent);
+      show(p||active);
+    }
     function show(p){
       if(p===shown)return;
       shown=p;
@@ -86,22 +116,44 @@ window.SquadPicker=(()=>{
         surname(p)+'</strong>'+
         (kid||p.name===p.kana?'':'<p>'+p.kana+'</p>')+'</div>'+preview(p);
     }
-    function inspect(e){
-      const button=e.target.closest('[data-pick]');
-      if(button)show(Q.byNum.get(+button.dataset.pick));
-    }
+    const button=e=>e.target.closest('[data-pick]');
+    const member=row=>Q.byNum.get(+row?.dataset.pick);
+    info.querySelector('[data-close]').onclick=()=>info.close();
+    confirm.onclick=()=>commit(member(pending));
     const more=info.querySelector('.sp-about');
     more.onclick=()=>{
       const opened=info.querySelector('.sp-profile').classList.toggle('sp-read');
       more.setAttribute('aria-expanded',String(opened));
     };
-    list.addEventListener('focusin',inspect);
-    list.addEventListener('pointerdown',inspect);
-    list.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')inspect(e)});
-    list.addEventListener('pointerleave',()=>{
-      const n=document.activeElement?.dataset?.pick;show(Q.byNum.get(+n)||active);
+    // Do not preview on pointerdown. It might be the start of a scroll.
+    // Some Safari versions deliver a MouseEvent for the subsequent tap.
+    list.addEventListener('pointerdown',e=>{
+      directTouch=e.pointerType==='touch'||e.pointerType==='pen'?button(e):null;
     });
-    show(active);
+    list.addEventListener('touchstart',e=>{directTouch=button(e)},{passive:true});
+    list.addEventListener('pointercancel',()=>{directTouch=null});
+    list.addEventListener('click',e=>{
+      const row=button(e);
+      if(!row)return;
+      const touch=e.pointerType==='touch'||e.pointerType==='pen'||e.detail>0&&directTouch===row;
+      // Keyboard, assistive activation and a pad's .click() have detail 0.
+      if(touch||compact.matches&&e.detail>0)review(row);
+      else commit(member(row));
+      directTouch=null;
+    });
+    list.addEventListener('focusin',e=>{
+      const row=button(e);
+      if(!row||row===directTouch)return;
+      if(pending&&row!==pending)review(row);
+      else show(member(row));
+    });
+    list.addEventListener('pointerover',e=>{
+      if(!pending&&e.pointerType==='mouse'&&button(e))show(member(button(e)));
+    });
+    list.addEventListener('pointerleave',e=>{
+      if(!pending&&e.pointerType==='mouse')show(member(document.activeElement)||active);
+    });
+    review(null);
     info.showModal();info.scrollTop=0;
     list.firstElementChild.focus({preventScroll:true});
   }

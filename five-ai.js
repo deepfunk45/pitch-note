@@ -79,6 +79,26 @@ window.FiveAI=(()=>{
         return move(p,pitch.left+d,at.y,rateFor(pace));
     }
   }
+  // A curling shot changes forward velocity too. Refine the tangent
+  // estimate at the keeper's depth, using only visible motion. Stop at
+  // the first bounce and retain the look-ahead cap on distant shots.
+  function bentRead(b,f,x,time,refine){
+    const sample=window.BallPhysics.sample,m=pitch.unit;
+    if(!refine)return sample(b,f,time).y;
+    const dir=Math.sign(f.vx),up=f.vz||0;
+    const fall=(up+Math.sqrt(up*up+19.62*m*b.z))/(9.81*m);
+    let lo=0,hi=Math.min(fall,1.3),dt=Math.min(time,hi);
+    let at=sample(b,f,dt);
+    for(let i=0;i<3;i++){
+      const error=x-at.x;
+      if(Math.abs(error)<.001*m)break;
+      if(dir*error>0)lo=dt;else hi=dt;
+      const step=dt+error/at.vx;
+      dt=dir*at.vx>1&&step>=lo&&step<=hi?step:(lo+hi)*.5;
+      at=sample(b,f,dt);
+    }
+    return at.y;
+  }
   // A keeper can adjust his angle before the kick. React to the actual
   // flight only after the reaction delay, with no knowledge of the aim input.
   function keeper(s,p){
@@ -106,8 +126,12 @@ window.FiveAI=(()=>{
           return {x:p.x,y:mid+(f.guess||0)*pitch.halfGoal,speed:177,
             dive:f.guess?clamp((f.elapsed-.04)/.24,0,1):0};
         }
-        // The wall briefly obscures a direct shot on its side.
-        const screened=f.wall&&Math.sign(f.y-mid)===-Math.sign(p.y-mid);
+        // A wall can obscure the visible ball, never the requested aim.
+        const screened=f.wall?.some(q=>{
+          const t=(q.x-b.x)/(p.x-b.x);
+          return t>0&&t<1&&Math.abs(q.y-b.y-t*(p.y-b.y))<.55*pitch.unit&&
+            (b.z+pitch.ball)*(1-t)+1.65*pitch.unit*t<1.85*pitch.unit;
+        });
         const extra=screened?(p.team?[.23,.18,.11][skill]:.15):0;
         const early=.05*(f.sight||0)*(p.team?[1,.7,.4][skill]:.35);
         if(f.elapsed<Math.max(.135,delay+extra-early))return {x:p.x,y:p.y,speed:0};
@@ -124,7 +148,7 @@ window.FiveAI=(()=>{
         // Judge bend from the ball in flight after reacting. The closer
         // the ball gets, the less there is to correct from the tangent.
         const time=drag?-Math.log1p(-Math.min(.95,t*drag))/drag:t;
-        const read=f.wz&&!f.bounces?window.BallPhysics.sample(b,f,time).y:b.y+t*f.vy;
+        const read=f.wz&&!f.bounces?bentRead(b,f,target,time,t>0&&t<(high?2.6:.95)):b.y+t*f.vy;
         const y=clamp(read,pitch.goalTop+1,pitch.goalBottom-1);
         const pace=p.team?[s.kid?87:92,108,126][skill]:[121,107,95][s.level];
         return {x:target,y,speed:high?152:pace,dive:clamp((.33-t)/.23,0,1)*clamp(Math.abs(y-p.y)/9,0,1)};

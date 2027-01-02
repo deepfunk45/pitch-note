@@ -76,7 +76,7 @@
 .sp-role dt,.sp-role dd{margin:0;font-size:15px;line-height:1.5;font-weight:620}
 .sp-role dt{align-self:start;background:#542733;color:#ffbfaa;border-radius:5px;padding:2px 7px;font-size:13px;white-space:nowrap}
 .sp-role dt~dt{background:#164278;color:#c2e3ff}
-#info .sp-footnote,#info .sp-options p{color:#a9c4e1;line-height:1.45;margin:0;padding:7px 22px 16px;font-size:12px}
+#info .sp-footnote{color:#a9c4e1;line-height:1.45;margin:0;padding:7px 22px 16px;font-size:12px}
 .sp-options{
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;
   background:#0e2747;border-left:1px solid var(--sp-line)
@@ -106,7 +106,48 @@
   white-space:nowrap;color:#bfd7f7
 }
 #info .squad-stage .five-roster button[aria-pressed=true] small{color:var(--sp-pop)}
-#info .sp-options p{padding:12px 18px 14px;border-top:1px solid var(--sp-line)}
+.sp-change{
+  display:flex;align-items:center;gap:10px;min-width:0;height:72px;padding:8px 14px;
+  border-top:1px solid #477397;background:linear-gradient(110deg,#123459,#081c38)
+}
+.sp-pair{
+  flex:1;min-width:0;display:grid;align-items:center;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px
+}
+.sp-pair>span{min-width:0}
+.sp-pair small,.sp-pair strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-pair small{font-size:12px;color:#bed4ee}
+.sp-pair strong{font-size:14px;line-height:1.4}
+.sp-pair b{font:italic 900 19px Arial,sans-serif}
+.sp-pair>svg,.sp-pair>span:last-child strong{color:var(--sp-pop)}
+.sp-hint{color:#deecff;font-size:14px;font-weight:650;grid-column:1/-1}
+#info .sp-change button{
+  flex:none;background:var(--sp-pop);color:#041b36;min-height:46px;min-width:98px;
+  font-size:15px;font-weight:820;border:0;border-radius:10px;padding:0 12px;letter-spacing:0
+}
+#info .sp-change button:disabled{display:none}
+#info .sp-change button:focus-visible{outline:3px solid #ffdc5c;outline-offset:2px}
+#info .squad-stage .five-roster button[data-preview]{
+  background:#07474e;box-shadow:inset 4px 0 var(--sp-pop)
+}
+#info .squad-stage .five-roster button[data-preview] small{color:var(--sp-pop)}
+#info .squad-stage .five-roster button[data-preview] small:before{
+  content:"";width:7px;height:7px;background:var(--sp-pop);transform:rotate(45deg);margin-right:2px
+}
+@media(max-width:950px),(max-height:680px){
+  .sp-change{height:58px;padding:6px 9px;gap:6px}
+  .sp-pair{gap:4px}
+  .sp-pair b{font-size:17px}
+  .sp-pair strong,.sp-hint{font-size:13px}
+  #info .sp-change button{min-width:82px;min-height:44px;font-size:14px;padding:0 8px;border-radius:8px}
+}
+@media(max-width:355px),(orientation:landscape) and (max-width:655px){
+  .sp-change{padding-inline:6px;gap:3px}
+  .sp-pair{gap:2px}
+  .sp-pair>svg{width:14px}
+  .sp-pair strong{font-size:12px}
+  #info .sp-change button{min-width:76px;font-size:13px;padding:0 5px}
+}
 @media(hover:hover){
   #info .squad-stage .five-roster button:hover{background:#215695}
 }
@@ -142,7 +183,6 @@
   #info .sp-role p{margin-top:3px}
   .sp-list-head{flex-wrap:nowrap;font-size:13px;padding:5px 15px;gap:10px}
   .sp-list-head strong{font-size:18px}
-  #info .sp-options p{padding:7px 15px}
   #info .squad-stage .five-roster button{font-size:15px;padding:0 9px;grid-template-columns:42px 2em 1fr auto;gap:5px;min-height:52px}
   #info .squad-stage .five-roster button small{font-size:12px}
 }
@@ -162,7 +202,6 @@
   .sp-poster{flex-basis:125px}
   .sp-role{padding:10px;grid-template-columns:1fr 60px}
   .sp-role h3{font-size:15px}
-  #info .sp-options p{padding:6px}
 }
 
 .sp-about{display:none}

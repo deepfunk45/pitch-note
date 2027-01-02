@@ -104,6 +104,12 @@
     if(isReport(root))return reportStep(root,from,way,options);
     if(way==='previous'||way==='next')return options[(index+(way==='next'?1:-1)+options.length)%options.length];
     const vertical=way==='up'||way==='down',sign=way==='up'||way==='left'?-1:1;
+    // The pinned confirmation bar can occupy the same screen coordinates
+    // as a clipped player. Follow the list until its actual end.
+    if(vertical&&from.dataset?.pick&&from.closest('.squad-stage')){
+      const row=sign<0?from.previousElementSibling:from.nextElementSibling;
+      if(row?.dataset.pick)return row;
+    }
     const box=from.getBoundingClientRect();
     let best,score=Infinity;
     for(const el of options){

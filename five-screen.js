@@ -184,7 +184,7 @@ window.FiveScreen=(()=>{
     const listeners=new AbortController();
     window.Broadcast.bind(main,kid,listeners.signal);
     const B=window.MatchBoard,R=window.MatchRoles;
-    let matchOff,slot=0,eleven=mode==='quick'?cfg.lastSize===11:mode!=='small';
+    let matchOff,eleven=mode==='quick'?cfg.lastSize===11:mode!=='small';
     let selected=Q.slots.findIndex(d=>d.id===Q.preferred(kid));
     const format=()=>eleven?txt('11対11','11たい11'):txt('5対5','5たい5');
     const tempo=()=>choice('tempo',txt('試合速度','はやさ'),F.tempos,
@@ -231,15 +231,10 @@ window.FiveScreen=(()=>{
       return B.detail(kid,selected,members()[selected])+
         '<button class="xi-more" type="button" data-choose>'+txt('攻守の役割・選手交代','しごと・こうたい')+icon('arrow',15)+'</button>';
     }
-    function choose(i){
-      slot=i;
-      window.SquadPicker.open(info,{slot,kid,eleven,team:members()});
+    function choose(slot){
+      window.SquadPicker.open(info,{slot,kid,eleven,team:members(),onChoose:n=>assign(slot,n)});
     }
-    info.addEventListener('click',e=>{
-      if(e.target.closest('[data-close]'))info.close();
-      const b=e.target.closest('[data-pick]');
-      if(!b)return;
-      const n=+b.dataset.pick;
+    function assign(slot,n){
       if(eleven){
         const preferred=Q.preferred(kid);
         Q.select(kid,Q.slots[slot].id,n);
@@ -255,7 +250,7 @@ window.FiveScreen=(()=>{
         main.querySelector('.five-picks').innerHTML=selection();
         main.querySelector('[data-slot="'+slot+'"]').focus({preventScroll:true});
       }
-    },{signal:listeners.signal});
+    }
     function help(){
       const title=txt(format()+'の遊び方','しあいの あそびかた');
       const goal=txt('前後半は各'+cfg.seconds+'秒。合計で相手より多く得点すれば勝ち。同点なら引き分けです。',

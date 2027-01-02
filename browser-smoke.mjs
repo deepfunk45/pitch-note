@@ -80,6 +80,10 @@ async function exercise(name,width,height,touch){
     }
     await act('[data-role-slot="9"]');
     await act('[data-choose]');await act('[data-pick="24"]');
+    if(touch||width<=740||height<=500){
+      await visible('[data-confirm]');
+      await act('[data-confirm]');
+    }
     assert.equal(await page.locator('[data-role-slot="9"] strong').textContent(),'24');
     await act('[data-size="5"]');
     await act('[data-choice=seconds][value="30"]');

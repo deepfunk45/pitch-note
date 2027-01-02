@@ -22,6 +22,19 @@ async function device(name,width,height,touch,kid){
       await click('[data-role-slot="'+slot+'"]');await click('[data-choose]');
       await page.locator('.squad-stage').waitFor();
     };
+    const previewFirst=touch||width<=740||height<=500;
+    const pick=async number=>{
+      await click('[data-pick="'+number+'"]');
+      if(!previewFirst)return;
+      assert.equal(await page.locator('[data-preview]').getAttribute('data-pick'),String(number));
+      const usable=await page.locator('[data-confirm]').evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return !el.disabled&&r.height>=44&&r.bottom<=innerHeight&&r.right<=innerWidth&&
+          el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
+      assert(usable,'confirmation is fully visible');
+      await click('[data-confirm]');
+    };
     const team=async()=>{
       if(await page.locator('[data-config=team]').isVisible())await click('[data-config=team]');
     };
@@ -84,11 +97,29 @@ async function device(name,width,height,touch,kid){
     await shot('defender');
     await page.keyboard.press('Escape');
     assert.deepEqual(await current(),before);
-    await choose(9);await click('[data-pick="11"]');
+    if(previewFirst){
+      await choose(9);
+      const top=()=>page.locator('.five-roster').evaluate(e=>e.getBoundingClientRect().bottom);
+      const bottom=await top();
+      for(const num of [7,11,7,7]){
+        await click('[data-pick="'+num+'"]');
+        assert.equal(await page.locator('.sp-copy b').textContent(),String(num));
+        assert.equal(await top(),bottom);
+        assert.deepEqual(await current(),before);
+        assert.equal(await page.locator('[data-confirm]').textContent(),num===11?
+          (kid?'いれかえ':'入れ替える'):(kid?'こうたい':'交代する'));
+      }
+      await shot('preview');
+      await click('[data-pick="9"]');
+      assert(await page.locator('[data-confirm]').isDisabled());
+      await click('[data-pick="11"]');await click('[data-close]');
+      assert.deepEqual(await current(),before);
+    }
+    await choose(9);await pick(11);
     const swapped=await current();
     assert.deepEqual(swapped.numbers.slice(9),[11,9]);
     assert.equal(swapped.focus,'dm');
-    await choose(9);await click('[data-pick="26"]');
+    await choose(9);await pick(26);
     const replaced=await current();
     assert.deepEqual(replaced.numbers.slice(9),[26,9]);
     assert.deepEqual(replaced.other,before.other);
@@ -99,9 +130,9 @@ async function device(name,width,height,touch,kid){
     await shot('five');
     const n=+(await page.locator('.five-pick[data-slot="2"] b').textContent());
     const n2=+(await page.locator('.five-pick[data-slot="3"] b').textContent());
-    await click('[data-pick="'+n2+'"]');
+    await pick(n2);
     assert.equal(+(await page.locator('.five-pick[data-slot="3"] b').textContent()),n);
-    await click('.five-pick[data-slot="4"]');await click('[data-pick="19"]');
+    await click('.five-pick[data-slot="4"]');await pick(19);
     await page.reload();
     await team();
     assert.equal(await page.locator('.five-pick[data-slot="4"] b').textContent(),'19');
