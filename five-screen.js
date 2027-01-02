@@ -58,17 +58,21 @@ window.FiveScreen=(()=>{
     return '<svg class="five-radar" viewBox="30 32 940 624" role="img" aria-label="'+
       (kid?'まるが なかま、しかくが あいて':'両チームの位置。丸が味方、四角が相手')+'">'+
       '<g fill="none" stroke="#c6daed91" stroke-width="8">'+lines+nets+'</g>'+
+      (xi?'<path data-pass-lane fill="none" stroke="#a1ffed" stroke-width="10" stroke-dasharray="16 11" visibility="hidden"/>':'')+
       s.players.map(q=>{
         const r=xi?19:q.gk?24:26;
         return q.team?`<rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="6" fill="#ff984d" stroke="#26190f" stroke-width="5" data-player />`:
           `<circle r="${r}" fill="#419aff" stroke="#b9e6ff" stroke-width="5" data-player />`;
       }).join('')+
+      (xi?'<path data-outlet d="M0 -42 42 0 0 42 -42 0Z" fill="none" stroke="#9bffe4" stroke-width="11" visibility="hidden"/>':'')+
       (xi?'<circle data-next-switch r="30" fill="none" stroke="#91ecff" stroke-width="9" stroke-dasharray="30 17" visibility="hidden"/>':'')+
       '<circle data-user r="'+(xi?32:42)+'" fill="none" stroke="#ffe656" stroke-width="11"/><circle data-ball r="'+(xi?17:20)+'" fill="white" stroke="#142945" stroke-width="5"/></svg>';
   }
   function trackRadar(map,s,lens){
     const camera=map.querySelector('[data-camera]'),next=map.querySelector('[data-next-switch]');
+    const outlet=s.eleven&&map.querySelector('[data-outlet]'),lane=map.querySelector('[data-pass-lane]');
     const dots=map.querySelectorAll('[data-player]'),active=map.querySelector('[data-user]'),ball=map.querySelector('[data-ball]');
+    const point=q=>Math.round(q.x)+','+Math.round(q.y);
     const move=(dot,q)=>{dot.setAttribute('cx',Math.round(q.x));dot.setAttribute('cy',Math.round(q.y))};
     let previous=-100;
     return ms=>{
@@ -80,6 +84,18 @@ window.FiveScreen=(()=>{
         else move(dot,q);
       });
       move(active,s.user);move(ball,s.ball);
+      if(outlet){
+        // Mirror the on-pitch hint, including the aim while holding a
+        // button. Never reveal a rival's plan or draw through a loose ball.
+        const target=s.phase==='play'&&s.owner===s.user&&!s.flight&&(s.aim||s.hint)?.receiver;
+        const show=target&&target.team===0&&target!==s.user;
+        outlet.setAttribute('visibility',show?'visible':'hidden');
+        lane.setAttribute('visibility',show?'visible':'hidden');
+        if(show){
+          outlet.setAttribute('transform','translate('+point(target)+')');
+          lane.setAttribute('d','M'+point(s.user)+'L'+point(target));
+        }
+      }
       if(next){
         const q=s.phase==='play'&&!s.setPiece&&F.nextDefender(s);
         next.setAttribute('visibility',q?'visible':'hidden');
@@ -513,8 +529,12 @@ window.FiveScreen=(()=>{
         update(score,points());
         const added=!!s.lastPlay;
         time.classList.toggle('added',added);
-        update(time,added?'+'+clock(Math.floor(s.addedTime+1e-6)):
-          clock(Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6))));
+        const left=Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6));
+        const shown=added?'+'+clock(Math.floor(s.addedTime+1e-6)):clock(left);
+        if(time.textContent!==shown){
+          time.textContent=shown;
+          if(bulletin)time.style.backgroundSize=(added?0:Math.min(100,100*left/s.seconds))+'% 2px';
+        }
         update(half,drill?drills[drill]:s.half===1?txt('前半','ぜんはん'):txt('後半','こうはん'));
         if(identity!==s.user){
           identity=s.user;
@@ -590,7 +610,8 @@ window.FiveScreen=(()=>{
         // Short landscape phones have room for the distance in place of
         // the role, leaving the current command visible in either layout.
         if(eleven)cue.classList.toggle('xi-range',!!range);
-        const emphasis=intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':'';
+        const emphasis=intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':
+          eleven&&s.hint?.receiver&&!piece&&!advantage&&(!label||opening())?'outlet':'';
         if(status.dataset.cue!==emphasis)status.dataset.cue=emphasis;
         call.hidden=!!news||stripOnly||!label;call.classList.toggle('major',goal||restart);
         call.classList.toggle('offence',!!foul);

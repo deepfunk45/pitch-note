@@ -159,3 +159,50 @@
 @media (orientation:landscape) and (max-width:470px){
   .match-focus .pitch-expanded .five-score span,.match-focus .pitch-expanded .pad-badge{display:none}
 }
+
+/* Match broadcast. Use the same two accents on the shirt numbers, live
+   instruction and the tactical map. The centre remains clear of overlays. */
+.match-focus .xi-match .five-strip span[data-cue=outlet]{color:#9bffe4}
+.match-focus .xi-match .five-clock b{
+  padding-block:2px 4px;background-image:linear-gradient(#89ffe3,#89ffe3);
+  background-repeat:no-repeat;background-position:left bottom;background-size:0 2px
+}
+.match-focus .xi-match .five-radar{
+  background:linear-gradient(115deg,#061932d9,#092139b8);border:1px solid #c1e3ff5e;
+  box-shadow:0 3px 14px #03204130;border-radius:6px
+}
+@media (orientation:landscape){
+  .match-focus .game-shell.pitch-expanded.xi-match .game-card .five-radar{
+    width:clamp(96px,min(14vw,28dvh),165px);opacity:.94
+  }
+  .match-focus .pitch-expanded.xi-match .five-clock{
+    border-radius:0 5px 5px 0;background:#061733ed;box-shadow:inset 0 1px #bcdeff40
+  }
+  .match-focus .pitch-expanded.xi-match .five-score{
+    border:0;border-radius:5px 0 0 5px;gap:0;padding:0;overflow:hidden;
+    background:#061733;box-shadow:0 2px 11px #03112038
+  }
+  .match-focus .pitch-expanded.xi-match .five-score b{
+    padding-inline:clamp(7px,.95vw,13px);letter-spacing:.015em
+  }
+  .match-focus .pitch-expanded.xi-match .five-strip:not(.goal-strip){
+    background:linear-gradient(108deg,#051733ef,#07192edb);border-radius:4px 8px 8px 4px;
+    box-shadow:inset 3px 0 #ffe65b,0 3px 10px #03163030;padding-left:11px
+  }
+}
+@media (orientation:landscape) and (min-width:471px){
+  .match-focus .pitch-expanded.xi-match .five-score span{
+    display:flex;align-items:center;gap:6px;height:100%;padding-inline:clamp(6px,.9vw,12px)
+  }
+  .match-focus .pitch-expanded.xi-match .five-score span:first-child{
+    background:linear-gradient(110deg,#235cb8,#102d63);box-shadow:inset 3px 0 #73bcff
+  }
+  .match-focus .pitch-expanded.xi-match .five-score span:last-child{
+    background:linear-gradient(110deg,#452735,#99401c);box-shadow:inset -3px 0 #ffad6d
+  }
+}
+@media (orientation:landscape) and (min-width:780px){
+  .match-focus .pitch-expanded.xi-match .five-score .five-badge{
+    display:block;width:clamp(16px,1.65vw,23px);height:auto
+  }
+}

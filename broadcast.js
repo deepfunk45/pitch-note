@@ -564,15 +564,23 @@ window.Broadcast=(()=>{
   // The immersive HUD is painted by HTML above the canvas. On layout
   // changes, map each visible panel through the same letterboxing as touch().
   // Leave the open space between the score and the toolbar available.
-  function panelBounds(canvas,height){
+  function panelBounds(canvas,height,immersive){
     const shell=canvas.closest?.('.xi-match');
     if(!shell)return [];
     const box=canvas.getBoundingClientRect(),k=Math.min(box.width/W,box.height/height);
     if(!k)return [];
     const panels=[];
-    for(const panel of shell.querySelectorAll('.five-bar > *, .five-strip, .five-radar, .pad-tip')){
+    // In a normal layout only a floating stick or a gamepad radar can
+    // cover the pitch. Ignore panels sitting in the side columns.
+    // Fullscreen merges the controls and pitch into the same viewport.
+    const nodes=shell.querySelectorAll(immersive?
+      '.five-bar > *, .five-strip, .five-radar, .pad-tip, .match-pad .actions, .match-pad .stick':
+      '.five-radar, .match-pad .stick');
+    for(const panel of nodes){
       const r=panel.getBoundingClientRect();
       if(!r.width||!r.height)continue;
+      if(!immersive&&(r.left+r.width<=box.left||r.top+r.height<=box.top||
+        r.left>=box.left+box.width||r.top>=box.top+box.height))continue;
       panels.push({x:W/2+(r.left-box.left+(r.width-box.width)/2)/k,
         y:height/2+(r.top-box.top+(r.height-box.height)/2)/k,w:r.width/k,h:r.height/k});
     }
@@ -593,7 +601,7 @@ window.Broadcast=(()=>{
     blocks.push(...panels);
     // A player can be directly behind the score or instructions. Follow the
     // nearest exposed edge before looking farther away or dropping the number.
-    function besidePanel(x,y,w,h,pad,fits){
+    function besidePanel(x,y,w,h,pad,fits,edge=false){
       if(!panels.some(b=>Math.abs(b.x-x)<(b.w+w)/2+pad&&Math.abs(b.y-y)<(b.h+h)/2+pad))return;
       let nearest,best=Infinity;
       function tryAt(u,v){
@@ -616,7 +624,12 @@ window.Broadcast=(()=>{
             }
           }
           const u=b.x+side*dx;
-          if(Math.abs(b.y-y)<dy&&Math.abs(u-x)<w*1.5)tryAt(u,y);
+          if(Math.abs(b.y-y)<dy&&Math.abs(u-x)<(edge?Math.max(w*1.5,225):w*1.5)){
+            tryAt(u,y);
+            // In the corner the two rows of action buttons can consume the
+            // entire edge search. Slide along their inner edge as well.
+            if(edge){tryAt(u,y-h-8);tryAt(u,y+h+8)}
+          }
         }
       }
       return nearest;
@@ -640,6 +653,8 @@ window.Broadcast=(()=>{
     c.textAlign='center';c.textBaseline='middle';
     for(const a of home){
       const active=a===selected;
+      const outlet=!active&&a.source===receiver&&a.source!==next;
+      const tint=active?'#ffed5b':outlet?'#9bffe4':a.source===next?'#98edff':null;
       const number=String(a.num),code=roles?window.MatchRoles.code(a.slot):'';
       const color=roles?window.MatchRoles.color(a.slot):'#fff';
       const idWidth=number.length*size*.56;
@@ -699,29 +714,36 @@ window.Broadcast=(()=>{
         const ay=clamp(y,a.y-65*a.k,a.y+5);
         c.beginPath();c.moveTo(bx,by);c.lineTo(a.x,ay);
         c.strokeStyle='#061b34c9';c.lineWidth=4;c.stroke();
-        c.strokeStyle=active?'#ffed5b':color;c.lineWidth=2;c.stroke();
+        c.strokeStyle=tint||color;c.lineWidth=2;c.stroke();
       }
       c.beginPath();
-      if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,7);
+      if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,4);
       else c.rect(x-w/2,y-h/2,w,h);
-      c.fillStyle='#031a33ed';c.fill();
-      if(active){
-        c.strokeStyle='#ffed5b';c.lineWidth=3;c.stroke();
-        if(!tag.index){
-          c.beginPath();c.moveTo(x-10,y+h/2);c.lineTo(x+10,y+h/2);
-          c.lineTo(x,y+h/2+10);c.closePath();c.fillStyle='#ffed5b';c.fill();
-        }
+      // Split the number from the position on the two ends of a pass.
+      // Keep the footprint and tap geometry identical in both display modes.
+      const lit=active||outlet;
+      c.fillStyle=lit&&!roles?tint:lit?'#061734':'#071932dc';c.fill();
+      c.strokeStyle=tint||'#bdd9ff66';c.lineWidth=active?2.5:tint?2:1;c.stroke();
+      if(lit&&roles&&both){
+        const split=x+(codeWidth-idWidth)*stretch/2,r=x+w/2,t=y-h/2,b=y+h/2;
+        c.beginPath();c.moveTo(split+1,t);c.lineTo(r-3,t);c.lineTo(r,t+3);
+        c.lineTo(r,b-3);c.lineTo(r-3,b);c.lineTo(split-1,b);
+        c.closePath();c.fillStyle=tint;c.fill();
       }
-      if(a.source===next){
-        // The radar can cover the boots. Echo the ring on the label.
-        c.strokeStyle='#98edff';c.lineWidth=2;c.stroke();
+      if(!tag.index&&lit){
+        // Solid pointer for the player under control, a hollow chevron
+        // for the outlet. The symbols work even without the colour cue.
+        const v=y+h/2,d=active?9:5;
+        c.beginPath();c.moveTo(x-d,v);c.lineTo(x+d,v);c.lineTo(x,v+d);
+        if(outlet)c.lineTo(x,v+1);
+        c.closePath();c.fillStyle=tint;c.fill();
       }
       if(roles){
         c.fillStyle=color;
         c.fillText(code,both?x-stretch*(idWidth+gap)/2:x,y+1,codeWidth*(both?stretch:1)+1);
       }
       if(both){
-        c.fillStyle=active?'#ffed5b':'#fff';
+        c.fillStyle=lit?'#041731':'#fff';
         c.fillText(number,x+stretch*(codeWidth+gap)/2,y+1,idWidth*stretch+1);
       }
     }
@@ -754,7 +776,7 @@ window.Broadcast=(()=>{
         for(const shift of [0,1,-1,2,-2]){
           let x=clamp(cx+(vertical?shift*(w+10):0),ex,W-ex);
           let y=clamp(cy+(vertical?0:shift*(h+12)),ey,H-ey);
-          const edge=panels.length&&besidePanel(x,y,w,h,margin,clear);
+          const edge=panels.length&&besidePanel(x,y,w,h,margin,clear,true);
           if(edge){x=edge.x;y=edge.y}
           else if(!clear(x,y))continue;
           const tag={x,y,w,h,player:a.source,index:-2};
@@ -883,7 +905,7 @@ window.Broadcast=(()=>{
     let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:false});
-    let field,wasEleven,immersive,backdrop,panels=[];
+    let field,wasEleven,immersive,backdrop,panels=[],stick,anchor;
     function resize(scale){
       res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
@@ -926,7 +948,13 @@ window.Broadcast=(()=>{
         wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);backdrop=null;needsSize=true;
       }
       const expanded=canvas.dataset?.immersive==='true';
-      if(needsSize||immersive!==expanded){
+      // The stick moves via a transform, so ResizeObserver alone misses
+      // thumb-down and release. Its base stays fixed while the knob moves.
+      if(needsSize&&s.eleven&&!stick)
+        stick=canvas.closest?.('.xi-match')?.querySelector?.('.match-pad .stick');
+      const position=stick?.style?.transform||'';
+      const resized=needsSize||immersive!==expanded;
+      if(resized){
         immersive=expanded;
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
         const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
@@ -935,8 +963,11 @@ window.Broadcast=(()=>{
         const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):H;
         lens.viewport(w,height);
         if(canvas.height!==Math.round(height*res))resize(res);
-        panels=immersive&&s.eleven?panelBounds(canvas,height):[];
         needsSize=false;nextSize=0;
+      }
+      if(resized||position!==anchor){
+        anchor=position;
+        panels=s.eleven&&s.phase!=='replay'?panelBounds(canvas,lens.height,immersive):[];
       }
       adapt(s,t);
       lens.move(s,t,reduce,shot);

@@ -18,7 +18,8 @@ class Element{
     return this.children.get(q);
   }
   querySelectorAll(){return []}
-  setAttribute(){}
+  attrs={};
+  setAttribute(k,v){this.attrs[k]=v}
   showModal(){this.open=true}
   close(){this.open=false}
   focus(){}
@@ -48,6 +49,17 @@ for(const mode of ['intro','kids','small','fk']){
   const s=state,xi=s.eleven&&!s.drill;
   assert.equal(main.html.includes('class="xi-goal" role="status" aria-atomic="true"'),xi);
   assert.ok(main.html.includes('class="five-score" aria-live="'+(xi?'off':'polite')+'"'));
+  const radar=root.querySelector('.five-radar'),outlet=radar.querySelector('[data-outlet]');
+  const lane=radar.querySelector('[data-pass-lane]');
+  if(xi){
+    const {x,y}=s.hint.receiver;
+    assert.equal(outlet.attrs.visibility,'visible');
+    assert.equal(outlet.attrs.transform,'translate('+Math.round(x)+','+Math.round(y)+')');
+    assert.equal(lane.attrs.visibility,'visible');
+    assert.equal(root.querySelector('.five-clock b').style.backgroundSize,'100% 2px');
+    assert.equal((main.html.match(/<rect [^>]*data-player/g)||[]).length,11);
+    assert.equal((main.html.match(/<circle [^>]*data-player/g)||[]).length,11);
+  }
   for(const [team,type] of xi?[[0,'deflected'],[1,'normal'],[0,'own']]:[[0,'normal']]){
     const own=type==='own',shot=type==='deflected',dir=team?-1:1;
     const from=s.teams[own?1-team:team].at(-1);
@@ -60,6 +72,10 @@ for(const mode of ['intro','kids','small','fk']){
     const before=banner.writes;
     tick(100);
     assert.equal(s.phase,'goal',mode);
+    if(xi){
+      assert.equal(outlet.attrs.visibility,'hidden');
+      assert.equal(lane.attrs.visibility,'hidden');
+    }
     assert.equal(s.goals.at(-1).own,own);
     assert.equal(strip.classList.has('goal-strip'),xi);
     assert.equal(call.hidden,xi);

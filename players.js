@@ -7,14 +7,14 @@
   const mid=(a,b,t=.5)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
   const offset=(p,x,y)=>({x:p.x+x,y:p.y+y});
   const white=['#919fb6','#f7fcff','#fff'],navy=['#090f23','#1c2943','#47566c'];
-  const blue=['#061970','#0760df','#51aaff'],red=['#911625','#e72a39','#ff655c'];
-  const orange=['#a3360b','#ff6815','#ffb235'],yellow=['#b77a00','#ffcd16','#fff871'];
-  const green=['#06634f','#41d684','#acff94'];
+  const blue=['#04105c','#0760df','#51aaff'],red=['#86112a','#ef1e37','#ff656b'];
+  const orange=['#9f2905','#ff6211','#ffb83b'],yellow=['#b77a00','#ffcd16','#fff871'];
+  const mint=['#004b5a','#06ebc0','#94fff2'];
   const kits=[
-    {shirt:blue,shorts:white,sock:red,trim:'#fd4051',digits:'#fff'},
-    {shirt:orange,shorts:navy,sock:orange,trim:'#202a4b',digits:'#13213d'},
-    {shirt:yellow,shorts:navy,sock:yellow,trim:'#1c2c52',digits:'#13213d'},
-    {shirt:green,shorts:navy,sock:green,trim:'#04363c',digits:'#101b31'}
+    {shirt:blue,shorts:white,sock:red,trim:'#ff1c3b',cuff:'#f8feff',digits:'#ffffff',striped:true},
+    {shirt:orange,shorts:navy,sock:orange,trim:'#ff8c29',cuff:'#101935',digits:'#11182e'},
+    {shirt:yellow,shorts:navy,sock:yellow,trim:'#ffcc1a',cuff:'#152453',digits:'#11182e'},
+    {shirt:mint,shorts:navy,sock:mint,trim:'#08e9bf',cuff:'#04243e',digits:'#101b31'}
   ];
   const skins=[
     ['#783b22','#c87547','#f4ac75'],['#97523b','#e89a69','#ffcd91'],
@@ -176,8 +176,8 @@
     path(c,'M-3.25-.3Q-3-3.23-.16-3Q2.53-3.21 3.03-.35L2.92 3.1 3.09 5.31Q.02 6.25-3.18 5.44L-2.93 3.17Z',volume(c,k.shirt,-3.13,3.2));
     path(c,'M-3.15-1.18Q-2.51-3.46.6-2.81L2.26-2-1.77-1.41-2.85.8Z','#ebfcff70');
     path(c,'M-3 2.51L-.19 4.19 2.93 3 1.72 4.73-3.1 4.13Z','#0d173534');
-    path(c,'M-3.11 4Q.1 4.83 3 4L3.16 5.32Q-.06 6.44-3.2 5.42Z','#f4fcff');
-    path(c,'M-3.1 4.83Q-.2 5.82 3.09 4.89L3.16 5.54Q-.19 6.41-3.2 5.52Z',k.trim);
+    path(c,'M-3.11 3.44Q.1 4.27 3 3.44L3.16 5.32Q-.06 6.44-3.2 5.42Z',k.cuff);
+    if(k.striped)path(c,'M-3.1 4.01Q-.2 5 3.09 4.07L3.16 4.94Q-.19 5.81-3.2 4.92Z',k.trim);
     if(band){
       path(c,'M-3.22.1Q-.08 1.5 3.25.26L3.14 3.36Q.41 4.52-3.13 3.48Z','#ef3045');
       path(c,'M1.28 1.64Q-.35.84-1.05 1.84Q-1.26 3.57 1.29 3.07L1.27 2.49Q-.33 3.08-.3 2.04Q-.2 1.42 1.27 2.11Z','#fff');
@@ -222,31 +222,54 @@
     if(!back)path(c,'M-5.53-16.7L1.93-13.69 5.87-15.5 2.26-12.88ZM-5.36-14.46L.7-11.98 5.61-13.68 1.02-11.19ZM-4.99-12.87L-.71-10.58 4.95-11.83-.3-9.69Z M-4.09-11.1L-1.79-9.1 3.08-9.94-1.5-8.34Z','#dceffe2f');
     path(c,'M-6.51-8.53L-2.17-6.52 4.46-8.61-3.55-5.13 3.95-4.85-6.54-3.74-5.31-5.99Z M6.43-8.59L-.99-6.81 6.01-7.23Z M6.17-3.97L-.51-2.27 4.07-2.21-4.82-.89 6.19-1.61Z','#03163351');
     path(c,'M-5.89-18.21Q-3.34-16.59-1.51-17.49L-4.24-15.84ZM-4.79-8.68L-.71-7.09-3.17-7.59ZM-5.96-3.2L4.62-4.17 1.87-3.37-5.1-2.63ZM1.01-6L5.64-7.18 3.71-6.33Z','#fffdf43b');
-    path(c,'M-7-2.18Q-1-.61 6.8-2.21L6.41-.82Q0 .56-6.96-.87Z',k.trim);
+    path(c,'M-7-2.18Q-1-.61 6.8-2.21L6.41-.82Q0 .56-6.96-.87Z',k.striped?k.trim:k.cuff);
     path(c,'M-7-2.54Q-1-.93 6.8-2.58L6.72-2.07Q0-.52-7-2.05Z','#effaff');
-    path(c,'M-8.22-19.31L-3.19-21.86-2.36-20.18-7.36-18.12ZM3.21-21.82L7.91-19.61 7.42-18.11 2.94-20.31Z','#f3f9ff');
+    if(!k.striped&&!back)path(c,'M-8 -19L0 -16.8 8 -19 7.5 -16.7 0 -14.7 -7.5 -16.7Z',k.cuff);
+    else path(c,'M-8.22-19.31L-3.19-21.86-2.36-20.18-7.36-18.12ZM3.21-21.82L7.91-19.61 7.42-18.11 2.94-20.31Z',k.cuff);
     path(c,'M-3.84-21.58L-.73-22.42 3.86-21.82Q2.48-18.05.3-17.86Q-2.5-18.21-3.84-21.58Z','#0b1b35');
     path(c,'M-3.56-21.91Q-.01-18.14 3.59-21.91L3.96-21.48Q.62-16.6-3.82-21.21Z',k.trim);
     path(c,'M-4.01-21.6Q-.12-17.03 3.81-21.6L4.21-21.27Q.29-15.49-4.36-21.28Z','#f5fcff');
     if(back)path(c,'M-4.82-17.58Q0-16.48 4.83-17.58L4.55-16.39Q0-15.38-4.6-16.39Z','#ffffff9a');
   }
-  function shirt(c,hip,neck,k,front,num){
+  // Condensed 5 × 9 numerals. Use the same cut corners and counters in
+  // gameplay and on replays, even if the host has no condensed typeface.
+  const digits=[
+    'M1 0H4L5 1V8L4 9H1L0 8V1Z M1.7 1.6V7.4H3.3V1.6Z',
+    'M.5 1.2L2.3 0H3.7V9H1.9V2.3L.5 3Z',
+    'M0 1L1 0H4L5 1V4.2L1.7 6.8V7.4H5V9H0V6L3.3 3.4V1.6H1.7V3H0Z',
+    'M0 0H4L5 1V3.7L4.2 4.4L5 5.2V8L4 9H0V7.4H3.3V5.2H1.1V3.6H3.3V1.6H0Z',
+    'M1.7 0H3.4L1.6 5.1H2.9V3.2H4.5V5.1H5.3V6.7H4.5V9H2.9V6.7H0V5Z',
+    'M0 0H5V1.6H1.7V3.5H4L5 4.5V8L4 9H0V7.4H3.3V5.1H0Z',
+    'M1 0H4.8V1.6H1.7V3.4H4L5 4.4V8L4 9H1L0 8V1Z M1.7 5V7.4H3.3V5Z',
+    'M0 0H5V1.8L2.4 9H.55L3.25 1.6H0Z',
+    'M1 0H4L5 1V3.7L4.2 4.4L5 5.2V8L4 9H1L0 8V5.2L.8 4.4L0 3.7V1Z M1.7 1.6V3.6H3.3V1.6Z M1.7 5.2V7.4H3.3V5.2Z',
+    'M1 0H4L5 1V8L4 9H.2V7.4H3.3V5.6H1L0 4.6V1Z M1.7 1.6V4H3.3V1.6Z'
+  ];
+  // A side-on back print rolls towards the edge of the shirt with the
+  // shoulder turn. Do not paint a full-width number across the ribs.
+  function printNumber(c,k,num,front,across){
+    const back=front<0,w=back?1:.52,h=back?1.17:.58;
+    if(!Number.isInteger(num)||num<1||num>99||Math.abs(front)<.23)return;
+    c.translate((back?-1:1)*across*(1-Math.abs(front))*5,back?-15.55:-13.4);
+    c.scale(w*(.25+.75*Math.abs(front)),h);
+    c.translate(num<10?-2.5:-5.55,0);
+    if(num>=10){
+      path(c,digits[Math.trunc(num/10)],k.digits);
+      c.translate(6.1,0);
+    }
+    path(c,digits[num%10],k.digits);
+  }
+  function shirt(c,hip,neck,k,front,across,num){
     const x=neck.x-hip.x,y=hip.y-neck.y;
     c.save();c.translate(hip.x,hip.y);c.rotate(Math.atan2(x,y));
     c.scale(.74+.26*Math.abs(front),Math.hypot(x,y)/22);
     const back=front<0;
     part(c,'j'+kits.indexOf(k)+back,-10,-24,20,30,jersey,k,back);
-    const face=Math.abs(front);
-    if(face>.1){
-      c.scale(Math.min(1,face*1.28),1);
-      c.fillStyle=k.digits;c.textAlign='center';c.textBaseline='middle';
-      c.font=back?'900 11px Arial,sans-serif':'bold 5px Arial,sans-serif';
-      c.fillText(String(num),0,back?-10.3:-10.9,back?11.6:7.5);
-      if(!back){
-        path(c,'M1.8-17.58Q3.38-18.4 5.1-17.58L4.97-15.46 3.4-14.28 1.98-15.46Z','#f6fbff');
-        path(c,'M2.38-17.03L4.61-17.41 4.54-15.78 3.38-14.99 2.39-15.87Z',k.trim);
-      }
+    if(front>.32){
+      path(c,'M1.8-17.58Q3.38-18.4 5.1-17.58L4.97-15.46 3.4-14.28 1.98-15.46Z','#f6fbff');
+      path(c,'M2.38-17.03L4.61-17.41 4.54-15.78 3.38-14.99 2.39-15.87Z',k.trim);
     }
+    printNumber(c,k,num,front,across);
     c.restore();
   }
 
@@ -370,9 +393,9 @@
   // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
   // animated joints and silhouette there, but skip subpixel gradients, fabric
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
-  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,save,shade){
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,across,save,shade){
     const tiny=pixels<13;
-    const shirtColor=gk?kit.shirt[2]:kit.shirt===blue?'#0053fa':'#ff6c0f';
+    const shirtColor=gk?kit.shirt[1]:kit.striped?'#0053fa':'#ff6c0f';
     const boots='#0c1830';
     if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     else{
@@ -400,7 +423,7 @@
         if(pixels>=19){
           const axis=mid(shoulder,elbow,.54);
           const x=elbow.y-shoulder.y,y=shoulder.x-elbow.x,k=2/(Math.hypot(x,y)||1);
-          line(c,offset(axis,-x*k,-y*k),offset(axis,x*k,y*k),1.68,'#f5faff');
+          line(c,offset(axis,-x*k,-y*k),offset(axis,x*k,y*k),1.68,kit.cuff);
         }
       }
       if(gk)oval(c,fist.x,fist.y,2.7,3,'#fafaff');
@@ -420,7 +443,7 @@
       line(c,l.hip,mid(l.hip,l.knee,.54),8,tiny?kit.shorts[1]:cloth.shorts[0]);
       if(!tiny)line(c,offset(l.hip,-.6,-.52),offset(mid(l.hip,l.knee,.53),-.6,-.52),6.6,cloth.shorts[1]);
     }
-    // Keep contrast against both cuts of the grass, including a green GK.
+    // Keep contrast against both cuts of the grass, including the mint GK.
     if(tiny){
       const shoulder=mid(neck,hip,.28),waist=mid(neck,hip,.76);
       line(c,waist,shoulder,16,kit.shirt[0]);
@@ -433,14 +456,12 @@
       path(c,'M-7 -1 L-8 -19 Q0 -24 8 -19 L6.3 -8 7 -1 Q0 1 -7 -1Z',kit.shirt[0]);
       path(c,'M-7.2 -1 L-8 -19 Q-.1 -24 6 -19 L3 -5 -3 -2Z',shirtColor);
       path(c,'M-8 -19 L-1 -21 -4 -17 -4 -6 -6 -5Z',kit.shirt[2]);
-      path(c,'M-7 -2.7 Q1 -1.2 6 -2.7 L6.4 -1 Q-1 .5 -7 -1Z',kit.trim);
-      path(c,'M-7.5-19L-2.9-21.6 0-19.92 3-21.6 7.6-19 7.18-17.5 3.32-19.4 0-17.43-3.5-19.41-7.06-17.62Z','#f8ffff');
+      path(c,'M-7 -2.7 Q1 -1.2 6 -2.7 L6.4 -1 Q-1 .5 -7 -1Z',kit.striped?kit.trim:kit.cuff);
+      path(c,kit.striped||front<0?'M-7.5-19L-2.9-21.6 0-19.92 3-21.6 7.6-19 7.18-17.5 3.32-19.4 0-17.43-3.5-19.41-7.06-17.62Z':
+        'M-7 -19L0 -17 7 -19 7 -16 0 -14 -7 -16Z',kit.cuff);
       if(pixels>=22){
-        if(front<-.38){
-          c.scale(Math.max(.62,-front),1);
-          c.fillStyle=kit.digits;c.font='bold 10px Arial,sans-serif';
-          c.textAlign='center';c.textBaseline='middle';c.fillText(String(num),0,-11,10.8);
-        }else if(front>.32){
+        if(front<0)printNumber(c,kit,num,front,across);
+        else if(front>.32){
           path(c,'M1.57-16.6Q3.21-17.62 5-16.6L4.7-14.2 3.28-13.07 1.9-14.2Z','#fbffff');
           path(c,'M2.33-16L4.4-16 4.12-14.64 3.28-14.09 2.55-14.64Z',kit.trim);
         }
@@ -1203,13 +1224,13 @@
       legs[0].fabric+=lower.tone*kits.length*skins.length;
     }
     if(eleven&&pixels<34){
-      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,save,shade);
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,across,save,shade);
       c.restore();return;
     }
     shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     if(!dive)arm(c,arms[0],arms[0].kit||kit,arms[0].skin||skin,gk);
     for(const l of legs)leg(c,l,l.kit||kit,l.skin||skin);
-    shirt(c,hip,neck,kit,front,num);
+    shirt(c,hip,neck,kit,front,across,num);
     if(dive)arm(c,arms[0],arms[0].kit||kit,arms[0].skin||skin,gk);
     arm(c,arms[1],kit,skin,gk);
     const tilt=clamp(.024*(neck.x-hip.x)+.21*bow*dx+.31*dive*home,-.74,.74);
