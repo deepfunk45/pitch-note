@@ -41,7 +41,14 @@
 .five-group.inline-choice strong{font-size:13px;white-space:nowrap}
 .five-group.inline-choice div{flex:1;margin:0;min-width:0}
 .five-group.inline-choice button{font-size:13px;min-height:38px}
-.five-plan{margin-bottom:13px}
+.five-plan{margin-bottom:12px;text-align:left}
+.five-plan small+.five-group.inline-choice{margin-top:8px}
+.five-plan small+.five-group [aria-pressed=true]{color:#075c59;outline-color:#5eb7ad}
+.five-plan small[data-defense-hint]{color:#1e6866}
+.xi-brief{font-size:12px;line-height:1.5;color:#29486b;margin-top:7px;font-weight:650}
+.xi-brief b{color:#144ca9}
+.five-config:has(.five-plan)>.five-group:not(.inline-choice){margin-bottom:9px}
+.five-config:has(.five-plan)>.five-group:first-child{margin-bottom:0}
 .five-plan .five-group.inline-choice{margin-bottom:0}
 .five-plan small{display:block;margin:4px 2px 0;line-height:1.5;font-weight:600;color:#315788;font-size:clamp(11px,1.35vw,13px)}
 .five-plan .five-group button{padding-inline:2px;font-size:clamp(11px,1.4vw,13px)}

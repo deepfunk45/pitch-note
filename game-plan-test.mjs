@@ -9,9 +9,10 @@ const F=Five,P=PitchScale,m=P.unit;
 const key='pitch-note:five:26-27:adult',recordXI=[9,3,2];
 assert.deepEqual(F.plans,[0,1,2]);
 for(const gamePlan of [undefined,null,'2',-1,1.5,3,0,1,2]){
-  storage.set(key,JSON.stringify({gamePlan,recordXI,passFirst:1,tempo:1.45}));
+  storage.set(key,JSON.stringify({gamePlan,defensePlan:gamePlan,recordXI,passFirst:1,tempo:1.45}));
   const cfg=FiveScreen.settings(false);
   assert.equal(cfg.gamePlan,F.plans.includes(gamePlan)?gamePlan:0);
+  assert.equal(cfg.defensePlan,F.plans.includes(gamePlan)?gamePlan:0);
   assert.deepEqual(cfg.recordXI,recordXI);assert.equal(cfg.passFirst,1);assert.equal(cfg.tempo,1.45);
   assert.equal(FiveScreen.settings(true).gamePlan,0);
 }
@@ -21,29 +22,36 @@ globalThis.practice={isKid:course=>course==='kids'};
 globalThis.PlayPad={label:()=>''};
 globalThis.Broadcast={bind(){},options:()=>''};
 for(const kid of [true,false]){
-  const hint={};
+  const hints={'[data-plan-hint]':{},'[data-defense-hint]':{}};
   const main={
     addEventListener(name,listener){if(name==='click')this.click=listener},
-    querySelector(name){assert.equal(name,'[data-plan-hint]');return hint}
+    querySelector(name){assert(hints[name]);return hints[name]}
   };
   const open=mode=>FiveScreen.start(main,kid?'kids':'intro',()=>{},()=>{},mode);
   open();
   assert.equal(main.innerHTML.match(/data-choice="gamePlan"/g).length,3);
   assert.match(main.innerHTML,kid?/はやぜめ/:/カウンター/);
-  const parentNode={};
-  parentNode.children=F.plans.map(value=>({
-    value:String(value),dataset:{choice:'gamePlan'},parentNode,
-    setAttribute(k,v){this[k]=v},hasAttribute:()=>false,closest(){return this}
-  }));
-  for(const plan of [1,2]){
-    const prior=hint.textContent;
-    main.click({target:parentNode.children[plan]});
-    assert(hint.textContent&&hint.textContent!==prior);
-    assert.equal(FiveScreen.settings(kid).gamePlan,plan);
-    for(const b of parentNode.children)assert.equal(b['aria-pressed'],String(+b.value===plan));
+  assert.equal(main.innerHTML.match(/data-choice="defensePlan"/g).length,3);
+  assert.match(main.innerHTML,kid?/まえから/:/ハイプレス/);
+  for(const choice of ['gamePlan','defensePlan']){
+    const hint=hints[choice==='gamePlan'?'[data-plan-hint]':'[data-defense-hint]'];
+    const parentNode={};
+    parentNode.children=F.plans.map(value=>({
+      value:String(value),dataset:{choice},parentNode,
+      setAttribute(k,v){this[k]=v},hasAttribute:()=>false,closest(){return this}
+    }));
+    for(const plan of [1,2]){
+      const prior=hint.textContent;
+      main.click({target:parentNode.children[plan]});
+      assert(hint.textContent&&hint.textContent!==prior);
+      assert.equal(FiveScreen.settings(kid)[choice],plan);
+      for(const b of parentNode.children)assert.equal(b['aria-pressed'],String(+b.value===plan));
+    }
   }
   open('small');assert.doesNotMatch(main.innerHTML,/data-choice="gamePlan"/);
+  assert.doesNotMatch(main.innerHTML,/data-choice="defensePlan"/);
   open();assert.match(main.innerHTML,/data-choice="gamePlan" value="2" aria-pressed="true"/);
+  assert.match(main.innerHTML,/data-choice="defensePlan" value="2" aria-pressed="true"/);
   FiveScreen.dispose();
 }
 assert.deepEqual(FiveScreen.settings(false).recordXI,recordXI);

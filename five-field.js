@@ -260,7 +260,9 @@
           receive=clamp(1-left/.42,0,1);
           watch=Math.atan2(b.y-q.y,b.x-q.x);
         }
-        return {receive,watch,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
+        const marking=s.eleven&&!q.gk&&(s.phase==='play'||s.phase==='replay')&&!s.setPiece&&
+          (s.owner?.team??f?.from?.team)===1-q.team?Math.hypot(q.x-b.x,q.y-b.y)/window.PitchScale.unit:undefined;
+        return {receive,watch,marking,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       },next);

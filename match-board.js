@@ -42,6 +42,44 @@ window.MatchBoard=(()=>{
     }
     return used;
   }
+  // Use the same frozen decisions as the players. Do not rerun the AI
+  // when opening the board, toggling the view or rotating the phone.
+  function assignments(s){
+    const links=[];
+    if(s.phase!=='play'||s.drill||s.kickoffTaker||s.setPiece||s.flight?.restart||
+        (s.flight&&s.flight.kind!=='pass'))return links;
+    if(s.possession===1){
+      s.marking?.lanes.forEach((to,i)=>{
+        if(to&&to!==s.owner)links.push({from:s.teams[0][i],to});
+      });
+    }else if(s.overlap){
+      const {runner:from,target:to,wing}=s.overlap;
+      if(from!==s.owner&&Math.hypot(from.x-to.x,from.y-to.y)>window.PitchScale.unit)
+        links.push({from,to,run:from===wing?'inside':'outside'});
+    }
+    return links;
+  }
+  function instructions(kid,s){
+    const links=assignments(s);
+    if(!links.length)return '';
+    const {run,from}=links[0],number=p=>p.num+(kid?'ばん':'番');
+    const label=run?(kid?'みずいろの やじるし':'水色の矢印'):(kid?'きいろの てんせん':'黄色の点線でマーク');
+    const text=run?number(from)+(run==='inside'?(kid?'が なかへ':'が内側へ'):(kid?'が そとへ':'が外を追い越す')):
+      links.map(({from,to})=>number(from)+(kid?' → あいての ':' → 相手')+number(to)).join('　');
+    return `<div class="xi-brief"><b>${label}</b>　${text}</div>`;
+  }
+  function vectors(s,w,h){
+    return assignments(s).map(({from,to,run})=>{
+      const a=place(from),b=place(to),x=a.x*w/100,y=a.y*h/100,u=b.x*w/100,v=b.y*h/100;
+      const line=`M${x} ${y}L${u} ${v}`;
+      if(!run)return `<path data-mark d="${line}" stroke="#ffe76c" stroke-dasharray="4 3"/>
+        <circle cx="${u}" cy="${v}" r="6.5" stroke="#ffe76c"/>`;
+      const angle=Math.atan2(v-y,u-x),d=Math.min(6,.55*Math.hypot(v-y,u-x));
+      const tip=t=>`${u-d*Math.cos(t)} ${v-d*Math.sin(t)}`;
+      return `<path data-run d="${line} M${tip(angle-.55)}L${u} ${v}L${tip(angle+.55)}"
+        stroke="#8bf5ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }).join('');
+  }
   function fit(modal,s){
     const field=modal.querySelector('.is-snapshot .xi-pitch');
     if(!field)return;
@@ -50,7 +88,7 @@ window.MatchBoard=(()=>{
     const tags=captions(s,w,h);
     const leads=field.querySelector('svg');
     leads.setAttribute('viewBox','0 0 '+w+' '+h);
-    leads.innerHTML=tags.map(({x,y,px,py},i)=>
+    leads.innerHTML=vectors(s,w,h)+tags.map(({x,y,px,py},i)=>
       `<path d="M${px} ${py}L${x} ${y}" stroke="${R.color(i)}"/>
        <circle cx="${px}" cy="${py}" r="4" fill="${R.color(i)}" stroke="#102341"/>`).join('');
     field.querySelectorAll('button').forEach((button,i)=>{
@@ -97,7 +135,7 @@ window.MatchBoard=(()=>{
         <button type="button" data-snapshot="0" aria-pressed="${!live}">${txt('基本配置','きほん')}</button>
         <button type="button" data-snapshot="1" aria-pressed="${live}">${txt('現在の配置','いま')}</button>
       </div><span>${live?txt('橙は相手、白はボール','オレンジが あいて'):txt('右に攻める時は上が左サイド','うえが ひだりサイド')}</span></div>
-      <div class="xi-inspect-grid"><div data-diagram>${board(kid,team,index,live?s:null)}</div>
+      <div class="xi-inspect-grid"><div data-diagram>${board(kid,team,index,live?s:null)}${live?instructions(kid,s):''}</div>
         <div class="xi-notes" aria-live="polite">${detail(kid,index,team[index],true)}
           <button type="button" data-controlled>${txt('操作中の選手へ','じぶんの せんしゅへ')}　${Q.tag(s.user.member,kid)}</button>
         </div></div></div>`;

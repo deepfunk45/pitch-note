@@ -19,6 +19,11 @@ window.Five=(()=>{
   function setPlan(s,plan){
     s.gamePlan=s.eleven&&!s.drill&&plans.includes(plan)?plan:0;
   }
+  function setDefense(s,plan){
+    const next=s.eleven&&!s.drill&&plans.includes(plan)?plan:0;
+    if(next!==s.defensePlan)s.marking=null;
+    s.defensePlan=next;
+  }
   function position(s,p,t,own){
     if(!s.eleven||s.drill||!s.gamePlan||p.team||p.gk||p===s.owner||
         s.setPiece||s.kickoffTaker||s.flight?.restart||s.ballControl?.corner)return t;
@@ -118,7 +123,7 @@ window.Five=(()=>{
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
       goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
-      gamePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
+      gamePlan:0,defensePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     kickoff(s,0);return s;
   }
   function message(s,kind){
@@ -265,6 +270,7 @@ window.Five=(()=>{
     // A switch during this pass is intentional. Preserve it and any run
     // to a tapped point until the next pass, even on a long diagonal.
     const keep=s.eleven&&p.team&&old===1&&!restart&&f?.kind==='pass'&&f.markedBy===s.user;
+    if(old!==p.team||restart){s.marking=null;s.overlap=null}
     s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=null;
     if(!keep){s.target=null;s.switchChoice=null}
     s.think=0;s.choice=null;s.shield=p.feetOnly?.12:restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
@@ -859,6 +865,24 @@ window.Five=(()=>{
       }
       speed=base*(s.dash?1.27:1)*(s.press?1:.89);
     }
+    if(s.eleven&&!s.target&&(s.press||s.contain)&&
+        (s.flight?.kind==='loose'||s.flight?.kind==='pass'&&s.possession===1)){
+      // Stay involved as a pass travels. Close down the reachable
+      // portion of the path, or drop between it and our own goal.
+      const b=s.ball,f=s.flight,m=pitch.unit;
+      const squared=f.vx*f.vx+f.vy*f.vy||1;
+      const along=((p.x-b.x)*f.vx+(p.y-b.y)*f.vy)/squared;
+      const high=b.z>1.35*m||f.vz>3*m;
+      const fall=high?((f.vz||0)+Math.sqrt(Math.max(0,(f.vz||0)**2+19.62*m*(b.z-1.35*m))))/(9.81*m):0;
+      const time=clamp(Math.max(along,fall),.09,f.kind==='loose'?.28:high?.88:.65);
+      const lead=time*(1-time*(f.drag||0)*.5);
+      const bx=b.x+f.vx*lead,by=b.y+f.vy*lead;
+      const angle=Math.atan2(mid-by,left-bx);
+      const offset=s.press?.22:3.25;
+      x=clamp(bx+m*(Math.cos(angle)*offset+v.x*(s.press?1.6:3.6)),left+2,right-2);
+      y=clamp(by+m*(Math.sin(angle)*offset+v.y*(s.press?1.6:3.6)),pitch.top+2,pitch.bottom-2);
+      speed=base*(s.dash?1.27:1)*(s.press?.9:.84);
+    }
     // Running with the ball costs part of the top speed available off it.
     if(s.eleven&&s.owner===p)speed=Math.min(speed,7.25*188/5.9);
     move(p,x,y,speed,dt,s);
@@ -1380,5 +1404,5 @@ window.Five=(()=>{
   }
   // Check the same lead and runner momentum the kick will actually use.
   const throughPoint=(s,receiver,power)=>plan(s,'through',power,{},receiver);
-  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select:choose,change,nextDefender,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
+  return {make,start,advance,tempos,setTempo,plans,setPlan,setDefense,position,select:choose,change,nextDefender,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
 })();
