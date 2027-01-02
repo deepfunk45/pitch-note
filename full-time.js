@@ -171,7 +171,7 @@ window.FullTime=(()=>{
   function wakeMenu(){
     if(window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('pitch-menu-ready'));
   }
-  function markup({s,kid,result,badge,tip,training,gamesLink,format,replay}){
+  function markup({s,kid,result,badge,tip,training,gamesLink,format,replay,archive}){
     const icon=window.Match.icon,txt=(a,b)=>kid?b:a;
     const title=s.abandoned?txt('試合中止','しあい ちゅうし'):(kid?['かった！','ひきわけ','まけたね']:['勝利','引き分け','敗戦'])[result];
     const names=['マリノス','ベイシティ'];
@@ -183,20 +183,22 @@ window.FullTime=(()=>{
     }).join('');
     const story=highlights(s,kid,replay);
     const passes=window.PassBook?.markup(s,kid)||'';
-    const flag=s.abandoned?'STOPPED':'FULL TIME';
+    const flag=archive?'MATCH NOTE':s.abandoned?'STOPPED':'FULL TIME';
     if(s.abandoned)story.note=window.Bookings.abandoned(s,kid);
     const cards=s.cards?.length&&window.Bookings?
       '<section data-ft-view="cards" hidden>'+Bookings.totals(s,kid)+Bookings.list(s,kid)+'</section>':'';
     const matchView=(id,name,path)=>'<button type="button" data-ft-tab="'+id+'" aria-pressed="'+(id==='stats')+'">'+icon(path,17)+name+'</button>';
     // Keep decorative randomness out of the match and replay generators.
-    const confetti=result===0?'<div class="ft-streamers" aria-hidden="true">'+Array.from({length:44},(_,i)=>
+    const confetti=!archive&&result===0?'<div class="ft-streamers" aria-hidden="true">'+Array.from({length:44},(_,i)=>
       '<i style="left:'+(i*37%100)+'%;--delay:'+(i*19%23)/10+'s;--fall:'+(2.4+i%6*.25)+'s;--drift:'+((i*23%39)-19)+'vw"></i>').join('')+'</div>':'';
     return '<div class="ft-scene">'+
       '<div class="ft-lower"><div class="ft-flag">'+flag+'</div>'+score+'<strong>'+txt('試合終了','しあい おわり')+'　'+title+'</strong></div>'+
       '<button type="button" data-ft-skip autofocus>'+txt('結果へ','けっかへ')+icon('arrow',16)+'</button>'+confetti+'</div>'+
       '<div class="ft-report" hidden><div class="ft-sheet">'+
-      '<header>'+(window.matchGround?.()||'')+'<small class="ft-format">'+format+'</small>'+
-      '<div class="ft-kicker"><span>'+flag+'</span></div>'+score+
+      '<header>'+(window.matchGround?.()||'')+
+      (archive?'<div class="note-menu"><button type="button" data-note-return aria-label="'+txt('戦績に戻る','きろくに もどる')+'">'+icon('back',20)+'</button>'+
+        '<span>'+flag+'</span><small>'+format+'</small></div>':
+        '<small class="ft-format">'+format+'</small><div class="ft-kicker"><span>'+flag+'</span></div>')+score+
       '<div class="ft-headline"><h2 id="five-status">'+title+'</h2><p>'+story.note+'</p></div></header>'+
       '<div class="ft-columns"><section class="ft-stats"><div class="ft-tabs" role="group" aria-label="'+format+txt('の振り返り','の ふりかえり')+'">'+
       matchView('stats',txt(passes?'戦況':'試合データ','きろく'),'field')+
@@ -208,14 +210,15 @@ window.FullTime=(()=>{
       (story.count?'<span class="ft-count">'+story.count+'</span>':'')+'</h3>'+
       (story.rows?'<ol>'+story.rows+'</ol>':'<p>'+txt('ゴールやセーブの映像はありません','みられる ばめんは なかったよ')+'</p>')+
       '<div class="ft-tip"><b>'+txt('次のプレーに向けて','つぎの ヒント')+'</b><p>'+tip+'</p>'+training+'</div></section></div>'+
-      '<div class="ft-actions">'+gamesLink+'<button data-five="lobby">'+txt('編成に戻る','チームへ')+'</button>'+
-      '<button data-five="go">'+icon('redo',20)+txt('再戦する','もう いっかい')+'</button></div></div></div>'+
+      '<div class="ft-actions">'+(archive?gamesLink:
+        gamesLink+'<button data-five="lobby">'+txt('編成に戻る','チームへ')+'</button>'+
+        '<button data-five="go">'+icon('redo',20)+txt('再戦する','もう いっかい')+'</button>')+'</div></div></div>'+
       ((replay?.clips.size||replay?.saves?.length)&&window.MatchReplay?.player?
         '<section class="ft-review" hidden><div class="ft-review-top">'+
         '<em>REPLAY</em><h2 id="ft-review-title"></h2>'+
         '<button type="button" data-ft-angle aria-keyshortcuts="C" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="2">'+
         '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4z"/></svg><span></span>'+icon('down',13)+'</button>'+
-        '<button type="button" data-ft-return aria-keyshortcuts="Escape">'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
+        '<button type="button" data-ft-return aria-keyshortcuts="Escape">'+icon('close',18)+txt(archive?'ノートへ':'結果へ','もどる')+'</button></div>'+
         '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('試合のリプレイ','しあいの リプレイ')+'"></canvas></div>'+
         '<div class="ft-review-controls"><button type="button" data-ft-toggle></button>'+
         '<input type="range" min="0" max="1000" value="0" aria-label="'+txt('再生位置','みたい ところ')+'">'+
@@ -223,7 +226,7 @@ window.FullTime=(()=>{
   }
   // One player at a time, on explicit selection. Keep the report mounted
   // so both its scroll position and the scorer list survive each replay.
-  function mountReplay({modal,replay,reduced,signal,kid,root},report,pad){
+  function mountReplay({modal,replay,reduced,signal,kid,root,archive},report,pad){
     const view=modal.querySelector('.ft-review'),find=q=>view.querySelector(q);
     const canvas=find('canvas'),toggle=find('[data-ft-toggle]'),range=find('input');
     const clock=find('.ft-review-controls span'),title=find('#ft-review-title');
@@ -325,7 +328,7 @@ window.FullTime=(()=>{
         camera.hidden=!clip.eleven||!window.MatchWorld;
         camera.disabled=false;
         if(clip.eleven){
-          const live=root.querySelector('.ground canvas')?.dataset;
+          const live=archive||root.querySelector('.ground canvas')?.dataset;
           canvas.dataset.render=live?.world==='fallback'?'2d':live?.render||'auto';
           canvas.dataset.lighting=live?.lighting||'day';
           canvas.dataset.angle='side';
@@ -396,7 +399,7 @@ window.FullTime=(()=>{
       modal.setAttribute('aria-labelledby','five-status');
       modal.removeAttribute('aria-label');
       modal.scrollTop=0;
-      report.querySelector('[data-five="go"]').focus({preventScroll:true});
+      report.querySelector(options.archive?'[data-note-return]':'[data-five="go"]').focus({preventScroll:true});
       wakeMenu();
     }
     function frame(ms){
@@ -422,7 +425,7 @@ window.FullTime=(()=>{
     modal.addEventListener('cancel',reveal,{signal});
     signal.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});
     modal.showModal();
-    if(s.abandoned)reveal();else frame(at);
+    if(s.abandoned||options.archive)reveal();else frame(at);
     return {redraw};
   }
   return {start,stats};

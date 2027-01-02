@@ -200,14 +200,17 @@ window.Club=(()=>{
       }
       const total=field=>games.reduce((sum,row)=>sum+row[field],0);
       const high=Math.max(1,...games.map(game=>game.shots));
-      const row=game=>{
+      const row=(game,order)=>{
         const {size,level,home,away,shots,day}=game;
+        if(!order&&window.MatchNotes?.valid(game))
+          return MatchNotes.lead(game,cfg.history.indexOf(game),kid,icon,levelName(level,kid));
         const date=new Date(day*86400000),i=resultIndex(game);
-        return `<li><time>${date.getUTCMonth()+1}/${date.getUTCDate()}</time>
+        const detail=window.MatchNotes?.link(game,cfg.history.indexOf(game),kid,icon)||'';
+        return `<li${detail?' class="has-note"':''}><time>${date.getUTCMonth()+1}/${date.getUTCDate()}</time>
           <span class="log-format">${format(size,kid)}</span><span class="log-level">${levelName(level,kid)}</span>
           <span class="log-result">${window.FiveScreen.badge(0)}<strong>${home} – ${away}</strong>${window.FiveScreen.badge(1)}</span>
           <b class="${resultClass(i)}">${outcome(kid,i)}</b>
-          <span class="log-shots">シュート ${shots}${txt('本','ほん')}<i style="--taken:${100*shots/high}%"></i></span></li>`;
+          <span class="log-shots">シュート ${shots}${txt('本','ほん')}<i style="--taken:${100*shots/high}%"></i></span>${detail}</li>`;
       };
       return `<div class="log-totals" role="status"><strong>${games.length}${txt('試合','しあい')}</strong>
         <span>${txt('得点','とった てん')} <b>${total('home')}</b></span>
@@ -238,6 +241,7 @@ window.Club=(()=>{
       // Keep Back as a single return to the home screen.
       try{window.history?.replaceState(null,'','#records/'+course+(n?'/'+n:''))}catch{}
     });
+    window.MatchNotes?.mount(main,cfg.history,course,kid,icon);
     if(retain)filters[options.indexOf(active)]?.focus({preventScroll:true});
   }
 

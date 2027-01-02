@@ -287,7 +287,19 @@ window.FiveScreen=(()=>{
         const {history,record,recordXI}=settings(kid);
         Object.assign(cfg,{history,record,recordXI});
       }
-      if(!store(kid,cfg))notify(txt('この画面では記録は一時的です','きろくが のこらないよ'))
+      let stored=store(kid,cfg);
+      if(!stored&&finished&&cfg.history[0]?.note){
+        // An optional note can exceed the remaining quota. Retry the
+        // original score format before keeping the result in memory only.
+        const [{note,...score},...older]=cfg.history;
+        const light={...cfg,history:[score,...older]};
+        if(store(kid,light)){
+          stored=true;cfg.history=light.history;
+          notify(txt('容量不足のため、今回は結果のみ保存しました','こんかいは けっかだけ のこしたよ'));
+        }else memory.set(key(kid),cfg);
+      }
+      if(!stored)notify(txt('この画面では記録は一時的です','きろくが のこらないよ'));
+      return stored;
     }
     const tag=p=>Q.tag(p,kid);
     const members=()=>eleven?B.lineup(kid):cfg.nums.map(n=>Q.byNum.get(n));
@@ -835,10 +847,14 @@ window.FiveScreen=(()=>{
           if(s.abandoned)Match.stopWhistle();
           else{
             const fresh=settings(kid);
-            cfg.history=[{size:eleven?11:5,level:cfg.level,home:s.score[0],away:s.score[1],
-              shots:s.stats[0].shots,day:window.practice.today()},...fresh.history.slice(0,9)];
+            const row={size:eleven?11:5,level:cfg.level,home:s.score[0],away:s.score[1],
+              shots:s.stats[0].shots,day:window.practice.today()};
+            if(window.MatchNotes)row.note=MatchNotes.capture(s,id,cfg);
+            cfg.history=[row,...fresh.history.slice(0,9)];
             cfg.record=fresh.record;cfg.recordXI=fresh.recordXI;
-            cfg[eleven?'recordXI':'record'][result]++;save(true);note('match',-1);
+            cfg[eleven?'recordXI':'record'][result]++;
+            if(save(true))window.MatchNotes?.save(kid,cfg.history,replay);
+            note('match',-1);
             Match.finalCrowd(rec,result);
           }
           const training='<a href="#play/'+course+'/'+id+'">'+icon('controller',18)+Playbook.drills[id-1].title[+kid]+icon('arrow',15)+'</a>';

@@ -60,7 +60,9 @@
     // A long goal list has its own scroll position. Its clipped rows can
     // share screen coordinates with the training and rematch controls.
     const actions=[],tabs=[],content=[];
+    const back=root.querySelector('[data-note-return]');
     for(const el of options){
+      if(el===back)continue;
       if(el.closest('.ft-actions'))actions.push(el);
       else if(el.matches('[data-ft-tab]'))tabs.push(el);
       else content.push(el);
@@ -68,9 +70,10 @@
     const go=origin(root),screen=root.closest('.ft-screen');
     const selected=tabs.find(el=>el.getAttribute('aria-pressed')==='true')||tabs[0];
     const up=way==='up',down=way==='down',sign=up||way==='left'?-1:1;
+    if(from===back)return sign>0?selected||go:back;
     if(down&&!inView(from,screen))return selected||content[0]||go;
     if(tabs.includes(from)){
-      if(up){screen.scrollTop=0;return}
+      if(up){screen.scrollTop=0;return back||undefined}
       if(down)return content[0]||go;
       return tabs[tabs.indexOf(from)+sign]||(sign>0?content[0]:null)||from;
     }

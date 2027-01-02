@@ -69,15 +69,24 @@ window.GroundMotion=(()=>{
   }
   function prepare(a,p,aim,bx,bz,height){
     const side=p.team?-1:1,dx=(aim.x-p.x)/m-bx,dz=(aim.y-p.y)/m-bz;
-    const forward=aim.kind==='shoot'?side*max(6/m,side*dx):dx;
+    const shot=aim.kind==='shoot';
+    const forward=shot?side*max(6/m,side*dx):dx;
     const angle=atan2(dz,forward);
     const flank=bz*cos(angle)-bx*sin(angle);
+    // Keep the standing leg when an aiming adjustment changes the
+    // direction of the swing partway through the same shot.
+    const sameShot=shot&&a?.mode==='set'&&a.kind==='shoot'&&a.relax<.067;
     a=track(p,a,'set');
     a.x=bx;a.z=bz;a.height=height;a.aim=angle;
-    if(!a.side||a.age<.083||abs(flank)>.13){
+    if(!sameShot&&(shot||!a.side||a.age<.083||abs(flank)>.13)){
       const left=hypot(bx-p.leftToeX,bz-p.leftToeZ,height-p.leftLift);
       const right=hypot(bx-p.rightToeX,bz-p.rightToeZ,height-p.rightLift);
-      const tap=aim.kind==='pass'&&p.plantSpeed>.33&&a.age<.047&&abs(left-right)>.236&&abs(flank)<.35;
+      // Favour the instep already near a central ball at running pace.
+      // Allow more room if the runner is crossing the line of the shot.
+      const crossing=shot&&flank*sin(p.plantHeading-angle)<0;
+      const centre=min(.18,p.plantSpeed*(crossing?.44:.14));
+      const tap=abs(left-right)>.236&&(shot?abs(flank)<centre:
+        aim.kind==='pass'&&p.plantSpeed>.33&&a.age<.047&&abs(flank)<.35);
       const side=tap?left<right?-1:1:flank<0?-1:1;
       if(side!==a.side)a.locked=false;
       a.side=side;
@@ -174,14 +183,17 @@ window.GroundMotion=(()=>{
   function plant(a,p,x,z,eta){
     const {face,side,brace}=a;
     const c=cos(face),s=sin(face);
-    const lead=clamp(eta-.061,0,.132);
+    // The runner is still moving over the approach step. Set down a
+    // little ahead of the hips, then roll over the same front stud.
+    const loading=a.mode==='set'&&a.kind==='shoot';
+    const lead=loading?min(.072,.238*m/max(1,hypot(p.vx,p.vy))):clamp(eta-.061,0,.132);
     const v=p.plantSpeed;
     const reach=hypot(a.x,a.z);
     const ahead=.084+.092*v+.066*ease((reach-.64)/.33);
     const wide=side*(.183+.045*a.lunge);
     const tx=x+p.vx/m*lead+ahead*c+wide*s;
     const tz=z+p.vy/m*lead+ahead*s-wide*c;
-    if(!a.locked||eta>.105){
+    if(!a.locked||eta>.105||loading&&a.age<.093){
       boot(brace,tx,.081,tz,face-.13*side,0);
       a.locked=eta<=.105;
     }
@@ -282,7 +294,8 @@ window.GroundMotion=(()=>{
       if(kick){
         const phase=clamp(t/(shot?.142:chip?.15:.132));
         const burst=1-(1-phase)**2;
-        const u=shot||chip?burst:mix(burst,ease(phase),.6);
+        const u=shot?mix(burst,ease(phase),a.cushion*.92*ease((.74-phase)/.68)):
+          chip?burst:mix(burst,ease(phase),.6);
         const sweep=sin(PI*phase);
         const open=turn(a.origin,a.aim);
         const axis=yaw(a.origin,a.aim,.82-.68*a.hook);
@@ -302,14 +315,15 @@ window.GroundMotion=(()=>{
       }else{
         touch(a,x,z,near,set?a.kind:null);
         if(set){
-          // A controller can release the charge at any point. Let the
-          // heel recoil first and approach the ball as the wind-up peaks.
+          // The controller can release the charge at any point.
           const wind=sin(PI*ease(t/.282))*(1-.67*speed)*(1-.92*ease((power-.36)/.44));
-          const pull=(.096+.387*wind)*drive;
+          // Curl the heel and flex the knee for the backswing while
+          // keeping the instep close enough for a sudden release.
+          const pull=(shot?.088+.127*wind:.096+.387*wind)*drive;
           a.target.x-=pull*cos(a.aim);a.target.z-=pull*sin(a.aim);
-          a.target.y+=pull*(.18+.43*wind);
-          a.target.tilt-=.34*wind;
-          swing=max(load,ease((t+.018)/.105)*(1-.31*drive));
+          a.target.y+=shot?.017+.078*wind:pull*(.18+.43*wind);
+          a.target.tilt-=(shot?.52:.34)*wind;
+          swing=max(load,ease((t+.018)/.105)*(shot?.94:1-.31*drive));
         }else if(press){
           const stretch=min(1,1.01/max(1,reach));
           a.target.x=x+(a.target.x-x)*stretch;
@@ -321,6 +335,11 @@ window.GroundMotion=(()=>{
       plant(a,p,x,z,eta);
       const stride=hypot(a.brace.x-x-tip*cos(a.brace.yaw),a.brace.z-z-tip*sin(a.brace.yaw));
       let release=ease((stride-.355)/.267);
+      if(set&&shot){
+        const behind=(x-a.brace.x)*cos(a.brace.yaw)+(z-a.brace.z)*sin(a.brace.yaw)+tip;
+        a.brace.tilt=-.68*ease((behind-.18)/.3);
+        release=ease((stride-.492)/.148);
+      }
       if(kick&&a.pin){
         // Push off the stud as the body runs past. Lifting the heel lets
         // the ankle advance without immediately dragging the support.
@@ -329,7 +348,7 @@ window.GroundMotion=(()=>{
       }
       if(set&&release>.18)a.locked=false;
       if(meet)standing=ease((.331-eta)/.214);
-      else if(set)standing=ease(t/.143);
+      else if(set)standing=ease(t/(shot?.098:.143));
       else if(press)standing=max(a.ready,ease(pressAge/.11));
       else standing=1-ease((t-.105)/.19);
       standing*=1-release;
@@ -345,11 +364,12 @@ window.GroundMotion=(()=>{
     const play=p.strike;
     if(!window.PlayerRig?.initialized||!usable(p)||play.height>.38)return;
     const before=run.get(p);
-    const redirect=before&&(before.mode==='meet'||before.mode==='trap'||before.mode==='set')&&before.pose.w>.73;
+    const loaded=before?.mode==='set'&&play.kind==='shoot'&&before.kind==='shoot';
+    const redirect=before&&(before.mode==='meet'||before.mode==='trap'||before.mode==='set')&&before.pose.w>(loaded?.22:.73);
     const a=track(p,before,'kick');
     a.kind=play.kind;a.power=play.power;
-    // A first-time redirection or a fully charged kick keeps the prepared
-    // instep. Tiny changes in bearing must not switch the standing leg.
+    // Once the weight transfers, carry the same instep through impact
+    // even if the runner aims for the other post at the last instant.
     if(!redirect)a.side=play.side;
     a.x=play.x;a.z=play.y;a.height=play.height;
     a.sweep=a.pose.arm||0;
@@ -374,6 +394,12 @@ window.GroundMotion=(()=>{
       }
     }
     const support=a.side>0?a.left:a.right;
+    if(a.kind==='shoot'){
+      // A hurried swing has already covered more distance at contact.
+      // Let the ankle absorb the hit before the leg follows through.
+      const foot=a.side>0?a.right:a.left;
+      a.cushion=ease((hypot(a.target.x-foot.x,a.target.z-foot.z,a.target.y-foot.y)-.086)/.105);
+    }
     a.pin=support.y<.0085&&hypot(support.x-x,support.z-z)<.63;
     if(a.pin){Object.assign(a.brace,support);a.locked=true}
     a.hook=a.kind==='pass'||a.kind==='through'?ease((abs(turn(impact,a.aim))-2.1)/.69):0;

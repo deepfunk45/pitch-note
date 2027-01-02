@@ -1,0 +1,105 @@
+/* The original ten score lines still work when replay storage is unavailable. */
+.pn-fixtures .has-note{grid-template-columns:.6fr .8fr .9fr 1.6fr auto 1.45fr auto;gap:clamp(10px,1.6vw,22px)}
+.pn-fixtures [data-recall]{
+  border-radius:9px;min-height:44px;font-size:13px;background:#123550;color:var(--mint);
+  display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 12px;
+  border:1px solid #275071;white-space:nowrap
+}
+.pn-fixtures [data-recall][aria-busy]{opacity:.68;cursor:progress}
+.pn-fixtures [data-recall]:hover{background:#164563}
+.pn-fixtures .notes-storage{margin:8px 0 0;color:var(--soft);font-size:13px}
+body:has(dialog.note-recall[open]){overflow:hidden}
+dialog.five-panel.note-recall.ft-screen{background:#07172d}
+.note-recall .ft-scene{display:none}
+.note-recall .ft-sheet .ft-actions{justify-content:space-between}
+.note-recall .ft-sheet .ft-actions [data-five=go]{margin:0;padding-inline:18px}
+.note-recall .ft-sheet .ft-actions [data-five=lobby]{display:flex;align-items:center;gap:6px;justify-content:center}
+@media(max-width:910px){
+  .pn-fixtures .has-note{grid-template-columns:auto auto auto 1fr auto auto}
+  .pn-fixtures .has-note .log-shots{display:none}
+}
+@media(max-width:690px){
+  .pn-fixtures .has-note{
+    grid-template-columns:auto 1fr auto auto;grid-template-areas:"date format score result" "level level shots note";
+    padding:10px 4px;gap:4px 8px
+  }
+  .pn-fixtures .has-note time{grid-area:date}
+  .pn-fixtures .has-note .log-format{grid-area:format}
+  .pn-fixtures .has-note .log-level{grid-area:level}
+  .pn-fixtures .has-note .log-result{grid-area:score}
+  .pn-fixtures .has-note>b{grid-area:result;justify-self:end}
+  .pn-fixtures .has-note .log-shots{grid-area:shots;display:flex}
+  .pn-fixtures .has-note [data-recall]{grid-area:note;padding:5px 8px;gap:3px}
+  .pn-fixtures .has-note [data-recall]>svg:first-child{display:none}
+  .note-recall .ft-sheet .ft-actions>*{grid-area:auto;margin:0;min-height:44px}
+}
+@media(max-width:400px){
+  .pn-fixtures li .log-result .five-badge{display:none}
+  .pn-fixtures .has-note .log-shots{font-size:11px}
+  .pn-fixtures .has-note .log-shots i{display:none}
+  .pn-fixtures .has-note{gap:4px}
+  .pn-fixtures .has-note [data-recall]{font-size:12px}
+  .note-recall .ft-sheet .ft-actions [data-five=go]{padding-inline:6px}
+}
+
+/* The newest match within the active format is the entry to its notes. */
+.pn-fixtures .note-lead{display:block;padding:0;margin:12px 0;border:0}
+.pn-fixtures .note-lead [data-recall]{
+  width:100%;display:flex;justify-content:space-between;text-align:left;overflow:hidden;
+  gap:14px;isolation:isolate;position:relative;padding:16px clamp(18px,3vw,36px);
+  background:#10365e;color:white;border:1px solid #355e85;border-radius:14px;white-space:normal
+}
+.pn-fixtures .note-lead [data-recall]:before{
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(117deg,#0b2c56 31%,#154674 31%,#174776 46%,#145574 46%,#063e54);
+}
+.note-summary{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:8px}
+.pn-fixtures li .note-caption{font-size:14px;color:#cfe3ff;font-weight:700}
+.note-final,.note-stat,.note-read{display:flex;align-items:center}
+.pn-fixtures li .note-final{color:white}
+.note-final{gap:12px;font:900 clamp(25px,3vw,40px)/1.15 Arial,sans-serif;letter-spacing:-.04em}
+.note-final .five-badge{width:30px;height:34px}
+.note-final em{font:800 13px/1.4 system-ui,sans-serif;letter-spacing:0;color:var(--mint)}
+.pn-fixtures li .note-stat{font-size:14px;font-weight:600;color:#e0f2ff;flex-wrap:wrap;gap:3px 12px}
+.note-stat b{font-weight:inherit;white-space:nowrap}
+.pn-fixtures li .note-read{color:var(--mint)}
+.note-read{gap:10px;min-height:34px;color:var(--mint);font-size:16px;font-weight:800}
+.pn-fixtures .note-map{display:block;width:min(39%,242px);flex:none;border-radius:8px;transform:rotate(-4deg);box-shadow:0 6px 20px #06142a55}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .note-lead .note-map{transition:transform .2s ease-out}
+  .note-lead [data-recall]:hover .note-map{transform:rotate(-1deg) scale(1.045)}
+}
+.note-recall .ft-sheet header{padding-top:0}
+.note-menu{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:8px 16px}
+.note-menu button{
+  border:1px solid #7ba1c9a6;justify-self:start;min-width:44px;height:44px;padding:0;
+  display:grid;place-items:center;color:white;border-radius:50%;background:#0e264ac9
+}
+.note-menu button:hover{background:#245485}
+.note-menu span{font:italic 900 clamp(21px,3vw,38px)/1 Arial,sans-serif;color:var(--accent);letter-spacing:.09em;white-space:nowrap}
+.note-menu small{justify-self:end;color:#e3efff;font-size:14px;font-weight:800}
+@media(max-width:600px){
+  .pn-fixtures .note-lead [data-recall]{padding:14px;gap:8px}
+  .note-summary{gap:6px}
+  .pn-fixtures li :is(.note-caption,.note-stat){font-size:12px}
+  .note-final{font-size:25px;gap:7px}
+  .note-final .five-badge{width:21px;height:24px}
+  .note-read{font-size:14px;min-height:26px}
+  .note-menu{display:flex;justify-content:space-between;padding:6px 10px}
+  .note-menu small{font-size:12px}
+  .note-menu span{font-size:18px;letter-spacing:.035em}
+}
+@media(max-width:390px){
+  .note-menu{gap:5px;padding:4px 7px}
+  .note-menu span{font-size:16px}
+  .note-menu small{font-size:11px}
+  .note-final{gap:5px;font-size:22px}
+  .note-final em{font-size:12px}
+  .pn-fixtures .note-lead [data-recall]{padding:11px}
+  .pn-fixtures .note-map{width:35%}
+}
+@media(max-height:500px){
+  .note-menu{padding-block:3px}
+  .note-menu span{font-size:19px}
+  .note-recall .ft-sheet .ft-actions{padding-block:8px}
+}
