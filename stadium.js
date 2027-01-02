@@ -1,7 +1,8 @@
 // Surface art is cached by the two match renderers. Every marking and post is
 // in simulation coordinates. Camera perspective is applied to the whole layer.
-window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=false){
+window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=false,lighting='day'){
   const pitch=eleven?window.PitchScale:null;
+  const evening=eleven&&lighting==='evening',night=eleven&&lighting==='night';
   const left=-150,width=1300,top=pitch?.top??82,bottom=pitch?.bottom??606;
   const mid=pitch?.mid??344,goal=pitch?.right??915,tau=Math.PI*2;
   let seed=74011;
@@ -120,10 +121,20 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     const layer=surface(650,364)?.getContext('2d')||c;
     if(layer!==c){layer.scale(.5,.5);layer.translate(-left,0)}
     const pool=(...args)=>softLight(layer,...args);
-    pool(233,303,348,272,'#d9ee8723','#dddd8612','#d6f4ab00');
-    pool(770,349,327,302,'#f1ee8f20','#e7ee8511','#fff4b100');
-    pool(501,433,410,298,'#aada6d16','#cadf5c00');
-    pool(484,137,622,192,'#87dcca24','#89dcd500');
+    if(night){
+      // Four broad, overlapping pools from the two floodlight banks.
+      for(const end of [-1,1])for(const side of [-1,1])
+        pool(500+end*25*pitch.unit,mid+side*16*pitch.unit,322,242,'#a3f8a929','#92efca16','#6faacf00');
+      pool(500,mid,332,246,'#10364120','#12445500');
+    }else if(evening){
+      pool(311,214,491,318,'#ffcd7c21','#fac16b0c','#ffd78e00');
+      pool(795,419,429,335,'#ffe0a21e','#ffdb790f','#fcca9200');
+    }else{
+      pool(233,303,348,272,'#d9ee8723','#dddd8612','#d6f4ab00');
+      pool(770,349,327,302,'#f1ee8f20','#e7ee8511','#fff4b100');
+      pool(501,433,410,298,'#aada6d16','#cadf5c00');
+      pool(484,137,622,192,'#87dcca24','#89dcd500');
+    }
     pool(goal,mid,199,453,'#0c373127','#00262800');
     if(full||eleven)pool(1000-goal,mid,199,453,'#0c373127','#00262800');
     for(let i=0;i<80;i++)pool(40+rand()*920,35+rand()*620,16+rand()*55,8+rand()*34,
@@ -132,13 +143,16 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
   }
   function matchLawn(){
     const u=pitch.unit;
-    box(left,-100,width,825,gradient(0,20,0,674,'#155448','#17673e','#207840','#287840','#124e3f'));
+    const ground=night?['#0b3936','#125634','#166038','#155937','#0a3933']:
+      evening?['#3d692f','#497730','#45782e','#4f792e','#376737']:
+        ['#155448','#17673e','#207840','#287840','#124e3f'];
+    box(left,-100,width,825,gradient(0,20,0,674,...ground));
     // Six 6 m bands from halfway, then three 5.5 m bands meeting the
     // penalty area and the goal area. Carry the pattern onto the apron.
     const edge=i=>500+Math.sign(i)*(Math.min(6,Math.abs(i))*6+Math.max(0,Math.abs(i)-6)*5.5)*u;
     for(let i=-14;i<14;i++){
       const x=edge(i),w=edge(i+1)-x;
-      box(x,0,w,700,i%2?'#07382f27':'#cfe87a1e');
+      box(x,0,w,700,night?(i%2?'#001d3623':'#94d28821'):i%2?'#07382f27':'#cfe87a1e');
       for(let j=0;j<4;j++){
         const track=x+j*w/4;
         box(track,0,.8,700,'#11371d0a');
@@ -185,7 +199,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
   // players; the ground painter only owns the white markings.
   function matchMarkings(){
     const {unit:u,halfGoal,halfLine}=pitch,centre=(pitch.left+goal)/2;
-    const chalk='#f9fff3f5',radius=9.15*u,penalty=goal-11*u;
+    const chalk=night?'#eaf9ffff':evening?'#fff6dcf7':'#f9fff3f5',radius=9.15*u,penalty=goal-11*u;
     const corner=u,arc=Math.acos((16.5-11)/9.15);
     c.lineWidth=halfLine*2;c.lineCap='butt';c.strokeStyle=chalk;c.lineJoin='miter';
     c.beginPath();c.moveTo(pitch.left,top);c.lineTo(goal,top);c.lineTo(goal,bottom);
@@ -320,7 +334,10 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
   // Keep the sunlight pointing the same way at both ends of the pitch.
   function goalShadow(reverse){
     const a=mid-pitch.halfGoal,b=mid+pitch.halfGoal,d=pitch.netDepth;
-    const sx=pitch.goalHeight*.41*(reverse?-1:1),sy=pitch.goalHeight*.21;
+    const spotOnPitch={x:reverse?pitch.left:goal,y:mid};
+    const roof=window.drawStadium.roof,light=roof.cast(spotOnPitch,lighting);
+    const sx=pitch.goalHeight*(light?.x??.41)*(reverse?-1:1),sy=pitch.goalHeight*(light?.y??.21);
+    if(light){c.save();c.globalAlpha*=1-.82*roof.shade(spotOnPitch,lighting)}
     const x=goal+sx,rear=x+.78*d;
     plane([goal,a,x,a+sy,rear,a+sy,rear,b+sy,x,b+sy,goal,b],'#12232129');
     box(goal,a,d,b-a,gradient(goal,0,goal+d,0,'#23352006','#192e2845'));
@@ -334,6 +351,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     }
     stroke([x,a+sy,x,b+sy],'#07152867',1.1);
     stroke([goal+d,a,goal+d,b],'#0617235e',.72);
+    if(light)c.restore();
   }
   function sidelineCrew(x,y,reverse,angle){
     const tint=pick(['#4e6790','#874f62','#795678']),sun=reverse?-1:1;
@@ -559,9 +577,15 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       }
     }
     box(front,rail,155,690,gradient(front,0,front+127,0,'#0815315f','#07173380','#021029c0'));
+    if(night)box(front,rail,155,690,'#010e365d');
+    if(evening)box(front,rail,155,690,reverse?'#0d244844':'#f7ab582b');
     for(let y=rail+21;y<632;y+=62.1){
       for(let k=0;k<6;k++)box(front+53.5,y+k*5,1.38,3.9,'#cbe7ff');
       wash(front+52,y+13,6,28,'#60b4ff57','#639cef00');
+      if(night){
+        wash(front+54,y+13,29,34,'#84baff57','#54bcff00');
+        wash(front+113,y-9,15,23,'#ffc46564','#ffb96800');
+      }
     }
     // The low steel rail fronts a concrete service aisle. Keep stewards
     // and camera equipment on the apron, clear of the live goal area.
@@ -602,8 +626,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     cameraRig(back-11,mid+(reverse?-4:7),reverse);
     cameraRig(back-11,top+24,reverse);
   }
-  function matchPerimeter(){
-    const u=pitch.unit,rail=top-u*5,back=goal+u*7;
+  function daylight(rail){
     // The roof leaves the central play in the sun.
     box(left,rail,width,117,gradient(0,rail,0,rail+117,'#0c254962','#0b284114','#10344e00'));
     box(left,480,width,245,gradient(0,480,0,680,'#0b355000','#0c244925','#0a214b70'));
@@ -625,6 +648,27 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       }
     }
     roof(north,1);roof(south,-1);
+  }
+  function matchPerimeter(){
+    const u=pitch.unit,rail=top-u*5,back=goal+u*7;
+    if(evening){
+      // Project the raised centre and curved corner of the canopy onto
+      // the lawn in metres. Adjacent contours soften the cut at low zoom.
+      const e=window.drawStadium.roof.evening;
+      c.save();c.translate(500,mid);c.scale(u,u);
+      for(const [blur,color] of [[1,'#062a481d'],[.52,'#0429472b'],[0,'#032b4c55'],[-.52,'#002c5429'],[-1,'#0a385318']]){
+        c.beginPath();c.moveTo(-84,-49);c.lineTo(84,-49);
+        for(let x=84;x>e.x;x-=1.25)c.lineTo(x,e.top(x)+blur);
+        c.arc(e.x,e.y,e.r-blur,-Math.PI*.5,-Math.PI,true);
+        for(let y=e.y;y<=50;y+=1.25)c.lineTo(e.left(y)+blur,y);
+        c.lineTo(-84,50);c.closePath();c.fillStyle=color;c.fill();
+      }
+      c.restore();
+    }else if(night){
+      box(left,rail,width,76,gradient(0,rail,0,rail+76,'#103d718d','#10244121','#001a3a00'));
+      box(left,bottom-21,width,84,gradient(0,bottom-21,0,bottom+63,'#05214400','#03163265','#052652ee'));
+      both(()=>box(goal-21,rail,98,690,gradient(goal-21,0,goal+8*u,0,'#00245700','#0417344d','#1551859c')));
+    }else daylight(rail);
     box(left,rail,width,8,gradient(0,rail,0,rail+8,'#03131c72','#00122400'));
     // Keep chalk legible in shade, with the same painted width everywhere.
     matchMarkings();
@@ -646,7 +690,8 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       const projected=window.Broadcast?.project({x,y});
       const head=projected?window.Broadcast.ground(projected.x,projected.y-h*projected.k):{x,y:y-h};
       const d=x===goal?1:-1,w=.52*u*d;
-      stroke([x,y,x+h*.41,y+h*.205],'#0a192e83',.5);
+      const light=window.drawStadium.roof.cast({x,y},lighting);
+      stroke([x,y,x+h*(light?.x??.41),y+h*(light?.y??.205)],night?'#0a192e57':'#0a192e83',.5);
       stroke([x,y,head.x,head.y],'#10213499',.75);
       stroke([x,y,head.x,head.y],'#fffdf3',.42);
       plane([head.x,head.y,head.x+w,head.y+u*.14,head.x,head.y+u*.37],'#ffd654');
@@ -785,12 +830,21 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       for(let y=high;y<deck-20;y+=5)box(x-10,y,20,1.35,'#768997');
     }
     box(0,high,w,44-high,gradient(0,high,0,44,'#03122dbb','#0a123d8c','#13243a54'));
+    if(night)box(0,high,w,44-high,gradient(0,high,0,44,'#000d28a1','#00133e7e','#08153243'));
+    else if(evening)box(0,high,w,44-high,gradient(0,0,w,0,'#12213a76','#0a1f3c5b','#ffae622d'));
     // Cantilevered gallery, glass barrier and the strip of downlights.
     box(0,deck-22,w,27,gradient(0,deck-22,0,deck+5,'#5784ad','#05203e','#030d1e','#050b18'));
     box(0,deck-23,w,1.5,'#bbcbd4');
     box(0,deck-20,w,2.5,'#193da9');
     box(0,deck-13,w,6,'#102e5c');
     box(0,deck-6,w,.82,'#5d7695');
+    if(evening||night){
+      for(let x=0;x<w;x+=13){
+        const warm=(x/13)%7!==0;
+        box(x+1,deck-19,11,10,gradient(0,deck-19,0,deck-9,
+          warm?'#fae0ac':'#c4ebff',warm?'#aa7859':'#5483a8','#152745'));
+      }
+    }
     for(let x=0;x<=w;x+=span){
       // High glass panels between the upper deck and overhang.
       for(let j=-4;j<4;j++)box(x+32*j,deck-35,1.7,14,'#738b9f');
@@ -808,6 +862,10 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
         for(let j=-3;j<=3;j++)box(dx+j*8-3,deck-4,6,2.65,'#f6fdff');
         wash(dx,deck-3,53,9,'#ccefff87','#76def53f','#67a8f900');
         wash(dx,deck+8,74,23,'#adcfff32','#a7deff00');
+        if(night){
+          wash(dx,deck-3,68,16,'#d0eaff94','#89ddff36','#60a3ff00');
+          wash(dx,deck+41,97,99,'#8cc2ff3c','#91c4ff00');
+        }
       }
     }
     // Overlapping panels vary in depth at each rail. Scarves have the club
@@ -861,7 +919,26 @@ window.drawStadium.corners=function corners(c,t){
 window.drawStadium.roof={
   north:x=>116+.00031*(x-605)**2-.066*(x-605),
   south:x=>610-.00032*(x-465)**2+.027*(x-465),
-  shade({x,y}){
+  // Ground slope per metre of elevation. The floodlight bank is the
+  // same weighted row used by the mobile night renderer in 3D.
+  cast({x,y},lighting){
+    if(lighting==='evening')return {x:1.856,y:.777};
+    if(lighting!=='night')return null;
+    const g=window.PitchScale;
+    return {x:(.34*(x-500)/g.unit+9)/23,y:((y-g.mid)/g.unit+44)/23};
+  },
+  evening:{
+    x:1.856*21.9-46,y:.777*21.9-27,r:18.05,
+    left(y){return this.x-this.r+1.856*1.66*Math.max(0,1-((y-this.y-27)/27)**2)**2},
+    top(x){return this.y-this.r+.777*3.62*Math.max(0,1-((x-this.x-46)/46)**2)**2}
+  },
+  shade({x,y},lighting){
+    if(lighting==='night')return .53;
+    if(lighting==='evening'){
+      const e=this.evening,g=window.PitchScale,u=(x-500)/g.unit,v=(y-g.mid)/g.unit;
+      const d=u>=e.x?e.top(u)-v:v>=e.y?e.left(v)-u:Math.hypot(u-e.x,v-e.y)-e.r;
+      return Math.max(0,Math.min(1,.5+d/2.1));
+    }
     const d=Math.max(this.north(x)-y,y-this.south(x));
     return Math.max(0,Math.min(1,.5+d/9));
   }

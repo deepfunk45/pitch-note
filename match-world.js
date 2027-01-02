@@ -33,9 +33,11 @@ window.MatchWorld=(()=>{
     }
     return fieldAssets;
   }
-  function compile(gl){
+  const atmosphere=3,timeOfDay=name=>name==='night'?2:name==='evening'?1:0;
+  function compile(gl,mode){
     const program=gl.createProgram();
-    for(const [type,src] of [[gl.VERTEX_SHADER,MatchShaders.vertex],[gl.FRAGMENT_SHADER,MatchShaders.fragment]]){
+    const source=mode===atmosphere?MatchShaders.atmosphere:mode?MatchShaders.source(mode):MatchShaders;
+    for(const [type,src] of [[gl.VERTEX_SHADER,source.vertex],[gl.FRAGMENT_SHADER,source.fragment]]){
       const shader=gl.createShader(type);
       gl.shaderSource(shader,src);
       gl.compileShader(shader);
@@ -46,13 +48,9 @@ window.MatchWorld=(()=>{
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
     return program;
   }
-  function pipeline(gl){
-    const program=compile(gl);
-    gl.useProgram(program);
-    const uniform={};
-    for(const k of ['eye','forward','up','right','sun','lens','depth','sphere','spin','seconds','reaction',
-      'layer','shadow','netSide','waves[0]','atlas','fibre'])uniform[k]=gl.getUniformLocation(program,k);
-    const release=[()=>gl.deleteProgram(program)];
+  function pipeline(gl,initial){
+    const release=[],programs=[];
+    let uniform,current;
     function texture(n,source){
       const tex=gl.createTexture();
       gl.activeTexture(gl.TEXTURE0+n);
@@ -144,21 +142,44 @@ window.MatchWorld=(()=>{
     }
     const a=resources();
     texture(0,a.noise);texture(1,a.bowl?.texture);
-    gl.uniform1i(uniform.fibre,0);gl.uniform1i(uniform.atlas,1);
     const turf=mesh(a.field),goal=mesh(a.frames),nets=mesh(a.nets),ball=mesh(a.ball),players=mesh();
     const stands=(a.bowl?.groups||[]).map(standMesh);
-    gl.uniform3f(uniform.sun,-.464,.797,-.387);
+    const lamps=a.bowl?.lamps;
+    function lights(mode){
+      if(current===mode)return;
+      if(programs[mode]){
+        gl.useProgram(programs[mode].program);
+        uniform=programs[mode].uniform;current=mode;return;
+      }
+      const program=compile(gl,mode);
+      gl.useProgram(program);uniform={};
+      for(const k of ['eye','forward','up','right','sun','lens','depth','sphere','spin','seconds','reaction',
+        'layer','shadow','netSide','waves[0]','atlas','fibre','bank','lamps[0]','night'])
+        uniform[k]=gl.getUniformLocation(program,k);
+      programs[mode]={program,uniform};current=mode;
+      release.push(()=>gl.deleteProgram(program));
+      gl.uniform1i(uniform.fibre,0);gl.uniform1i(uniform.atlas,1);
+      if(mode===atmosphere&&lamps?.length)gl.uniform3fv(uniform['lamps[0]'],lamps);
+      if(mode===1||mode===atmosphere)gl.uniform3f(uniform.sun,-.826,.445,-.346);
+      else gl.uniform3f(uniform.sun,-.464,.797,-.387);
+    }
+    function project(cam){
+      for(const k of ['eye','forward','up','right'])gl.uniform3fv(uniform[k],cam[k]);
+      gl.uniform4fv(uniform.lens,cam.lens);
+      gl.uniform2fv(uniform.depth,cam.depth);
+    }
+    lights(timeOfDay(initial));
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(.55,.738,.88,1);
     const zero=new Float32Array(16),stencil=gl.getContextAttributes()?.stencil;
-    function render(cam,s,t,reduced,closing,batch){
+    function render(cam,s,t,reduced,closing,batch,lighting,full){
+      const mode=timeOfDay(lighting);
+      lights(mode);
       players.load(batch);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
-      for(const k of ['eye','forward','up','right'])gl.uniform3fv(uniform[k],cam[k]);
-      gl.uniform4fv(uniform.lens,cam.lens);
-      gl.uniform2fv(uniform.depth,cam.depth);
+      project(cam);
       const goalScored=s.phase==='goal';
       const reaction=reduced?0:goalScored?clamp(s.phaseTime*5,0,1):closing?.winner!=null?.64:
         s.flight?.kind==='shot'?.45:clamp((Math.abs(s.ball.x-500)-250)/630,0,.24);
@@ -184,14 +205,43 @@ window.MatchWorld=(()=>{
       // intersecting limbs cast one shadow, including a kneeling keeper.
       if(stencil){
         gl.enable(gl.STENCIL_TEST);
-        gl.stencilFunc(gl.EQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
+        const dual=mode===2&&full;
+        gl.stencilFunc(gl.EQUAL,0,dual?1:255);
+        gl.stencilOp(gl.KEEP,gl.KEEP,dual?gl.INVERT:gl.INCR);
+        if(dual)gl.stencilMask(1);
         gl.uniform1i(uniform.shadow,1);
         gl.depthMask(false);gl.enable(gl.BLEND);
+        if(mode===2)gl.uniform1f(uniform.bank,full?-1:-2);
         goal.show(2);players.show(1);ball.show(4);
+        // Independent stencil bits accumulate the two banks at contact
+        // without darkening overlapping limbs within the same silhouette.
+        if(dual){
+          gl.stencilFunc(gl.EQUAL,0,2);gl.stencilMask(2);
+          gl.uniform1f(uniform.bank,1);
+          goal.show(2);players.show(1);ball.show(4);
+          gl.stencilMask(255);
+        }
         gl.disable(gl.BLEND);gl.depthMask(true);
         gl.disable(gl.STENCIL_TEST);gl.uniform1i(uniform.shadow,0);
       }
       goal.show(2);players.show(1);ball.show(4);
+      // Only low replay cameras see sky and light banks. Fill untouched
+      // background samples, then add a small halo at each actual fitting.
+      const horizon=mode&&cam.forward[1]+cam.up[1]*(1-cam.lens[3])/cam.lens[1]>.065;
+      if(horizon){
+        lights(atmosphere);project(cam);
+        gl.uniform1i(uniform.night,mode===2?1:0);
+        gl.bindVertexArray(null);gl.uniform1i(uniform.layer,6);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        if(lamps?.length&&cam.eye[1]<21){
+          gl.enable(gl.BLEND);gl.depthMask(false);
+          gl.uniform1i(uniform.layer,7);
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,lamps.length/3);
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+        }
+        lights(mode);
+      }
       gl.enable(gl.BLEND);gl.depthMask(false);
       nets.show(3);
       gl.depthMask(true);gl.disable(gl.BLEND);
@@ -218,7 +268,7 @@ window.MatchWorld=(()=>{
       }
     }
     let handle;
-    try{handle=pipeline(gl)}catch(error){gl.getExtension('WEBGL_lose_context')?.loseContext();throw error}
+    try{handle=pipeline(gl,canvas.dataset?.lighting)}catch(error){gl.getExtension('WEBGL_lose_context')?.loseContext();throw error}
     const camera=window.MatchLens3D.create(),rig=window.PlayerRig.create();
     const parent=canvas.parentElement;
     surface.className='pitch-world';
@@ -265,7 +315,8 @@ window.MatchWorld=(()=>{
       visible(value){surface.hidden=!value;last=null;frames=time=0},
       get available(){return !closed&&!lost&&!gl.isContextLost()},
       render(s,t,reduce,closing){
-        handle.render(camera,s,t,reduce,closing,rig.end());
+        handle.render(camera,s,t,reduce,closing,rig.end(),canvas.dataset?.lighting,
+          !step&&layout?.[0]>=900&&layout[1]>=512);
       },
       dispose(){
         if(closed)return;

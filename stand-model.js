@@ -540,7 +540,7 @@ window.StandModel=(()=>{
     m.quad(lens(-.147,-.14),lens(.147,-.14),lens(.147,.14),lens(-.147,.14),0x0e192c);
     m.quad(lens(-.086,.148),lens(.086,.148),lens(.086,.18),lens(-.086,.18),0xf34a31);
   }
-  function roof(m,b){
+  function roof(m,b,lamps){
     const {p,swell,i,turn}=b;
     const lip=t=>3.04-1.32*swell(t);
     const top=(t,d)=>21.63+3.62*swell(t)+.106*d+.55*Math.sin((d-3)*.153);
@@ -566,6 +566,8 @@ window.StandModel=(()=>{
       if(!turn&&i%3!==2){
         const x=a+.051,w=z-.051;
         const lamp=(t,d,y)=>p(t,lip(t)+d,top(t,lip(t))+y);
+        // Optical centres for the replay camera's floodlight glare.
+        lamps.push(...lamp((x+w)*.5,.19,-1.71));
         m.quad(lamp(x,.58,-2.33),lamp(w,.58,-2.33),lamp(w,-.08,-1.06),lamp(x,-.08,-1.06),0x273b54);
         for(let k=0;k<2;k++){
           const l=x+.009+k*(w-x)*.5,r=x+(k+1)*(w-x)*.5-.009;
@@ -585,7 +587,7 @@ window.StandModel=(()=>{
     }
   }
   function create(){
-    const texture=atlas(),groups=[],sides=['far','right','left','near'];
+    const texture=atlas(),groups=[],lamps=[],sides=['far','right','left','near'];
     const apron=mesh('all');
     for(const side of sides)sections(side,b=>perimeter(apron,b));
     groups.push(apron.seal());
@@ -595,7 +597,7 @@ window.StandModel=(()=>{
         architecture(m,b,rand);
         crowd(m,b,rand,false);
         crowd(m,b,rand,true);
-        roof(m,b);
+        roof(m,b,lamps);
         const j=b.i;
         if(!b.turn&&j%2===i%2){
           const media=(j===0||j===b.n-1)&&i!==3;
@@ -605,7 +607,7 @@ window.StandModel=(()=>{
       });
       groups.push(m.seal());
     }
-    return {texture,groups};
+    return {texture,groups,lamps:new Float32Array(lamps)};
   }
   return {create};
 })();

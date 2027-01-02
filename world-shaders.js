@@ -1,8 +1,8 @@
-// PITCH NOTE field shaders. Real-time geometry and a single sun direction
-// shared by the material, the ground projection and the net posts.
+// PITCH NOTE field shaders. A shared light model for surfaces, the roof
+// silhouette, player shadows and the net posts. Day / evening / night.
 window.MatchShaders=(()=>{
   'use strict';
-  const vertex=`#version 300 es
+  const vertex=mode=>`#version 300 es
     precision highp float;
     precision highp int;
     layout(location=0) in vec3 coord;
@@ -16,6 +16,10 @@ window.MatchShaders=(()=>{
     uniform float seconds, reaction, netSide;
     uniform vec4 waves[4];
     uniform int layer;
+    #define LIGHTING ${mode}
+    #if LIGHTING != 0
+    uniform float bank;
+    #endif
     uniform bool shadow;
     out vec3 pos, nrm, tint;
     out vec2 tile;
@@ -67,17 +71,38 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       }else if(layer==3)p=stirNet(p);
       else if(layer==4)p=sphere.xyz+sphere.w*coord;
       else if(layer==5)p=standMotion(coord,normal,kind,seconds,reaction);
+      #if LIGHTING != 0
+      float height=p.y;
+      #endif
       if(shadow){
+        #if LIGHTING == 2
+          // The two long roof banks sit at Z +/-44 m and Y 23 m.
+          // Use a weighted centre along each bank for its broad beam.
+          vec2 source=vec2(.66*p.x+sign(bank)*9.,sign(bank)*44.);
+          p.xz+=(p.xz-source)*(p.y/max(12.,23.-p.y));
+        #else
         p-=sun*(p.y/sun.y);
+        #endif
         p.y=.012;
       }
       pos=p;nrm=normal;tint=color;tile=uv;id=kind;
+      #if LIGHTING != 0
+      if(shadow)tile.x=height;
+      if(layer==5){
+        // Undo the daytime vertex tint baked by StandModel before
+        // applying directional sunset or the floodlit concourses.
+        vec2 q=coord.xz+vec2(-.72,.356)*(22.5-coord.y);
+        q=max(vec2(0.),abs(q)-vec2(46.,27.));
+        float dark=kind<3.&&coord.y<20.75?clamp((dot(q,q)-273.)/61.,0.,1.):0.;
+        tint/=vec3(1.,.986,.957)-dark*vec3(.26,.194,.082);
+      }
+      #endif
       vec3 d=p-eye;
       float z=dot(d,forward);
       vec2 v=vec2(dot(d,right),dot(d,up))*lens.xy+z*lens.zw;
       gl_Position=vec4(v,z*depth.x+depth.y,z);
     }`;
-  const fragment=`#version 300 es
+  const fragment=mode=>`#version 300 es
     precision highp float;
     precision highp int;
     in vec3 pos, nrm, tint;
@@ -88,7 +113,8 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
     uniform vec2 spin;
     uniform sampler2D fibre, atlas;
     uniform int layer;
-    uniform float reaction;
+    #define LIGHTING ${mode}
+    uniform float reaction,bank;
     uniform bool shadow;
     out vec4 ink;
     vec3 standLight(vec3 albedo, vec3 lit, float kind, float reaction) {
@@ -117,6 +143,16 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       float w=max(.007,.55*pixel);
       return (1.-smoothstep(max(0.,.058-w),.058+w,d))*min(1.,.125/max(.1,pixel));
     }
+    // Intersect a ray towards the setting sun with the rounded opening
+    // of StandModel's canopy. Its lip is higher at each stand's centre.
+    float sunshine(vec3 p){
+      vec2 reach=-sun.xz/sun.y;
+      vec2 q=p.xz-reach*(21.9-p.y);
+      vec2 crest=max(vec2(0.),1.-q.yx*q.yx/vec2(729.,2116.));
+      q-=crest*crest*reach*vec2(1.66,3.62);
+      vec2 r=max(vec2(0.),abs(q)-vec2(46.,27.));
+      return 1.-smoothstep(17.0,19.1,length(r));
+    }
     vec3 grass(){
       vec2 p=pos.xz,a=abs(p);
       vec2 fp=fwidth(p);
@@ -142,6 +178,35 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       if(a.x>58.6||a.y>39.7)c=vec3(.069,.222,.233)+.038*noise.r;
       // Chalk with a soft sawtooth edge, including the faint grass tint.
       float line=markings(p,pixel);
+      #if LIGHTING == 1
+        float sunlit=sunshine(pos);
+        // The rake of the cut catches the last orange backlight.
+        vec3 view=normalize(eye-pos);
+        float glint=(.45+.55*band)*(.8+grain)*sunlit;
+        float rake=max(0.,dot(view.xz,-sun.xz));
+        vec3 shade=c*vec3(.71,.756,.94)+vec3(.018,.01,.022);
+        vec3 warm=c*vec3(1.13,1.025,.861)+vec3(.083,.012,.002);
+        c=mix(shade,warm,sunlit)+vec3(.091,.039,.007)*glint*(.69+1.25*rake*rake);
+        vec3 chalk=mix(vec3(.815,.879,.94),vec3(1.,.96,.829),sunlit);
+        return mix(c,chalk+grain*.41,line*.92);
+      #elif LIGHTING == 2
+        // Overlapping floodlight footprints. Keep broad changes in
+        // irradiance independent of the narrow cut and the leaf grain.
+        vec2 q=(a-vec2(25.,16.))/vec2(34.,24.);
+        float beam=1.-smoothstep(.04,1.93,dot(q,q));
+        float apron=smoothstep(-2.7,6.,outer);
+        vec3 lit=c*vec3(.745,.974,.922)+vec3(.006,.011,.017);
+        lit+=vec3(.011,.012,.008)*band;
+        lit*=.772+.28*beam;
+        // Raking views pick up a thin silver sheen from the wet cut.
+        vec2 v=normalize(eye-pos).xz;
+        float shine=max(v.x*v.x,v.y*v.y);
+        lit+=vec3(.052,.069,.079)*shine*shine*(.35+.65*beam)*(.57+.43*band+grain);
+        lit*=mix(vec3(1.),vec3(.55,.54,.83),apron);
+        // Cool spill from the LED boards on the outside of the pitch.
+        lit+=vec3(.0,.024,.093)*apron;
+        return mix(lit,vec3(.917,.978,1.)+grain*.34,line*.931);
+      #else
       c=mix(c,vec3(.942,.969,.88)+grain*.43,line*.87);
       // The near stand casts a long shadow across the corner in afternoon sun.
       float cover=smoothstep(24.5,26.1,p.y+.155*p.x+.0012*p.x*p.x);
@@ -149,6 +214,7 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       c*=mix(vec3(1.),vec3(.66,.78,.91),max(cover,edge));
       c+=.017*vec3(1.,.93,.61)*(1.-smoothstep(.0,63.,length(p)));
       return c;
+      #endif
     }
     vec3 football(vec3 n){
       // Twelve panels from the vertices of an icosahedron. Closest
@@ -165,6 +231,59 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       cover*=1.-.18*(1.-smoothstep(.002,.02+width,seam));
       return cover;
     }
+    #if LIGHTING != 0
+    vec3 light(vec3 c,vec3 n,vec3 v){
+      const bool night=LIGHTING==2;
+      if(layer==5){
+        // LED boards and lamps are light sources. Hospitality windows
+        // retain their mullions, interior silhouettes and warm ceiling lamps.
+        if(id>2.99){
+          if(pos.y>16.)return c*(night?1.05:.96);
+          return c*(1.039+.072*reaction)+vec3(.0,.014,.035);
+        }
+        if(tile.x<.31&&tile.y>.77&&tile.y<.893){
+          float room=step(1.,mod(floor(tile.x*19.32)+floor(pos.x/27.)+floor(pos.z/28.),7.));
+          vec3 bulb=mix(vec3(.63,.805,.965),vec3(1.,.761,.485),room);
+          return c*.33+bulb*smoothstep(.039,.53,c.g)*(night?.774:.47);
+        }
+        if(night){
+          // Each pair of lit bays is followed by a gap in the roof bank.
+          // Round off the edges of their spill across the lower seats.
+          float bay=abs(pos.x)>50.?(27.+sign(pos.x)*pos.z)/9.:(46.-sign(pos.z)*pos.x)/9.2;
+          float d=abs(fract((bay+.5)/3.)-.5);
+          float deck=1.-.345*smoothstep(3.4,19.,pos.y);
+          float spill=1.-smoothstep(.04,.49,d);
+          vec3 bowl=c*vec3(.522,.614,.777)*deck;
+          bowl*=.711+.36*spill+.076*max(0.,dot(n,v));
+          if(id>1.)bowl*=1.+reaction*.17;
+          if(pos.y>17.)bowl+=vec3(.061,.132,.22)*spill;
+          return bowl+vec3(.002,.011,.042)*(.8+.2*deck);
+        }
+      }
+      vec3 e,spec;
+      float rim=1.-clamp(dot(n,v),0.,1.);
+      if(!night){
+        float sunlit=sunshine(pos);
+        float direct=max(0.,dot(n,sun))*sunlit;
+        e=mix(vec3(.267,.311,.265),vec3(.626,.685,.91),.5+.5*n.y);
+        e+=vec3(1.46,.866,.397)*direct;
+        float gloss=pow(max(dot(normalize(sun+v),n),0.),19.);
+        spec=vec3(1.,.588,.243)*sunlit*(.055*gloss+.073*rim*rim*direct);
+      }else{
+        vec3 a=normalize(vec3(-.34*pos.x-9.,23.-pos.y,-44.-pos.z));
+        vec3 b=normalize(vec3(-.34*pos.x+9.,23.-pos.y,44.-pos.z));
+        float key=max(0.,dot(n,a)),fill=max(0.,dot(n,b));
+        e=mix(vec3(.211,.303,.256),vec3(.43,.549,.808),.5+.5*n.y);
+        e+=vec3(.87,.912,1.08)*key+vec3(.922,.894,.787)*fill;
+        float gloss=max(dot(normalize(a+v),n),dot(normalize(b+v),n));
+        spec=vec3(.675,.891,1.)*(.047*pow(max(0.,gloss),26.)+.046*rim*rim*max(key,fill));
+      }
+      if(layer==4)e=max(e,vec3(.85));
+      vec3 energy=c*c*e+spec;
+      if(layer==1)energy*=mix(.49,1.,smoothstep(.0,.32,pos.y));
+      return sqrt(max(vec3(0.),energy));
+    }
+    #else
     vec3 light(vec3 c,vec3 n,vec3 v){
       float lambert=max(0.,dot(n,sun));
       float gloss=pow(max(dot(normalize(sun+v),n),0.),24.);
@@ -176,8 +295,18 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       if(layer==1)c2*=mix(.59,1.,smoothstep(.0,.36,pos.y));
       return sqrt(max(vec3(0.),c2));
     }
+    #endif
     void main(){
+      #if LIGHTING != 0
+      if(shadow){
+        float contact=1.-smoothstep(.04,.72,tile.x);
+        if(LIGHTING==1)ink=vec4(.065,.055,.144,.12+.29*sunshine(pos)+.077*contact);
+        else ink=vec4(.009,.032,.077,(.129+.203*contact)*(bank< -1.5?1.4:1.));
+        return;
+      }
+      #else
       if(shadow){ink=vec4(.019,.061,.119,.43);return;}
+      #endif
       float d=distance(pos,eye);
       if(layer==0){ink=vec4(grass(),1.);return;}
       if(layer==3){
@@ -194,9 +323,81 @@ vec3 standMotion(vec3 p, vec3 n, float kind, float seconds, float reaction) {
       if(layer==4)albedo=football(normal);
       if(layer==5)albedo*=texture(atlas,tile).rgb;
       vec3 lit=light(albedo,normal,normalize(eye-pos));
+      #if LIGHTING != 0
+        float fog=smoothstep(21.,164.,d)*(layer==5?.226:.054);
+        vec3 air=LIGHTING==1?vec3(.915,.564,.359):vec3(.091,.184,.34);
+        ink=vec4(mix(lit,air,fog),1.);return;
+      #else
       if(layer==5)lit=standLight(albedo,lit,id,reaction);
       float fog=smoothstep(40.,210.,d)*(layer==5?.31:.068);
       ink=vec4(mix(lit,vec3(.47,.68,.8),fog),1.);
+      #endif
     }`;
-  return {vertex,fragment};
+  // Low replay cameras only. Keep the sky and its glare completely
+  // outside the field program so normal gameplay pays no optical cost.
+  const atmosphere={vertex:`#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform vec3 eye,forward,up,right,lamps[48];
+    uniform vec4 lens;
+    uniform vec2 depth;
+    uniform int layer;
+    out vec3 nrm;
+    out vec2 tile;
+    out float id;
+    void main(){
+      if(layer==6){
+        // Reconstruct the actual asymmetric pinhole ray, including all
+        // the offsets applied to a goal-line or tracking replay.
+        vec2 v=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+        vec2 slope=(v-lens.zw)/lens.xy;
+        nrm=forward+right*slope.x+up*slope.y;
+        gl_Position=vec4(v,1.,1.);
+        return;
+      }
+      vec3 source=lamps[gl_InstanceID];
+      tile=vec2((gl_VertexID&1)==0?-1.:1.,gl_VertexID<2?-1.:1.);
+      vec3 d=source-eye;
+      float z=dot(d,forward);
+      vec3 inward=abs(source.x)>50.?vec3(-sign(source.x),-.52,0.):vec3(0.,-.52,-sign(source.z));
+      id=smoothstep(.15,.91,dot(normalize(inward),-normalize(d)));
+      vec2 point=vec2(dot(d,right),dot(d,up));
+      vec2 v=(point+tile*vec2(7.8,4.9))*lens.xy+z*lens.zw;
+      // Shift depth only, keeping the optical centre on the fitting.
+      gl_Position=vec4(v,z*depth.x+depth.y*z/max(.1,z-2.3),z);
+    }`,fragment:`#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform vec3 sun;
+    uniform sampler2D fibre;
+    uniform int layer;
+    uniform bool night;
+    in vec3 nrm;
+    in vec2 tile;
+    in float id;
+    out vec4 ink;
+    vec4 sky(){
+      vec3 ray=normalize(nrm);
+      float h=clamp(ray.y,0.,1.);
+      float haze=texture(fibre,ray.xz*vec2(2.1,1.7)+h*vec2(1.,7.)).b-.5;
+      if(night){
+        vec3 c=mix(vec3(.082,.168,.277),vec3(.011,.031,.104),smoothstep(.05,.48,h));
+        return vec4(c+haze*.011,1.);
+      }
+      vec3 c=mix(vec3(1.,.685,.466),vec3(.30,.539,.805),smoothstep(.08,.54,h));
+      float light=clamp(dot(ray,sun),.0,1.);
+      c+=vec3(1.,.662,.323)*(.36*pow(light,19.)+.35*pow(light,274.));
+      return vec4(c+haze*.046,1.);
+    }
+    void main(){
+      if(layer==6){ink=sky();return;}
+      float q=dot(tile,tile);
+      float halo=.249*exp2(-6.3*q)+.395*exp2(-37.*q);
+      float streak=.14*exp2(-tile.x*tile.x*6.-tile.y*tile.y*720.);
+      ink=vec4(.648,.853,1.,(halo+streak)*id*(night?1.:.31));
+    }`};
+  // Specialise at compile time so daytime clients incur no runtime
+  // branches for floodlights. Build the other variants on first use.
+  const source=mode=>({vertex:vertex(mode),fragment:fragment(mode)});
+  return {...source(0),source,atmosphere};
 })();

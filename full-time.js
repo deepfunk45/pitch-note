@@ -258,6 +258,7 @@ window.FullTime=(()=>{
         if(clip.eleven){
           const live=root.querySelector('.ground canvas')?.dataset;
           canvas.dataset.render=live?.world==='fallback'?'2d':live?.render||'auto';
+          canvas.dataset.lighting=live?.lighting||'day';
           canvas.dataset.angle='side';
         }
         player=window.MatchReplay.player(canvas,clip);

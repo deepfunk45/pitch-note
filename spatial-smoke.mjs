@@ -6,6 +6,9 @@ import {existsSync,mkdirSync} from 'node:fs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const base=process.env.PITCH_URL||'http://127.0.0.1:3000/';
 const dir=process.env.PITCH_CAPTURES;
+const light=process.env.PITCH_LIGHT||'day';
+const lightId=['day','evening','night'].indexOf(light);
+assert(lightId>=0,'PITCH_LIGHT must be day, evening or night');
 if(dir)mkdirSync(dir,{recursive:true});
 const executablePath=process.env.CHROMIUM||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
 const browser=await chromium.launch({executablePath,headless:true});
@@ -43,6 +46,8 @@ async function exercise(name,width,height,kid=false,noGPU=false){
     await click('[data-config=options]');
     await click('[data-choice=renderer][value="1"]');
     assert.equal(await p.evaluate(k=>FiveScreen.settings(k).renderer,kid),1);
+    if(lightId)await click('[data-choice=lighting][value="'+lightId+'"]');
+    assert.equal(await p.evaluate(k=>FiveScreen.settings(k).lighting,kid),lightId);
     await shot('options');
     await p.evaluate(()=>{
       const make=Five.make,advance=Five.advance,create=MatchWorld.create;
@@ -61,6 +66,7 @@ async function exercise(name,width,height,kid=false,noGPU=false){
     });
     await click('[data-five=go]');
     await p.waitForSelector('.ground canvas[data-world="'+(noGPU?'fallback':'3d')+'"]');
+    assert.equal(await p.locator('.ground canvas').first().getAttribute('data-lighting'),light);
     await shot('start');
     if(!noGPU){
       const err=await p.evaluate(()=>{
@@ -98,9 +104,10 @@ async function exercise(name,width,height,kid=false,noGPU=false){
     const check=async angle=>{
       const state=await p.evaluate(()=>{
         const e=document.querySelector('.ft-review canvas');
-        return [e.dataset.world,e.dataset.angle,document.querySelector('.ft-review input').value];
+        return [e.dataset.world,e.dataset.angle,document.querySelector('.ft-review input').value,e.dataset.lighting];
       });
       assert.equal(state[0],angle==='flat'?'2d':'3d');assert.equal(state[1],angle);assert.equal(state[2],'680');
+      assert.equal(state[3],light);
       await shot('replay-'+angle);
     };
     for(const a of ['side','goal','track','flat']){

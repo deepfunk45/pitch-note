@@ -45,6 +45,7 @@ window.FiveScreen=(()=>{
       level:mode!=='easy'&&[0,1,2].includes(data?.level)?data.level:0,
       tempo:F.tempos.includes(data?.tempo)?data.tempo:1.25,
       renderer:[1,2].includes(data?.renderer)?data.renderer:0,
+      lighting:[1,2].includes(data?.lighting)?data.lighting:0,
       system:window.Formations?.ids.includes(data?.system)?data.system:0,
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
       defensePlan:F.plans.includes(data?.defensePlan)?data.defensePlan:0,
@@ -215,7 +216,9 @@ window.FiveScreen=(()=>{
     const format=()=>eleven?txt('11対11','11たい11'):txt('5対5','5たい5');
     const tempo=()=>choice('tempo',txt('試合速度','はやさ'),F.tempos,
       kid?['ゆっくり','ふつう','はやい']:['1.0倍','1.25倍','1.45倍']);
+    const light=window.Daylight;
     const display=()=>choice('renderer',txt('映像','えいぞう'),[0,1,2],[txt('自動','おまかせ'),'3D',txt('2D 軽量','2D')])+
+      (light?.controls(kid,cfg.lighting)||'')+
       choice('showRoles',txt('選手の表示','ひょうじ'),[1,0],[txt('位置＋背番号','ばしょと ばんごう'),txt('背番号だけ','ばんごう')]);
     const planHint=()=>[
       txt('サイドと中央を使い分け、状況に合わせて攻める。','そとと なか、あいた ほうから せめよう。'),
@@ -373,7 +376,7 @@ window.FiveScreen=(()=>{
           </div>
         </div>
         <div class="five-board">
-          <div class="five-pair"><div>${badge(0)}マリノス</div><em>VS</em><div>${badge(1)}ベイシティ</div></div>
+          <div class="five-pair"${eleven&&light?' data-kickoff="'+light.name(cfg.lighting)+'"':''}>${eleven&&light?light.banner(kid,cfg.lighting):''}<div>${badge(0)}マリノス</div><em>VS</em><div>${badge(1)}ベイシティ</div></div>
           <div class="five-lower" data-config-page="base">
             <div class="config-nav" role="group" aria-label="${txt('設定メニュー','せってい')}">${tabs}</div>
             <section class="five-lineup" aria-label="${txt('チーム編成','チーム')}">${lineup}</section>
@@ -409,6 +412,15 @@ window.FiveScreen=(()=>{
     main.addEventListener('click',e=>{
       const b=e.target.closest('button');
       if(!b)return;
+      if(b.hasAttribute('data-sky-options')){
+        main.querySelector('[data-config=options]').click();
+        const current=main.querySelector('[data-choice=lighting][aria-pressed=true]');
+        current.focus({preventScroll:true});
+        const bounds=current.getBoundingClientRect();
+        if(bounds.top<0||bounds.bottom>main.querySelector('.kick-dock').getBoundingClientRect().top)
+          current.scrollIntoView({block:'center'});
+        return;
+      }
       if(b.dataset.config){
         const area=b.closest('.five-lower');
         area.dataset.configPage=b.dataset.config;
@@ -445,6 +457,13 @@ window.FiveScreen=(()=>{
       if(b.dataset.slot!=null)choose(+b.dataset.slot);
       if(b.dataset.choice){
         cfg[b.dataset.choice]=+b.value;save();
+        if(b.dataset.choice==='lighting'){
+          const band=main.querySelector('[data-kickoff]');
+          if(band){
+            band.dataset.kickoff=light.name(cfg.lighting);
+            band.querySelector('[data-sky-options]').outerHTML=light.banner(kid,cfg.lighting);
+          }
+        }
         if(b.dataset.choice==='system'){
           main.querySelector('[data-system-hint]').textContent=systemHint();
           const field=main.querySelector('.five-lobby [data-diagram]');
@@ -539,7 +558,10 @@ window.FiveScreen=(()=>{
         notify(txt('安定した動作のため、この試合は2D表示に切り替えました','うごきやすい 2Dに かえたよ'));
       },{signal});
       function cameraUI(){
-        if(eleven)canvas.dataset.render=['auto','3d','2d'][cfg.renderer];
+        if(eleven){
+          canvas.dataset.render=['auto','3d','2d'][cfg.renderer];
+          canvas.dataset.lighting=light?.name(cfg.lighting)||'day';
+        }
         if(!camera)return;
         const wide=Broadcast.view(kid,eleven)==='wide';
         canvas.dataset[eleven?'xiView':'fiveView']=wide||reduced.matches?'wide':'follow';

@@ -61,17 +61,25 @@ window.Broadcast=(()=>{
   }
 
   // Project the painted grass once at load time. A live frame only crops this raster.
-  function background(canvas,full,eleven){
+  const lightFor=canvas=>{
+    const light=canvas.dataset?.lighting;
+    return light==='night'||light==='evening'?light:'day';
+  };
+  function background(canvas,full,eleven,lighting){
+    // Cache just the last XI surface on phones. It is shared by the live
+    // camera and replay, but practice fields have their own cache keys.
     const id=eleven?'xi':full;
     const res=eleven?2.4:canvas.clientWidth>520?2:1.5;
-    if(fields.has(id))return fields.get(id);
+    const cached=fields.get(id);
+    if(cached&&(!eleven||cached.lighting===lighting))return cached.image;
+    fields.delete(id);
     function layer(w,h){
       const out=(canvas.ownerDocument||document).createElement('canvas');
       out.width=w*res;out.height=h*res;return out;
     }
     const flat=layer(1300,825),f=flat.getContext('2d',{alpha:false});
     f.scale(res,res);f.translate(150,100);
-    window.drawStadium(f,false,full,eleven);
+    window.drawStadium(f,false,full,eleven,lighting);
     const img=layer(W,H),ctx=img.getContext('2d',{alpha:false});
     // Sample the source buffer once. Thousands of individual drawImage calls
     // would cause some canvas backends to snapshot a large texture on each row.
@@ -121,7 +129,7 @@ window.Broadcast=(()=>{
       sc.putImageData(seats,0,0);
       terraces.set(img,side);
     }
-    fields.set(id,img);
+    fields.set(id,{image:img,lighting});
     return img;
   }
   // Follow live play without cutting straight to a newly selected receiver.
@@ -989,7 +997,7 @@ window.Broadcast=(()=>{
     let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:!!(full&&window.MatchWorld)});
-    let field,wasEleven,immersive,backdrop,panels=[],stick,anchor;
+    let field,wasEleven,fieldLight,immersive,backdrop,panels=[],stick,anchor;
     function resize(scale){
       dirty=true;res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
@@ -1070,7 +1078,11 @@ window.Broadcast=(()=>{
         c.clearRect(0,0,W,lens.height);
         return c;
       }
-      if(!field)field=background(canvas,full,wasEleven);
+      const lighting=wasEleven?lightFor(canvas):'day';
+      if(!field||fieldLight!==lighting){
+        fieldLight=lighting;
+        field=background(canvas,full,wasEleven,lighting);
+      }
       if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
         // A wide camera or a long switch can reveal the space outside the
         // stadium. The small pitches keep a dimmed copy of the turf.

@@ -338,10 +338,11 @@
     c.restore();
   }
 
-  function shadow(c,hip,neck,skull,legs,arms,dive,save,shade){
+  function shadow(c,hip,neck,skull,legs,arms,dive,save,shade,light){
     // Project the solved vertical height, including a keeper's dive.
     // Screen Y also includes travel towards the far touchline.
-    const cast=(pt,h)=>offset(pt,h*.38,h*1.19);
+    const sx=light?.x??.38,sy=light?1+light.y:1.19;
+    const cast=(pt,h)=>offset(pt,h*sx,h*sy);
     const level=(pt,h)=>{
       const z=Math.max(0,pt.z??-pt.y);
       const height=save?z+(h-z)*dive:z;
@@ -362,8 +363,7 @@
           {x:l.toe.x,y:toe},4.34-l.lift*.49,l.lift>1?'#02172845':'#00111e87');
       }
     }
-    // Sun high to the left. A single filled silhouette avoids overprinting
-    // at the overlapping shoulder, elbow and knee joints.
+    // One silhouette avoids overprinting overlapping joints.
     c.beginPath();
     function castBone(a,b,r){
       const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
@@ -394,7 +394,7 @@
   // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
   // animated joints and silhouette there, but skip subpixel gradients, fabric
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
-  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,across,save,shade){
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,across,save,shade,light){
     const tiny=pixels<13;
     // Keep a lit edge on the shoulder, knee and cheek. At match zoom a
     // sleeve is only two pixels wide, so use a single highlight per part.
@@ -402,12 +402,12 @@
     const rim=kit.striped?'#98e4ff':gk||kit.official?kit.shirt[2]:'#ffda75';
     const shirtColor=gk||kit.official?kit.shirt[1]:kit.striped?'#005aff':'#ff7407';
     const boots='#0c1830';
-    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
+    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade,light);
     else{
       oval(c,0,1,11,3.6,'#03142190');
       if(shade){c.save();c.globalAlpha*=1-shade*.82}
-      line(c,{x:0,y:1},{x:skull.x*dive-skull.y*.39*(1-dive),
-        y:skull.y*(1.2*dive-.2)+4*dive},tiny?8:9,'#00172868');
+      line(c,{x:0,y:1},{x:skull.x*dive-skull.y*(light?.x??.39)*(1-dive),
+        y:skull.y*(light?dive-light.y*(1-dive):1.2*dive-.2)+4*dive},tiny?8:9,'#00172868');
       if(shade)c.restore();
     }
     function sleeve(a){
@@ -1330,7 +1330,17 @@
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
-    const shade=eleven&&p.source&&window.drawStadium?.roof?.shade(p.source);
+    const roof=eleven&&p.source&&window.drawStadium?.roof;
+    const lighting=roof&&c.canvas?.dataset?.lighting;
+    const shade=roof&&roof.shade(p.source,lighting);
+    const light=lighting&&roof.cast?.(p.source,lighting);
+    if(light&&window.Broadcast?.project){
+      // Project a one-body-height shadow vector through the same oblique
+      // lens used by the turf. Keep the source position untouched.
+      const project=window.Broadcast.project,h=window.PitchScale.height;
+      const a=project(p.source),b=project({x:p.source.x+light.x*h,y:p.source.y+light.y*h});
+      light.x=(b.x-a.x)/(h*a.k);light.y=(b.y-a.y)/(h*a.k);
+    }
     // The shoulders turn independently of the hips.
     if(!gk&&!official&&pixels>=13){
       const upper=shadeTable[Math.round(6*Math.abs(across))];
@@ -1341,11 +1351,11 @@
       legs[0].fabric+=lower.tone*kits.length*skins.length;
     }
     if(eleven&&pixels<34){
-      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,across,save,shade);
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,across,save,shade,light);
       if(signalHand)window.MatchOfficials.prop(c,official,signalHand);
       c.restore();return;
     }
-    shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
+    shadow(c,hip,neck,skull,legs,arms,dive,save,shade,light);
     if(!dive)arm(c,arms[0],arms[0].kit||kit,arms[0].skin||skin,gk);
     for(const l of legs)leg(c,l,l.kit||kit,l.skin||skin);
     shirt(c,hip,neck,kit,front,across,num);
