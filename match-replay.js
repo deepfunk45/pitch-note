@@ -39,9 +39,44 @@ window.MatchReplay=(()=>{
     const squad=s.players.map(({num,slot,gk,team,eleven,reach})=>({num,slot,gk,team,eleven,reach}));
     const clips=new Map();
     let at=0,frames=[],lastFlight,lastOwner,active;
+    // Keep one standout stop per keeper, in match order. Share the same
+    // immutable pose samples as goal clips, never the rolling frame array.
+    const saves=[],ranks=[-1,-1];
+    let pending,rank,count=s.stats[0].saves+s.stats[1].saves;
+    function keep(){
+      const team=pending.save.team;
+      if(pending.frames.length>1&&rank>=ranks[team]){
+        const old=saves.findIndex(clip=>clip.save.team===team);
+        if(old>=0)saves.splice(old,1);
+        saves.push(pending);ranks[team]=rank;
+      }
+      pending=null;
+    }
+    function trackSave(stopped){
+      const total=s.stats[0].saves+s.stats[1].saves;
+      // A fingertip deflection can still roll into the goal. The match
+      // retracts that save at the line, even after our slow-motion tail.
+      if(total<count)pending=null;
+      if(pending&&(stopped||total>count||at-pending.line>tail&&!s.flight?.parriedBy))keep();
+      const hit=total>count;
+      count=total;
+      if(!hit||!frames.length||stopped&&s.phase!=='end'&&s.phase!=='half')return;
+      const keeper=s.flight?.parriedBy||s.owner;
+      if(!keeper?.gk)return;
+      const {team,num}=keeper,kind=s.flight?.parriedBy?'parry':'save';
+      const save={team,num,kind,clock:s.clock,added:Math.floor(s.addedTime||0)};
+      // Prefer a diving stop, a high reach or a late save in a close game.
+      rank=keeper.dive+Math.min(1,s.ball.z/(s.eleven?14:60))*.35+
+        (kind==='parry'?.25:0)+(s.half===2&&Math.abs(s.score[0]-s.score[1])<=1?.3:0);
+      if(rank<ranks[team])return;
+      pending={frames:frames.slice(),squad,kid:s.kid,eleven:s.eleven,radius:s.radius,
+        team:1-team,line:at,save};
+      if(stopped){pending.frames.push(sample(s,at));keep()}
+    }
     function tick(){
       const goal=s.phase==='goal';
       const stopped=s.phase!=='play'||s.kickoffTaker||s.setPiece;
+      trackSave(stopped);
       if(!goal&&(active||stopped)){
         // A buffered kick can start the next play before the first tick
         // after the goal. Always detach the completed clip's array.
@@ -62,13 +97,20 @@ window.MatchReplay=(()=>{
       if(age<=tail&&(!frames.length||(active?age%2:at%interval)===0||
           (active&&s.net?.waves&&!frames.at(-1).waves)||
           lastOwner!==s.owner||lastFlight!==s.flight)){
-        frames.push(sample(s,at));
+        const pose=sample(s,at);
+        frames.push(pose);
+        if(pending&&at-pending.line<=tail)pending.frames.push(pose);
         // Hard cap even if many touches happen between normal samples.
         while(!active&&(frames[0].at<at-lead||frames.length>180))frames.shift();
       }
       lastOwner=s.owner;lastFlight=s.flight;at++;
     }
-    return {tick,clips};
+    return {tick,clips,get saves(){
+      // Physics is recorded before each tick. A catch can blow the final
+      // whistle on that very tick, with no subsequent tick to record it.
+      if(s.phase==='end'||s.phase==='half')trackSave(true);
+      return saves;
+    }};
   }
 
   // Plan the shot from the recorded path, including a short look ahead
@@ -79,7 +121,10 @@ window.MatchReplay=(()=>{
       const p=window.Broadcast.project(f.ball);
       return {x:p.x,y:p.y-(f.ball.z+clip.radius)*p.k,at:f.at};
     });
-    const post=window.Broadcast.project({x:team?85:915,y:344});
+    // For a keeper off their line, push in on the actual glove contact
+    // rather than continuing towards an empty goal.
+    const contact=clip.save&&path.find(p=>p.at>=line);
+    const post=contact||window.Broadcast.project({x:team?85:915,y:344});
     return path.map(p=>{
       let x=0,y=0,total=0,minX=p.x,maxX=p.x,minY=p.y,maxY=p.y;
       for(const q of path){
@@ -92,7 +137,7 @@ window.MatchReplay=(()=>{
       }
       const finish=clamp(1-(line-p.at)/hz,0,1);
       const push=finish*finish*(3-2*finish);
-      x=lerp(x/total,post.x+(team?26:-26),push*.54);
+      x=lerp(x/total,post.x+(contact?0:team?26:-26),push*.54);
       y=lerp(y/total,post.y,push*.44)-(eleven?5:17);
       const zoom=clamp(Math.min(eleven?4.2+push*2.4:1.48+push*.62,
         800/(maxX-minX+72),520/(maxY-minY+66)),1,7);
@@ -114,7 +159,7 @@ window.MatchReplay=(()=>{
       const tick=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
       // An exact seek can be a few ulps below the sample on which the
       // gloves made contact. Use that sample's discrete catch/parry data.
-      const at=eleven&&Math.abs(Math.round(tick)-tick)<1e-9?Math.round(tick):tick;
+      const at=(eleven||clip.save)&&Math.abs(Math.round(tick)-tick)<1e-9?Math.round(tick):tick;
       let i=0;
       while(i+1<frames.length&&frames[i+1].at<=at)i++;
       const a=frames[i],b=frames[i+1]||a;
@@ -141,7 +186,7 @@ window.MatchReplay=(()=>{
       const u=path[i],v=path[i+1]||u;
       const replay=reduced?{x:500,y:320,zoom:1}:
         {x:blend(u.x,v.x),y:blend(u.y,v.y),zoom:blend(u.zoom,v.zoom)};
-      const goal=at>=line,waves=a.waves?.slice();
+      const goal=!clip.save&&at>=line,waves=a.waves?.slice();
       // A panel at rest must stay still right up to its first impact.
       if(waves&&b.waves)for(let j=0;j<waves.length;j+=4){
         if(waves[j+3]>0&&b.waves[j+3]>0&&b.waves[j+2]>=waves[j+2])

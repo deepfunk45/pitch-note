@@ -771,7 +771,7 @@ window.FiveScreen=(()=>{
             paint(ms);lastPaint=ms;
           }
           measure?.(timing?gap:0,dt,start,moved,native,extra);native=0;
-          if(s.phase==='half'||s.phase==='end'){stopWatch();panel()}
+          if(s.phase==='half'||s.phase==='end'){stopWatch();replay?.tick();panel()}
           else if(monitor&&foreground()){
             // Leave headroom for input, layout and compositing. A slow
             // callback disarms the timer until a cheap native frame.

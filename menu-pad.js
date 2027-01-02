@@ -4,11 +4,18 @@
   'use strict';
   if(!navigator.getGamepads)return;
   const P=window.PlayPad,pad=P();
-  let lastScope,focus,dir='',repeat=0,job;
+  let lastScope,focus,dir='',repeat=0,job,waitForCentre=false;
   const select='a[href],button:not(:disabled),summary';
+  const isReport=root=>root!==document.body&&root.matches('.ft-report');
   function scope(){
     if(document.hidden||!document.hasFocus()||document.querySelector('#pad-dialog[open]'))return;
     const modal=document.querySelector('dialog[open]');
+    // The closing scene and the replay player poll their own controls.
+    // Use the report itself as the input scope, never the entire dialog.
+    if(modal&&modal.matches('.ft-screen')){
+      if(!modal.matches('.ft-complete:not(.ft-reviewing)'))return;
+      return modal.querySelector('.ft-report:not([hidden]):not([inert])');
+    }
     if(modal)return modal.matches('#info,.five-panel')?modal:null;
     if(document.body.classList.contains('match-focus'))return;
     if(['home','games','study','match'].includes(document.body.dataset.page))return document.body;
@@ -17,24 +24,77 @@
     focus?.classList.remove('menu-target');focus=null;
     lastScope=null;dir='';pad.reset();
   }
-  function highlight(el){
-    if(!el)return;
+  function mark(el){
     focus?.classList.remove('menu-target');focus=el;
     el.classList.add('menu-target');
+  }
+  function highlight(el){
+    if(!el)return;
+    mark(el);
     el.focus({preventScroll:true});
     el.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   function origin(root){
+    if(isReport(root))return root.querySelector('[data-five=go]');
     return root.querySelector('.quick-play,.match-entry,.five-lobby [data-five=go],.next-study,[autofocus],.five-panel [data-five=go]')||
       root.querySelector(select);
+  }
+  const available=el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&
+    getComputedStyle(el).visibility!=='hidden';
+  function inView(el,viewport){
+    const box=el.getBoundingClientRect(),y=(box.top+box.bottom)/2;
+    return [viewport,el.closest('.ft-notes ol')].every(panel=>{
+      if(!panel)return true;
+      const bounds=panel.getBoundingClientRect();
+      return y>=bounds.top&&y<=bounds.bottom;
+    });
+  }
+  function reportStep(root,from,way,options){
+    // A long goal list has its own scroll position. Its clipped rows can
+    // share screen coordinates with the training and rematch controls.
+    const actions=[],tabs=[],content=[];
+    for(const el of options){
+      if(el.closest('.ft-actions'))actions.push(el);
+      else if(el.matches('[data-ft-tab]'))tabs.push(el);
+      else content.push(el);
+    }
+    const go=origin(root),screen=root.closest('.ft-screen');
+    const selected=tabs.find(el=>el.getAttribute('aria-pressed')==='true')||tabs[0];
+    const up=way==='up',down=way==='down',sign=up||way==='left'?-1:1;
+    if(down&&!inView(from,screen))return selected||content[0]||go;
+    if(tabs.includes(from)){
+      if(up){screen.scrollTop=0;return}
+      if(down)return content[0]||go;
+      return tabs[tabs.indexOf(from)+sign]||(sign>0?content[0]:null)||from;
+    }
+    if(!actions.includes(from)){
+      if(way==='left'&&selected)return selected;
+      const next=content[content.indexOf(from)+sign];
+      if(next)return next;
+      if(sign>0)return go;
+      if(selected)return selected;
+      if(up){screen.scrollTop=0;return}
+      return from;
+    }
+    // On narrow screens rematch spans a row above the two exit buttons.
+    const below=el=>el.getBoundingClientRect().top>=go.getBoundingClientRect().bottom;
+    if(up){
+      if(below(from))return go;
+      if(from===actions[0]&&selected)return selected;
+      if(content.length)return content[content.length-1];
+      if(selected)return selected;
+      screen.scrollTop=0;return;
+    }
+    if(down)return from===go?actions.find(el=>el.matches('[data-five=lobby]')&&below(el))||go:from;
+    return actions[actions.indexOf(from)+sign]||from;
   }
   function step(root,from,way){
     // Left and right also follow document order at the edge of a row.
     // Only measure on a navigation event, never on idle animation frames.
-    const options=Array.from(root.querySelectorAll(select)).filter(el=>el.getClientRects().length&&
-      !el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility!=='hidden');
+    const options=Array.from(root.querySelectorAll(select)).filter(available);
     const index=options.indexOf(from);
     if(index<0)return origin(root);
+    if(isReport(root))return reportStep(root,from,way,options);
     const vertical=way==='up'||way==='down',sign=way==='up'||way==='left'?-1:1;
     const box=from.getBoundingClientRect();
     let best,score=Infinity;
@@ -50,14 +110,14 @@
     return best||options[index+sign]||from;
   }
   function back(root){
+    const opened=document.activeElement?.closest('details[open]');
+    if(opened&&root.contains(opened)){opened.open=false;highlight(opened.querySelector('summary'));return}
     if(root!==document.body){
-      const close=root.querySelector('[data-close],[data-five=continue]');
+      const close=root.querySelector(isReport(root)?'[data-five=lobby]':'[data-close],[data-five=continue]');
       if(close)close.click();
       else if(root.id==='info')root.close();
       return;
     }
-    const opened=document.activeElement?.closest('details[open]');
-    if(opened){opened.open=false;highlight(opened.querySelector('summary'));return}
     const page=document.body.dataset.page;
     if(page==='home')highlight(origin(root));
     else document.querySelector(page==='match'?'#nav .nav-games':'#nav .nav-home')?.click();
@@ -66,18 +126,23 @@
     job=null;
     const root=scope();
     if(!root){clear();return}
-    if(lastScope!==root){clear();lastScope=root}
+    const report=isReport(root);
+    const entered=lastScope!==root;
+    if(entered){clear();lastScope=root;waitForCentre=report}
     const g=pad.poll();
     if(!g.connected){clear();return}
     job=requestAnimationFrame(poll);
     const active=document.activeElement;
     const from=active?.matches(select)&&root.contains(active)?active:null;
+    if(entered&&report&&from)mark(from);
     const way=Math.max(Math.abs(g.x),Math.abs(g.y))<.48?'':Math.abs(g.x)>Math.abs(g.y)?
       g.x>0?'right':'left':g.y>0?'down':'up';
-    if(g.down.includes('loft')){back(root);return}
+    if(waitForCentre){if(way)return;waitForCentre=false}
+    if(g.down.includes('loft')||report&&g.down.includes('cancel')){back(root);return}
     if(g.down.includes('pass')){
-      if(from)from.click();
-      else highlight(origin(root));
+      if(!from||!available(from))highlight(origin(root));
+      else if(report&&!inView(from,root.closest('.ft-screen')))highlight(from);
+      else from.click();
       return;
     }
     if(way&&(way!==dir||ms>=repeat)){

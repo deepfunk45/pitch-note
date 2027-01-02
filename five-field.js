@@ -293,6 +293,61 @@
       (committed?ease((depth+1.72)/2):1);
     if(weight)return {x:committed?home*Math.max(0,x*home)*k:x*k,y:y*k,z:lift,weight};
   }
+  // Stage the whistle once in pitch coordinates. Choose actual neighbours
+  // from the last play, not fixed places to which players must teleport.
+  function curtain(start,winner,subject){
+    const g=window.PitchScale,m=start.eleven?g.unit:35;
+    const draw=winner===null;
+    const plans=start.players.map(p=>{
+      const stop=.24+.55*p.speed,lag=((p.slot*7+p.team)%5)*.065;
+      return {p,stop,x:p.x+p.vx*stop/2,y:p.y+p.vy*stop/2,
+        at:Math.max(stop+.1,.56+lag),span:2.12,dx:0,dy:0};
+    });
+    const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    const focus=plans[start.players.indexOf(subject)];
+    const nearest=(a,pool)=>pool.sort((b,c)=>dist(a,b)-dist(a,c));
+    const lead=draw||subject.team===winner?focus:nearest(focus,plans.filter(o=>o.p.team===winner))[0];
+    const friends=nearest(lead,plans.filter(o=>o!==lead&&!o.p.gk&&
+      (draw?o.p.team!==lead.p.team:o.p.team===lead.p.team)));
+    // Keep both shirts visible on meeting. Shorten the walk when another
+    // player stands in the way, even if the first rendered frame is a skip.
+    function walk(o,x,y,metres){
+      o.look=Math.atan2(y-o.y,x-o.x);
+      if(o.p.gk||metres<=0)return;
+      const a=Math.cos(o.look),b=Math.sin(o.look);
+      let length=metres*m;
+      for(const other of plans)if(o!==other){
+        const u=other.x+other.dx-o.x,v=other.y+other.dy-o.y;
+        const along=u*a+v*b;
+        if(along>0&&Math.abs(u*b-v*a)<.95*m)length=Math.min(length,Math.max(0,along-.95*m));
+      }
+      o.dx=clamp(o.x+a*length,Math.min(o.x,g.left),Math.max(o.x,g.right))-o.x;
+      o.dy=clamp(o.y+b*length,Math.min(o.y,g.top),Math.max(o.y,g.bottom))-o.y;
+    }
+    const mate=friends[0];
+    if(mate){
+      // On level terms the two opponents approach one another. On a win
+      // leave the central player free to salute as team-mates run in.
+      const apart=dist(lead,mate)/m-(draw?1.3:1.6);
+      lead.span=draw?2.03:1.3;
+      walk(lead,mate.x,mate.y,Math.min(draw?2.4:1.45,apart*(draw?.5:.28)));
+    }
+    const x=lead.x+lead.dx,y=lead.y+lead.dy;
+    for(const o of friends.slice(0,draw?1:3)){
+      const range=Math.hypot(o.x-x,o.y-y)/m;
+      if(!draw&&range>19)continue;
+      o.at+=.16;o.join=!draw;
+      walk(o,x,y,Math.min(draw?2.4:start.eleven?6.2:3.5,range-(draw?1.3:1.6)));
+    }
+    if(!draw){
+      lead.pump=!lead.p.gk&&!lead.p.goalPose;
+      for(const o of plans)if(!o.p.gk&&o.p.team!==winner&&o.p.slot%2){
+        o.at+=.26;
+        walk(o,o.x+(o.p.team?m:-m),o.y+(o.p.slot%3-1)*m*.6,1.45+.22*(o.p.slot%4));
+      }
+    }
+    return {plans,m};
+  }
   window.makeFiveField=(canvas,kid)=>{
     const cam=window.Broadcast.create(canvas,kid,true),pt=cam.pt;
     let finish,lastTime=0,lastGoal;
@@ -361,7 +416,8 @@
             const fade=1-closing.elapsed/.4;
             return {...q.goalPose,reaction:fade*q.goalPose.reaction,goalAge:q.goalPose.goalAge+closing.elapsed};
           }
-          return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive};
+          return {reaction:q.reaction,outcome:q.outcome,trap:q.trap,dive:q.dive,
+            goalLook:q.look,hero:q.pump,join:q.join,goalAge:q.age};
         }
         if(q.goalPose)return q.goalPose;
         if(s.eleven&&s.phase==='goal'){
@@ -416,14 +472,24 @@
         };
         const subject=start.players.reduce((a,b)=>cost(a)<=cost(b)?a:b);
         const players=start.players.map(p=>({...p}));
-        finish={match:s,start,eleven:s.eleven,zoom,cx:(500-x)/zoom,cy:(height/2-y)/zoom,
-          subject:players[start.players.indexOf(subject)],winner,players,ball:{...s.ball}};
+        // Push in further from the wide midfield shot, but not when we
+        // are already close to the scorer after an added-time goal.
+        const push=s.eleven?clamp(height*.23/(window.PitchScale.height*pt(subject).k*1.55),1,1.55)-1:0;
+        // On a loss, keep the controlled player in the composition if
+        // the winner is close enough for a two-shot.
+        const rival=winner===1&&subject.team===1&&start.user;
+        const spread=rival?Math.hypot((pt(rival).x-pt(subject).x)/1000,(pt(rival).y-pt(subject).y)/height):1;
+        finish={match:s,start,eleven:s.eleven,base:zoom,push,cx:(500-x)/zoom,cy:(height/2-y)/zoom,
+          partner:players[start.players.indexOf(rival)],share:.4*clamp((.48-spread)/.18,0,1),
+          centre:players[start.players.indexOf(subject)],winner,players,ball:{...s.ball},
+          ...curtain(start,winner,subject)};
       }
       const t=reduced?0:elapsed,age=reduced?4:t,u=clamp(t/3.35,0,1);
       finish.progress=u*u*(3-2*u);
+      finish.zoom=finish.base*(1+finish.push*finish.progress);
       finish.elapsed=age;
       for(const [i,p] of finish.start.players.entries()){
-        const q=finish.players[i],stop=.24+.55*p.speed;
+        const q=finish.players[i],plan=finish.plans[i],{stop,at,span,dx,dy,look}=plan;
         const fraction=Math.min(1,t/stop),glide=stop*fraction*(1-.5*fraction);
         q.x=p.x+p.vx*glide;q.y=p.y+p.vy*glide;
         q.speed=reduced?0:p.speed*(1-fraction);
@@ -438,7 +504,29 @@
         q.outcome=finish.winner===null?0:p.team===finish.winner?1:-1;
         const delay=(p.goalPose?.42:.18)+stop*.55+((p.slot*7+p.team)%5)*.075;
         q.reaction=p.celebrate&&q.outcome>0?1:clamp((age-delay)/.64,0,1);
+        q.dx=p.dx;q.dy=p.dy;
+        q.vx=p.vx*(1-fraction);q.vy=p.vy*(1-fraction);
+        q.pump=!reduced&&plan.pump;q.join=!reduced&&plan.join;
+        q.look=reduced?undefined:look;
+        q.age=q.pump?Math.max(0,t-at-.85):q.join?t:undefined;
+        if(!reduced&&look!=null){
+          const u=clamp((t-at)/span,0,1),k=u*u*(3-2*u),v=6*u*(1-u)/span;
+          const a=Math.atan2(p.dy,p.dx),turn=look-a;
+          const r=clamp((t-at+.19)/.48,0,1);
+          const heading=a+r*r*(3-2*r)*Math.atan2(Math.sin(turn),Math.cos(turn));
+          q.dx=Math.cos(heading);q.dy=Math.sin(heading);
+          q.x+=dx*k;q.y+=dy*k;
+          const length=Math.hypot(dx,dy),stride=.72+.18*length/(span*finish.m);
+          q.step+=Math.PI*k*length/(stride*finish.m);
+          q.vx+=v*dx;q.vy+=v*dy;
+          q.speed+=v*length/((s.eleven?7.6:5.2)*finish.m);
+          if(q.outcome<=0&&length)q.reaction*=clamp((u-.47)/.49,0,1);
+        }
       }
+      // Leave a clear strip below the boots for the broadcast score.
+      const {centre,partner=centre,share}=finish;
+      finish.subject={x:centre.x+share*(partner.x-centre.x),
+        y:centre.y+share*(partner.y-centre.y)+.055*cam.lens.height/finish.zoom};
       // Let a loose pass coast and an airborne ball fall to the turf.
       const b=s.ball,f=finish.start===s?s.flight||s.owner:null,ball=finish.ball;
       const travel=Math.min(t,.92),glide=travel*(1-travel/1.84);

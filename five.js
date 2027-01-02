@@ -124,7 +124,7 @@ window.Five=(()=>{
     }));
     const s={kid,level,seconds,random,teams,eleven,players:teams.flat(),radius,ball:{x:500,y:mid,angle:0,z:0,oz:0},
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
-      goals:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
+      goals:[],shotLog:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
       gamePlan:0,defensePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
     if(eleven&&level){
       // Use the match seed once for the opponent's starting shape. Replays,
@@ -811,6 +811,9 @@ window.Five=(()=>{
       s.setPiece=null;s.shield=0;
     }
     s.stats[p.team][shot?'shots':'passes']++;
+    // Store the ball's origin at release, never the moving shooter's
+    // position at the whistle. This log lives only for the current match.
+    if(shot&&!s.drill)s.shotLog.push({x:b.x,y:b.y,team:p.team,num:p.num});
     if(s.rivalBlock&&shot&&!p.team&&!restart&&!s.ballControl?.corner&&
         right-b.x<22*pitch.unit&&Math.abs(b.y-mid)<9*pitch.unit)s.centralShots++;
     s.lastTouch=p;s.owner=null;s.aim=s.target=null;p.kick=1;s.trail.length=0;
@@ -1206,6 +1209,10 @@ window.Five=(()=>{
     const scorer=shooter?.team===team?shooter:s.lastTouch;
     if(save&&save.team!==team)s.stats[save.team].saves--;
     const goal={team,num:scorer.num,own:scorer.team!==team,clock:s.clock};
+    const attempt=s.shotLog.at(-1);
+    if(attempt&&attempt.team===team&&attempt.num===scorer.num&&
+        (s.flight?.kind==='shot'?s.flight.from:shooter)===scorer)
+      attempt.goal=true;
     if(s.addedTime>=1)goal.added=Math.floor(s.addedTime);
     s.goals.push(goal);
     const b=s.ball,v=s.flight||(s.eleven?b:s.lastTouch);

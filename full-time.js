@@ -20,6 +20,84 @@ window.FullTime=(()=>{
     }
     return rows;
   }
+  // The map uses the same left-to-right orientation as the live pitch,
+  // even in the second half. Painted dots represent actual kicks only.
+  function shotMap(s,kid){
+    const shots=s.shotLog||[],txt=(a,b)=>kid?b:a;
+    const top=s.eleven&&shots.length?window.PitchScale.top:82,height=2*(344-top);
+    const label=team=>team?'ベイシティ':'マリノス';
+    const describe=p=>label(p.team)+' '+p.num+txt('番','ばん')+(p.goal?' ゴール':' シュート');
+    const counts=s.stats.map((a,i)=>label(i)+' '+a.shots+txt('本','ほん'));
+    const points=shots.slice().sort((a,b)=>Number(!!a.goal)-Number(!!b.goal)).map(p=>{
+      const x=Math.round(420*(p.x-85)/830),y=Math.round((p.y-top)/height*272);
+      const mark=p.team?'<path d="M0 -8 8 0 0 8 -8 0Z"/>':'<circle r="7"/>';
+      return '<g transform="translate('+x+' '+y+')" class="'+(p.team?'away':'home')+(p.goal?' scored':'')+'">'+
+        '<title>'+describe(p)+'</title>'+mark+'</g>';
+    }).join('');
+    const box='<path d="M0 55H66V217H0M0 99H22V173H0M66 107a36 36 0 0 1 0 58"/><circle cx="44" cy="136" r="1.7"/>';
+    return '<div class="ft-map" data-ft-view="map" hidden>'+
+      '<div class="ft-key"><span>● '+counts[0]+' →</span><span>← '+counts[1]+' ◆</span></div>'+
+      '<svg role="img" aria-label="'+txt('シュート位置','シュートした ところ')+'　'+counts.join('　')+'" viewBox="-12 -12 444 296">'+
+      '<g fill="none" stroke="#ffffff80" stroke-width="1.4"><path d="M0 0H420V272H0ZM210 0V272M0 121H-7V151H0M420 121H427V151H420"/>'+
+      '<circle cx="210" cy="136" r="36"/>'+box+'<g transform="translate(420) scale(-1 1)">'+box+'</g></g>'+points+'</svg>'+
+      '<small>'+(shots.length?txt('白い縁は得点につながったシュート','しろい わくは ゴール') :
+        txt('両チームともシュートなし','どちらも シュートは なかったよ'))+'</small></div>';
+  }
+  function highlights(s,kid,replay){
+    const txt=(a,b)=>kid?b:a,names=['マリノス','ベイシティ'];
+    const player=e=>{
+      if(e.own)return 'オウンゴール';
+      const member=!e.team&&window.Squad.byNum.get(e.num);
+      return member?window.Squad.tag(member,kid):names[e.team]+' '+e.num+txt('番','ばん');
+    };
+    const running=[0,0];
+    let ahead,behind=false;
+    const items=s.goals.map((g,i)=>{
+      running[g.team]++;
+      if(running[0]<running[1])behind=true;
+      if(running[g.team]===running[1-g.team]+1)ahead=g;
+      return {event:g,key:i,score:running.join(' – '),watch:replay?.clips.has(i)};
+    });
+    // Negative keys keep the goal indices stable, including after the
+    // oldest goal clips were discarded from a long match.
+    for(const [i,clip] of (replay?.saves||[]).entries())
+      items.push({event:clip.save,key:-1-i,watch:true});
+    items.sort((a,b)=>a.event.clock-b.event.clock||(a.event.added||0)-(b.event.added||0));
+    const rows=items.map(({event:g,key,score,watch})=>{
+      const time=Math.floor(g.clock/60)+':'+String(Math.floor(g.clock%60)).padStart(2,'0')+
+        (g.added?' +'+g.added+txt('秒','びょう'):'');
+      const action=score||(g.kind==='parry'?txt('セーブ','はじいた'):txt('キャッチ','つかんだ'));
+      const detail='<time>'+time+'</time><strong>'+action+'</strong><b>'+player(g)+'</b>';
+      const row=watch&&window.MatchReplay?.player?'<button type="button" data-ft-watch="'+key+'" aria-label="'+
+        txt('リプレイ','もういちど みる')+'　'+time+'　'+action+'　'+player(g)+'">'+
+        window.Match.icon('resume',16,true)+detail+'<span>'+txt('再生','みる')+'</span></button>':
+        '<div>'+window.Match.icon('football',16)+detail+'</div>';
+      return '<li class="'+(g.team?'ft-away':'ft-home')+'">'+row+'</li>';
+    }).join('');
+    const [a,b]=s.score,last=s.goals.at(-1),[home,away]=s.stats;
+    let note;
+    if(!last){
+      const n=home.saves+away.saves;
+      note=n?txt('両チーム合わせて'+n+'本のセーブ', 'キーパーが あわせて '+n+'ほん とめたよ'):
+        txt('両チームとも無得点','どちらも 0てん');
+    }else if(a===b){
+      note=last.own?txt('オウンゴールで同点','オウンゴールで おいついた'):
+        player(last)+txt('が同点ゴール','が ゴールして おいついた');
+    }else if(a>b&&behind){
+      note=txt('先にリードを許すも逆転勝利','おいついて ぎゃくてん！');
+    }else if(a>b&&b===0){
+      note=home.saves?txt('GKが'+home.saves+'本を防いで完封','キーパーが '+home.saves+'ほん とめて 0てんに おさえたよ'):
+        txt('相手を無得点に抑えて勝利','あいてを 0てんに おさえたよ');
+    }else if(a<b&&kid){
+      note=home.completed?home.completed+'ほん パスが つながったよ':'もう いっかい ちょうせん！';
+    }else if(ahead&&!ahead.own){
+      note=player(ahead)+txt('のゴールで勝ち越し','が きめて リード！');
+    }else note=txt('オウンゴールで勝ち越し','オウンゴールで リード');
+    return {rows,note};
+  }
+  function wakeMenu(){
+    if(window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('pitch-menu-ready'));
+  }
   function markup({s,kid,result,badge,tip,training,gamesLink,format,replay}){
     const icon=window.Match.icon,txt=(a,b)=>kid?b:a;
     const title=(kid?['かった！','ひきわけ','まけたね']:['勝利','引き分け','敗戦'])[result];
@@ -30,20 +108,8 @@ window.FullTime=(()=>{
       const bar=v=>'<i aria-hidden="true"><u style="--share:'+100*v/(a+b||1)+'%"></u></i>';
       return '<div><b>'+home+'</b>'+bar(a)+'<span>'+label+'</span>'+bar(b)+'<b>'+away+'</b></div>';
     }).join('');
-    const running=[0,0];
-    const goals=s.goals.map((g,i)=>{
-      running[g.team]++;
-      const time=Math.floor(g.clock/60)+':'+String(Math.floor(g.clock%60)).padStart(2,'0')+
-        (g.added?' +'+g.added+txt('秒','びょう'):'');
-      const member=!g.team&&window.Squad.byNum.get(g.num);
-      const scorer=g.own?'オウンゴール':member?window.Squad.tag(member,kid):names[g.team]+' '+g.num+txt('番','ばん');
-      const detail='<time>'+time+'</time><strong>'+running.join(' – ')+'</strong><b>'+scorer+'</b>';
-      const watch=replay?.clips.has(i)&&window.MatchReplay?.player;
-      const row=watch?'<button type="button" data-ft-watch="'+i+'" aria-label="'+
-        txt('リプレイ','もういちど みる')+'　'+time+'　'+running.join(' – ')+'　'+scorer+'">'+
-        icon('resume',16,true)+detail+'<span>'+txt('再生','みる')+'</span></button>':icon('football',14)+detail;
-      return '<li class="'+(g.team?'ft-away':'ft-home')+'">'+row+'</li>';
-    }).join('');
+    const story=highlights(s,kid,replay);
+    const matchView=(id,name,path)=>'<button type="button" data-ft-tab="'+id+'" aria-pressed="'+(id==='stats')+'">'+icon(path,17)+name+'</button>';
     // Keep decorative randomness out of the match and replay generators.
     const confetti=result===0?'<div class="ft-streamers" aria-hidden="true">'+Array.from({length:44},(_,i)=>
       '<i style="left:'+(i*37%100)+'%;--delay:'+(i*19%23)/10+'s;--fall:'+(2.4+i%6*.25)+'s;--drift:'+((i*23%39)-19)+'vw"></i>').join('')+'</div>':'';
@@ -51,19 +117,22 @@ window.FullTime=(()=>{
       '<div class="ft-lower"><div class="ft-flag">FULL TIME</div>'+score+'<strong>'+txt('試合終了','しあい おわり')+'　'+title+'</strong></div>'+
       '<button type="button" data-ft-skip autofocus>'+txt('結果へ','けっかへ')+icon('arrow',16)+'</button>'+confetti+'</div>'+
       '<div class="ft-report" hidden><div class="ft-sheet">'+
-      '<header><div class="ft-kicker"><span>FULL TIME</span></div>'+score+
-      '<h2 id="five-status">'+title+'</h2></header>'+
-      '<div class="ft-columns"><section class="ft-stats"><h3>'+icon('field',18)+format+'　'+txt('試合データ','きろく')+'</h3>'+rows+'</section>'+
-      '<section class="ft-notes"><h3>'+icon('football',17)+txt('得点経過','ゴール')+'</h3>'+
-      (goals?'<ol>'+goals+'</ol>':'<p>'+txt('両チームとも無得点','どちらも 0てん')+'</p>')+
+      '<header>'+(window.matchGround?.()||'')+'<small class="ft-format">'+format+'</small>'+
+      '<div class="ft-kicker"><span>FULL TIME</span></div>'+score+
+      '<div class="ft-headline"><h2 id="five-status">'+title+'</h2><p>'+story.note+'</p></div></header>'+
+      '<div class="ft-columns"><section class="ft-stats"><div class="ft-tabs" role="group" aria-label="'+format+txt('の振り返り','の ふりかえり')+'">'+
+      matchView('stats',txt('試合データ','きろく'),'field')+matchView('map',txt('シュート位置','シュートの ばしょ'),'shoot')+
+      '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+'</section>'+
+      '<section class="ft-notes"><h3>'+icon('football',18)+txt('ハイライト','みどころ')+'</h3>'+
+      (story.rows?'<ol>'+story.rows+'</ol>':'<p>'+txt('ゴールやセーブの映像はありません','みられる ばめんは なかったよ')+'</p>')+
       '<div class="ft-tip"><b>'+txt('次のプレーに向けて','つぎの ヒント')+'</b><p>'+tip+'</p>'+training+'</div></section></div>'+
       '<div class="ft-actions">'+gamesLink+'<button data-five="lobby">'+txt('編成に戻る','チームへ')+'</button>'+
       '<button data-five="go">'+icon('redo',20)+txt('再戦する','もう いっかい')+'</button></div></div></div>'+
-      (replay?.clips.size&&window.MatchReplay?.player?
+      ((replay?.clips.size||replay?.saves?.length)&&window.MatchReplay?.player?
         '<section class="ft-review" hidden><div class="ft-review-top">'+
         '<em>REPLAY</em><h2 id="ft-review-title"></h2>'+
         '<button type="button" data-ft-return>'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
-        '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('ゴールのリプレイ','ゴールの ばめん')+'"></canvas></div>'+
+        '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('試合のリプレイ','しあいの リプレイ')+'"></canvas></div>'+
         '<div class="ft-review-controls"><button type="button" data-ft-toggle></button>'+
         '<input type="range" min="0" max="1000" value="0" aria-label="'+txt('再生位置','みたい ところ')+'">'+
         '<span></span></div></section>':'');
@@ -96,7 +165,7 @@ window.FullTime=(()=>{
       view.hidden=true;report.inert=false;
       modal.classList.remove('ft-reviewing');
       modal.setAttribute('aria-labelledby','five-status');
-      trigger.focus({preventScroll:true});trigger=null;
+      trigger.focus({preventScroll:true});trigger=null;wakeMenu();
     }
     function schedule(){
       if(player&&raf==null&&!signal.aborted)raf=requestAnimationFrame(frame);
@@ -129,8 +198,10 @@ window.FullTime=(()=>{
     report.addEventListener('click',e=>{
       const button=e.target.closest('[data-ft-watch]');
       if(!button||player)return;
-      const clip=replay.clips.get(+button.dataset.ftWatch);
+      const key=+button.dataset.ftWatch;
+      const clip=key<0?replay.saves?.[-1-key]:replay.clips.get(key);
       if(!clip)return;
+      pad.reset?.();
       trigger=button;report.inert=true;view.hidden=false;
       modal.classList.add('ft-reviewing');
       title.textContent=button.getAttribute('aria-label');
@@ -178,7 +249,7 @@ window.FullTime=(()=>{
     const label=kid?'しあい おわり':'試合終了';
     modal.removeAttribute('aria-labelledby');
     modal.setAttribute('aria-label',label+'　マリノス '+s.score[0]+' 対 '+s.score[1]+' ベイシティ');
-    const resize=options.replay?.clips.size&&window.MatchReplay?.player?mountReplay(options,report,pad):null;
+    const resize=(options.replay?.clips.size||options.replay?.saves?.length)&&window.MatchReplay?.player?mountReplay(options,report,pad):null;
     function redraw(){if(!resize?.())draw.finish(s,elapsed,reduced.matches)}
     function reveal(){
       if(done||signal.aborted)return;
@@ -190,6 +261,7 @@ window.FullTime=(()=>{
       modal.removeAttribute('aria-label');
       modal.scrollTop=0;
       report.querySelector('[data-five="go"]').focus({preventScroll:true});
+      wakeMenu();
     }
     function frame(ms){
       if(done||signal.aborted)return;
@@ -199,6 +271,17 @@ window.FullTime=(()=>{
       if(elapsed>=length||reduced.matches||keys.includes('pass')||keys.includes('pause'))reveal();
       else raf=requestAnimationFrame(frame);
     }
+    report.addEventListener('click',e=>{
+      const tab=e.target.closest?.('[data-ft-tab]');
+      if(!tab)return;
+      for(const option of report.querySelectorAll('[data-ft-tab]'))
+        option.setAttribute('aria-pressed',String(option===tab));
+      for(const panel of report.querySelectorAll('[data-ft-view]'))
+        panel.hidden=panel.dataset.ftView!==tab.dataset.ftTab;
+    },{signal});
+    modal.addEventListener('keydown',e=>{
+      if(e.repeat&&(e.key==='Enter'||e.key===' '))e.preventDefault();
+    },{signal});
     skip.addEventListener('click',reveal,{signal});
     modal.addEventListener('cancel',reveal,{signal});
     signal.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});
