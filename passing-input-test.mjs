@@ -24,9 +24,9 @@ window.Match={icon:()=>''};
 const P=window.PitchScale,F=window.Five;
 const down=key=>window.send('keydown',key),up=key=>window.send('keyup',key);
 const tap=k=>{down(k);up(k)};
-function start(i,level=0,kid=false,system=0){
+function start(i,level=0,kid=false,system=0,seconds=30){
   now=0;
-  const s=F.make(kid,level,30,Object.values(window.Squad.lineup(kid)),Math.imul(i,2654435761)+2831);
+  const s=F.make(kid,level,seconds,Object.values(window.Squad.lineup(kid)),Math.imul(i,2654435761)+2831);
   F.setTempo(s,1.25);window.Formations.set(s,system);F.start(s);
   const ctrl=new AbortController();
   const input=window.FiveInput({canvas,pad,s,enabled:()=>s.phase==='play',pause(){},
@@ -214,3 +214,55 @@ function variedCombinations(){
     console.log(field,value,report(trials.filter(t=>t[field]===value)).join(' '));
 }
 if(process.env.COMBINATION_GRID==='1')variedCombinations();
+
+// Follow full matches across two starting grids. Compare repeated wide
+// deliveries to the same centre forward with the first one in each game.
+// PassBook observes the point of release and the actual first contact.
+if(process.env.REPEAT_GRID==='1')for(const offset of [870,23457]){
+  const range={games:0,scored:0,goals:0,shots:0,passes:0,completed:0};
+  const first=[],repeat=[];
+  for(const kid of [false,true])for(const system of [0,1,2])for(const plan of F.plans){
+    const g=(system*2+plan+3*Number(kid))%6,gap=18+g*10,id=54*Number(kid)+18*system+6*plan+g;
+    const {s,input,close}=start(id+offset,0,kid,system,45);
+    F.setPlan(s,plan);
+    let rng=0x56a987+id*73419,key,due=0,release=0,delivery,wide,seen=false;
+    const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);
+    window.PassBook={
+      release({flight:f,ball:b,previousPass,shotLog}){
+        if(wide&&f.kind==='shot'&&f.from===wide.receiver&&wide.from===previousPass){
+          const near=Math.min(...s.teams[1].filter(p=>!p.gk).map(p=>Math.hypot(p.x-b.x,p.y-b.y)/P.unit));
+          (seen?repeat:first).push({log:shotLog,index:shotLog.length,near});
+          seen=true;
+        }
+        wide=null;
+        delivery=f.kind==='pass'&&!f.from.team&&!f.loft&&!f.restart&&
+          Math.abs(b.y-P.mid)>=12*P.unit?f:null;
+      },
+      complete({flight:f,ball:b},p){
+        if(delivery&&delivery===f&&!p.team&&p.num===9&&
+            Math.abs(b.y-P.mid)<9*P.unit&&P.right-b.x<=22*P.unit)wide={from:f.from,receiver:p};
+      }
+    };
+    for(let frame=0;frame<60*220&&s.phase!=='end';frame++){
+      now=frame*1000/60;
+      if(s.phase==='half'){input.clear();key=wide=null;F.start(s)}
+      if(key&&frame>=release){up(key);key=null}
+      if(s.phase==='play'&&frame>=due&&!key){
+        const point=s.flight?.meet||s.flight||s.ball;
+        key=!s.possession&&P.goalDistance(point)<=22?'z':'x';
+        due=frame+Math.max(14,Math.round(gap*(.7+.6*rand())));
+        release=frame+Math.min(due-frame-2,Math.round(3+12*rand()));
+        down(key);
+      }
+      input.poll(now);F.advance(s,1/60,input.finishPass);
+    }
+    assert.equal(s.phase,'end');
+    if(key)up(key);
+    close();delete window.PassBook;
+    range.games++;range.scored+=Number(s.score[0]>0);range.goals+=s.score[0];
+    for(const stat of ['shots','passes','completed'])range[stat]+=s.stats[0][stat];
+  }
+  const totals=rows=>({shots:rows.length,goals:rows.filter(r=>r.log[r.index].goal).length,
+    nearest:rows.length?+(rows.reduce((sum,r)=>sum+r.near,0)/rows.length).toFixed(2):null});
+  console.log('Full XI keyboard matches',offset,range,'first',totals(first),'repeat',totals(repeat));
+}

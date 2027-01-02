@@ -299,6 +299,30 @@ window.FiveAI=(()=>{
     s.rivalBias=s.lastEntry===side?side:0;
     s.lastEntry=side;s.scouted=true;
   }
+  // On easy leave the first attack alone. If play goes wide
+  // again, one spare centre back or pivot can shade the previous finisher.
+  // Watch the ball and the run, never the selected pass or its endpoint.
+  function watchReturn(s,old){
+    const threat=s.wingThreat,b=s.ball,f=s.flight,m=pitch.unit;
+    if(!threat||s.motionTime>=threat.until||s.level||s.possession||s.drill||
+       s.setPiece||s.kickoffTaker||s.ballControl?.corner||s.owner?.gk||
+       f&&(f.kind!=='pass'||f.restart||f.loft||f.through))return;
+    const {runner}=threat,d=s.defence,side=Math.sign(b.y-mid);
+    const same=old?.threat===threat&&old.side===side;
+    if(runner===s.owner||runner.recover>0||runner.sentOff||!s.teams[0].includes(runner)||
+        pitch.right-b.x>40*m||Math.abs(b.y-mid)<(same?1:10)*m||
+        Math.abs(runner.y-mid)>13*m||runner.x<pitch.right-34*m||
+        s.owner&&runner.x>window.Referee.offsideLine(s,0))return;
+    const free=p=>p!==d?.press&&p!==d?.cover&&p.tackle<=0&&p.recover<=0;
+    if(same&&old.next>s.motionTime&&free(old.marker)&&!old.marker.sentOff)return old;
+    let best=14,marker;
+    for(const p of s.teams[1]){
+      if((p.slot!==2&&p.slot!==3&&p.slot!==5)||!free(p))continue;
+      const cost=(dist(p,runner)+.5*Math.max(0,runner.x-p.x))/m-(same&&p===old.marker?2.4:0);
+      if(cost<best){marker=p;best=cost}
+    }
+    if(marker)return {marker,threat,side,next:s.motionTime+.24};
+  }
   // While the first pair protects the ball and the way inside, pick up
   // one unmarked runner. A fullback overlapping outside and a runner at
   // the penalty spot compete for the same spare player.
@@ -450,7 +474,18 @@ window.FiveAI=(()=>{
       }
     }
     const t=move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
-    if(p.team&&!own)return block(s,p,t);
+    if(p.team&&!own){
+      if(s.returnGuard?.marker===p){
+        // Stay goal-side, one step towards the flank. Keep the normal
+        // movement limits so the attacker can still beat the marker.
+        const {side,threat}=s.returnGuard,q=threat.runner,m=pitch.unit;
+        const gx=clamp(q.x+q.vx*.42+1.6*m,pitch.left+2,pitch.right-2);
+        const gy=q.y+q.vy*.32+side*1.4*m;
+        t.x+=clamp((gx-t.x)*.92,-7*m,7*m);
+        t.y+=clamp((gy-t.y)*.92,-7*m,7*m);
+      }
+      return block(s,p,t);
+    }
     if(s.gamePlan&&!p.team)window.Five.position(s,p,t,own);
     return s.system&&!p.team?window.Formations.next(s,p,t,own):t;
   }
@@ -1030,6 +1065,7 @@ window.FiveAI=(()=>{
     if(s.defence)s.challengers[team]=s.defence.press;
     observeEntry(s);
     s.flankCover=flankCover(s,s.flankCover);
+    if(s.wingThreat||s.returnGuard)s.returnGuard=watchReturn(s,s.returnGuard);
     s.marking=trackRunners(s,s.marking,committed);
     if(s.system===1)s.rotation=window.Formations.rotation(s);
   }

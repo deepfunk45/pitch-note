@@ -155,6 +155,7 @@ window.Five=(()=>{
     if(s.owner&&!s.players.includes(s.owner))s.owner=null;
     s.defence=s.marking=s.overlap=s.insideRun=s.wideRuns=s.challengers=s.rebound=null;
     if(s.rivalBlock)s.flankCover=s.passingLane=null;
+    s.returnGuard=null;
     s.switchHint=s.switchChoice=s.shortPass=s.previousPass=s.choice=s.aim=s.hint=s.target=null;
   }
   function showCards(s){
@@ -384,6 +385,10 @@ window.Five=(()=>{
     s.lastTouch=p;
     if(s.eleven){
       window.BallControl.acquire(s,p,f,restart,part);
+      // Record the actual source of an open-play return, not an aim preview.
+      if(!s.level&&!p.team&&!s.drill&&s.previousPass&&!f.loft&&!f.through&&!f.restart&&
+          f.from!==p&&Math.abs(f.from.strike?.oy-mid)>=12*pitch.unit)
+        s.ballControl.fromWing=true;
       // Only the first possession after an intercepted pass can spring a counter.
       if(s.level&&p.team&&!old&&!p.gk&&!restart&&!s.drill&&f?.kind==='pass'&&!f.restart)
         s.ballControl.counterUntil=s.motionTime+1.65;
@@ -1059,6 +1064,12 @@ window.Five=(()=>{
     // Store the ball's origin at release, never the moving shooter's
     // position at the whistle. This log lives only for the current match.
     if(shot&&!s.drill)s.shotLog.push({x:b.x,y:b.y,team:p.team,num:p.num});
+    if(s.eleven&&!s.level&&shot&&!p.team&&!restart&&!s.drill&&!s.ballControl?.corner){
+      // Remember one quick finish for the next attack. Changing the
+      // route or the shooter can draw the defence out of position.
+      s.wingThreat=s.ballControl?.fromWing&&s.held<1.5&&right-b.x<25*unit&&Math.abs(b.y-mid)<10*unit?
+        {runner:p,until:s.motionTime+60}:null;
+    }
     if(s.rivalBlock&&shot&&!p.team&&!restart&&!s.ballControl?.corner&&
         right-b.x<22*pitch.unit&&Math.abs(b.y-mid)<9*pitch.unit)s.centralShots++;
     s.lastTouch=p;s.owner=null;s.aim=s.target=null;p.kick=1;s.trail.length=0;
@@ -1500,7 +1511,7 @@ window.Five=(()=>{
     if(!s.eleven||!['loft','fk','pk','corner'].includes(kind))return;
     s.drill=kind;
     if(s.system)window.Formations.set(s,0);
-    s.rivalBlock=null;setTempo(s,1);
+    s.rivalBlock=s.returnGuard=s.wingThreat=null;setTempo(s,1);
     const [blue,red]=s.teams,flank=s.random()<.5?-1:1;
     if(kind==='corner'){
       s.ball.x=right;s.ball.y=mid+flank*22*pitch.unit;s.lastTouch=red[0];

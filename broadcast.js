@@ -269,6 +269,20 @@ window.Broadcast=(()=>{
       // the passer. Include the receiver in the soft bounds so we can see
       // the contest develop without breaking the lock on defender and ball.
       if(pass?.from?.team&&pass.receiver&&(pass.loft||pass.range>24*g.unit))add(pass.receiver);
+      // A short touch on the wing can be followed by an immediate
+      // return. Keep the central runner in the soft frame on both legs.
+      const passer=pass?.from||s.previousPass,receiver=pass?.receiver||s.owner;
+      let runner=null;
+      if(attacking&&passer&&receiver&&!s.drill&&!s.setPiece&&s.phase==='play'&&
+          (pass?!pass.loft&&!pass.through&&!pass.restart:!s.flight&&s.held<.45)&&
+          Math.max(passer.x,receiver.x)>g.right-35*g.unit&&
+          Math.abs(passer.y-receiver.y)>15*g.unit){
+        const a=Math.abs(passer.y-g.mid),b=Math.abs(receiver.y-g.mid);
+        if(Math.min(a,b)<9*g.unit&&Math.max(a,b)>18*g.unit){
+          runner=a<b?passer:receiver;
+          add(runner);
+        }
+      }
       // Treat a committed pass and a tentative suggestion separately.
       const target=s.aim?.receiver;
       const loft=!pass&&loftTarget(s);
@@ -283,12 +297,17 @@ window.Broadcast=(()=>{
       const goal=end?g.left:g.right;
       const penalty=s.setPiece?.kind==='penalty';
       const danger=penalty||Math.abs(s.ball.x-goal)<(s.setPiece?320:235)||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
-      if(danger){
+      // Ease the goal into view as a wide pass crosses the threshold.
+      // Frame both posts immediately for a shot.
+      const reveal=runner&&!reset&&s.aim?.kind!=='shoot'&&s.hint?.kind!=='shoot';
+      const show=danger?1:0;
+      focus.posts=reveal?show+(focus.posts-show)*Math.exp(-6*dt):show;
+      if(focus.posts>.001){
         const x=goal+(end?-1:1)*g.netDepth;
         // Follow the race out to the wing. Trying to keep both posts in
         // frame after a wide save can pull back to the entire pitch.
         const wide=s.flight?.parriedBy&&s.phase==='play'?
-          clamp((Math.abs(s.ball.y-g.mid)/g.unit-8)/8,0,1):0;
+          clamp((Math.abs(s.ball.y-g.mid)/g.unit-8)/8,0,1):1-focus.posts;
         const slide=wide*wide*(3-2*wide);
         for(const y of [g.goalTop,g.goalBottom])add({
           x:x+(s.ball.x-x)*slide,y:y+(s.ball.y-y)*slide
