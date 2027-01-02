@@ -225,3 +225,7 @@ body.match-focus :is(header.top,footer){display:none}
   .xi-try button svg{display:none}
   .xi-try button{font-size:12px;padding:0 5px}
 }
+
+.with-world{position:relative;isolation:isolate}
+.with-world canvas:not(.pitch-world){background-color:transparent}
+.with-world .pitch-world[hidden]{display:none!important}

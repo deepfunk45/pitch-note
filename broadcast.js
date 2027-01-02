@@ -536,6 +536,7 @@ window.Broadcast=(()=>{
       }
     }
     const lens={point,inverse,move,viewport,get height(){return height},get zoom(){return zoom*fitPad},get x(){return tx*fitPad},get y(){return ty*fitPad},
+      get padX(){return padX},get padY(){return padY},get padFit(){return fitPad},
       get bodyScale(){return previous?.eleven?window.PitchScale.bodyScale:1}};
     if(canvas)lenses.set(canvas,lens);
     return lens;
@@ -930,14 +931,51 @@ window.Broadcast=(()=>{
     c.restore();
   }
   function create(canvas,kid,full=false,fixed=false){
-    const lens=makeLens(full,kid,fixed,canvas);
+    const director=makeLens(full,kid,fixed,canvas),lens=Object.create(director);
+    let spatial=false,world,failed=false,reduced,finish,dirty=true,mode;
+    const pt=p=>spatial?world.camera.point(p):director.point(p);
+    pt.atHeight=(p,h)=>spatial?world.camera.point(p,h):null;
+    lens.point=pt;
+    lens.inverse=(x,y)=>spatial?world.camera.inverse(x,y):director.inverse(x,y);
+    lenses.set(canvas,lens);
+    function dispose(){
+      world?.dispose();world=undefined;spatial=false;
+    }
+    function fail(error){
+      dispose();failed=true;
+      canvas.dataset.world='fallback';
+      if(error)console.warn('3D',error.message);
+      canvas.dispatchEvent(new Event('renderfallback'));
+    }
+    function choose(s,t){
+      if(!s.eleven||!full||!window.MatchWorld)return;
+      const wanted=canvas.dataset.render||'2d';
+      if(mode!==wanted){
+        mode=wanted;failed=false;
+        if(world&&!s.replay)dispose();
+        canvas.dataset.world=spatial?'3d':'2d';
+      }
+      const wants=mode!=='2d'&&!failed;
+      if(wants&&!world){
+        try{
+          world=window.MatchWorld.create(canvas,mode==='auto');
+          if(!world){failed=true;return}
+        }catch(err){fail(err);return}
+      }
+      if(world&&(!world.available||!world.adapt(s,t))){fail();return}
+      if(wants!==spatial){
+        spatial=wants;dirty=true;
+        world?.visible(spatial);
+        canvas.dataset.world=spatial?'3d':'2d';
+      }
+    }
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
     let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
     const distant=new WeakSet();
-    const ctx=canvas.getContext('2d',{alpha:false});
+    const ctx=canvas.getContext('2d',{alpha:!!(full&&window.MatchWorld)});
     let field,wasEleven,immersive,backdrop,panels=[],stick,anchor;
     function resize(scale){
-      res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
+      dirty=true;res=scale;canvas.width=W*res;canvas.height=Math.round(lens.height*res);
       ctx.lineCap='round';ctx.lineJoin='round';
     }
     resize(initial);
@@ -955,7 +993,6 @@ window.Broadcast=(()=>{
       lastPlay=t;
       if(slow>=18||stalls>=3)resize(initial>1?1:.8);
     }
-    const pt=lens.point;
     function mesh(c,ball,age,reverse){
       const v=Math.abs(Math.sin(age*15))*Math.exp(-5*age);
       if(v<.008)return;
@@ -974,8 +1011,8 @@ window.Broadcast=(()=>{
       c.restore();
     }
     function begin(s,t,reduce,age,shot){
-      if(!field||wasEleven!==!!s.eleven){
-        wasEleven=!!s.eleven;field=background(canvas,full,wasEleven);backdrop=null;needsSize=true;
+      if(wasEleven!==!!s.eleven){
+        wasEleven=!!s.eleven;field=null;backdrop=null;needsSize=true;
       }
       const expanded=canvas.dataset?.immersive==='true';
       // The stick moves via a transform, so ResizeObserver alone misses
@@ -1006,6 +1043,17 @@ window.Broadcast=(()=>{
       adapt(s,t);
       lens.move(s,t,reduce,shot);
       const c=ctx;c.setTransform(res,0,0,res,0,0);
+      choose(s,t);
+      if(spatial){
+        if(dirty||resized){
+          world.resize(canvas.clientWidth||W,canvas.clientHeight||H,res,lens.height);dirty=false;
+        }
+        world.camera.adjust(director,s,reduce||(!s.replay&&view(kid,true)==='wide'),shot,t);
+        world.rig.begin();reduced=reduce;finish=shot;
+        c.clearRect(0,0,W,lens.height);
+        return c;
+      }
+      if(!field)field=background(canvas,full,wasEleven);
       if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
         // A wide camera or a long switch can reveal the space outside the
         // stadium. The small pitches keep a dimmed copy of the turf.
@@ -1042,16 +1090,51 @@ window.Broadcast=(()=>{
       return c;
     }
     let nextSize=0,size=20,pixelRatio=1;
+    function models(s,t,focus,show,pose,next){
+      const g=window.PitchScale,H=lens.height;
+      const actors=s.players.map(src=>({...src,...pt(src),source:src}));
+      for(const p of actors){
+        const src=p.source;
+        p.k*=g.bodyScale;
+        const span=65+120*p.k;
+        if(p.d<.2||p.x<-span||p.x>W+span||p.y<-span||p.y>H+span)continue;
+        const hit=src.contact||(s.contact?.player===src?s.contact:null);
+        const gesture={...pose(src),eleven:true,pixelHeight:p.k*67*pixelRatio*(1-.16*world.detail),
+          watch:Math.atan2(s.ball.y-src.y,s.ball.x-src.x)};
+        if(src===s.owner&&!s.flight||src.dive||gesture.dive)gesture.ball=s.ball;
+        world.rig.add(src,t,hit,gesture);
+      }
+      world.render(s,t,reduced,finish);
+      const ball=pt.atHeight(s.ball,(s.ball.z||0)+s.radius);
+      ball.base=pt(s.ball).y;
+      if(show)positionLabels(ctx,canvas,pt,s,actors,actors.find(a=>a.source===focus),ball,size,H,next,panels);
+      else badges.delete(canvas);
+      if(ball.d<.2||!show)return;
+      // Keep the ball at regulation size. Two separated half rings make
+      // its centre trackable at the smallest screen sizes.
+      const px=1/Math.max(.26,pixelRatio),r=s.radius*ball.k;
+      const aid=clamp((5.5-r/px)/3.5,0,1);
+      if(aid){
+        ctx.save();ctx.globalAlpha=aid;
+        for(const a of [.26,Math.PI+.26]){
+          ctx.beginPath();ctx.arc(ball.x,ball.y,r+2.5*px,a,a+Math.PI-.52);
+          ctx.strokeStyle='#06192abb';ctx.lineWidth=2.25*px;ctx.stroke();
+          ctx.strokeStyle='#fff';ctx.lineWidth=1.18*px;ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     function players(s,t,focus,show,pose,next){
       if(s.eleven&&(t>=nextSize||!t)){
         const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/lens.height);
         size=clamp(Math.round(11300/w),kid?19:18,30);
         pixelRatio=w/W;nextSize=t+.5;
       }
+      if(spatial)return models(s,t,focus,show,pose,next);
       drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
         res<initial&&s.phase==='play'&&!s.drill?distant:null,next,panels);
     }
-    return {lens,pt,begin,players,resize:()=>{needsSize=true}};
+    return {lens,pt,begin,players,dispose,get spatial(){return spatial},resize:()=>{needsSize=true}};
   }
   return {project,ground,makeLens,create,touch,playerDistance,view,select,options,bind};
 })();

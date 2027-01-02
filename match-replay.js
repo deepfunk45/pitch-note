@@ -134,12 +134,14 @@ window.MatchReplay=(()=>{
     const contact=clip.save&&path.find(p=>p.at>=line);
     const post=contact||window.Broadcast.project({x:team?85:915,y:344});
     return path.map(p=>{
-      let x=0,y=0,total=0,minX=p.x,maxX=p.x,minY=p.y,maxY=p.y;
-      for(const q of path){
+      let x=0,y=0,total=0,cx=0,cy=0,cz=0,minX=p.x,maxX=p.x,minY=p.y,maxY=p.y;
+      for(let i=0;i<path.length;i++){
+        const q=path[i],b=frames[i].ball;
         const d=(q.at-p.at)/hz;
         const w=Math.max(0,1-Math.abs(d-.06)/.42);
         if(!w)continue;
         total+=w;x+=w*q.x;y+=w*q.y;
+        cx+=w*b.x;cy+=w*b.y;cz+=w*b.z;
         minX=Math.min(minX,q.x);maxX=Math.max(maxX,q.x);
         minY=Math.min(minY,q.y);maxY=Math.max(maxY,q.y);
       }
@@ -149,7 +151,10 @@ window.MatchReplay=(()=>{
       y=lerp(y/total,post.y,push*.44)-(eleven?5:17);
       const zoom=clamp(Math.min(eleven?4.2+push*2.4:1.48+push*.62,
         800/(maxX-minX+72),520/(maxY-minY+66)),1,7);
-      return {x:clamp(x,p.x-390/zoom,p.x+390/zoom),
+      // Record a second focus in world coordinates for the replays
+      // filmed from beside the net and from behind the attack.
+      return {cx:cx/total,cy:cy/total,cz:cz/total,
+        x:clamp(x,p.x-390/zoom,p.x+390/zoom),
         y:clamp(y,p.y-235/zoom,p.y+235/zoom),zoom};
     });
   }
@@ -162,6 +167,9 @@ window.MatchReplay=(()=>{
     const slow=Math.max(first,line-hz),normal=(slow-first)/hz;
     const duration=normal+2*(last-slow)/hz;
     const path=framing(clip),paint=window.makeFiveField(canvas,kid);
+    const lead=frames.find(p=>p.at>=line-.65*hz)||frames[0];
+    // Stay on the same side throughout, even on a reverse seek.
+    const flank=lead.ball.y>=344?-1:1;
     function draw(seconds,reduced=false){
       const t=clamp(seconds,0,duration);
       const tick=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
@@ -197,6 +205,10 @@ window.MatchReplay=(()=>{
       const u=path[i],v=path[i+1]||u;
       const replay=reduced?{x:500,y:320,zoom:1}:
         {x:blend(u.x,v.x),y:blend(u.y,v.y),zoom:blend(u.zoom,v.zoom)};
+      if(eleven&&!reduced&&canvas.dataset?.angle){
+        Object.assign(replay,{angle:canvas.dataset.angle,flank,attack:team?-1:1,
+          cx:blend(u.cx,v.cx),cy:blend(u.cy,v.cy),cz:blend(u.cz,v.cz)});
+      }
       const goal=!clip.save&&at>=line,waves=a.waves?.slice();
       // A panel at rest must stay still right up to its first impact.
       if(waves&&b.waves)for(let j=0;j<waves.length;j+=4){
@@ -220,7 +232,7 @@ window.MatchReplay=(()=>{
       if(goal&&clip.goal)scene.goals=[clip.goal];
       paint(scene,1+(at-first)/hz,reduced);
     }
-    return {duration,draw,resize:paint.resize};
+    return {duration,draw,resize:paint.resize,dispose:paint.dispose};
   }
   return {recorder,player};
 })();

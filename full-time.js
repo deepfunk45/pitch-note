@@ -140,6 +140,8 @@ window.FullTime=(()=>{
       ((replay?.clips.size||replay?.saves?.length)&&window.MatchReplay?.player?
         '<section class="ft-review" hidden><div class="ft-review-top">'+
         '<em>REPLAY</em><h2 id="ft-review-title"></h2>'+
+        '<button type="button" data-ft-angle hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="2">'+
+        '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4z"/></svg><span></span>'+icon('down',13)+'</button>'+
         '<button type="button" data-ft-return>'+icon('close',18)+txt('結果へ','もどる')+'</button></div>'+
         '<div class="ft-review-pitch"><canvas width="1000" height="640" aria-label="'+txt('試合のリプレイ','しあいの リプレイ')+'"></canvas></div>'+
         '<div class="ft-review-controls"><button type="button" data-ft-toggle></button>'+
@@ -148,14 +150,40 @@ window.FullTime=(()=>{
   }
   // One player at a time, on explicit selection. Keep the report mounted
   // so both its scroll position and the scorer list survive each replay.
-  function mountReplay({modal,replay,reduced,signal,kid},report,pad){
+  function mountReplay({modal,replay,reduced,signal,kid,root},report,pad){
     const view=modal.querySelector('.ft-review'),find=q=>view.querySelector(q);
     const canvas=find('canvas'),toggle=find('[data-ft-toggle]'),range=find('input');
     const clock=find('.ft-review-controls span'),title=find('#ft-review-title');
+    const camera=find('[data-ft-angle]');
+    const options=['flat','side','goal','track'];
+    const angles=kid?['2D','3D','ゴールよこ','おいかけ']:['2D','3D 中継','ゴール横','追走'];
     let player,trigger,t,playing,last,raf,axis=0;
+    function showAngle(){
+      if(camera.hidden)return;
+      if(canvas.dataset.world==='fallback'){
+        camera.querySelector('span').textContent='2D';
+        camera.disabled=true;
+        camera.setAttribute('aria-label',kid?'2Dで みてね':'この端末では2Dで再生します');
+        return;
+      }
+      const selected=canvas.dataset.world==='3d'?Math.max(1,options.indexOf(canvas.dataset.angle)):0;
+      camera.querySelector('span').textContent=angles[selected];
+      const next=(selected+1)%(reduced.matches?2:4);
+      camera.dataset.next=String(next);
+      camera.setAttribute('aria-label',(kid?'カメラを かえる。':'カメラ切替。現在は')+angles[selected]+
+        (kid?'。つぎは ':'。次は')+angles[next]);
+      camera.title=camera.getAttribute('aria-label');
+    }
+    function switchAngle(){
+      if(!player||camera.hidden||camera.disabled)return;
+      const next=+camera.dataset.next;
+      canvas.dataset.render=next?'3d':'2d';canvas.dataset.angle=options[next];
+      player.draw(t,reduced.matches);
+      showAngle();last=performance.now();
+    }
     function resize(){
       if(!player)return false;
-      player.resize();player.draw(t,reduced.matches);return true;
+      player.resize();player.draw(t,reduced.matches);showAngle();return true;
     }
     function controls(){
       toggle.innerHTML=window.Match.icon(playing?'pause':t>=player.duration?'redo':'resume',21);
@@ -170,7 +198,7 @@ window.FullTime=(()=>{
     }
     function close(){
       if(!trigger)return;
-      cancelAnimationFrame(raf);raf=null;player=null;
+      cancelAnimationFrame(raf);raf=null;player?.dispose?.();player=null;
       view.hidden=true;report.inert=false;
       modal.classList.remove('ft-reviewing');
       modal.setAttribute('aria-labelledby','five-status');
@@ -194,7 +222,8 @@ window.FullTime=(()=>{
       const g=pad.poll();
       if(g.down.includes('cancel')||g.down.includes('loft')){close();return}
       const dir=Math.abs(g.x)>.5?Math.sign(g.x):0;
-      if(dir&&dir!==axis)seek(t+dir*.3);
+      if(g.down.includes('switch'))switchAngle();
+      else if(dir&&dir!==axis)seek(t+dir*.3);
       else if(g.down.includes('pass')||g.down.includes('pause'))playPause();
       else if(playing){
         t=Math.min(player.duration,t+Math.max(0,(ms-last)/1000));
@@ -216,9 +245,16 @@ window.FullTime=(()=>{
       title.textContent=button.getAttribute('aria-label');
       modal.setAttribute('aria-labelledby','ft-review-title');
       try{
+        camera.hidden=!clip.eleven||!window.MatchWorld;
+        camera.disabled=false;
+        if(clip.eleven){
+          const live=root.querySelector('.ground canvas')?.dataset;
+          canvas.dataset.render=live?.world==='fallback'?'2d':live?.render||'auto';
+          canvas.dataset.angle='side';
+        }
         player=window.MatchReplay.player(canvas,clip);
         t=axis=0;playing=true;last=performance.now();
-        player.resize();controls();draw();schedule();
+        player.resize();controls();draw();showAngle();last=performance.now();schedule();
         toggle.focus({preventScroll:true});
       }catch{
         // A device unable to allocate another canvas can still leave the report.
@@ -230,9 +266,13 @@ window.FullTime=(()=>{
     },{signal});
     find('[data-ft-return]').addEventListener('click',close,{signal});
     toggle.addEventListener('click',playPause,{signal});
+    camera.addEventListener('click',switchAngle,{signal});
+    canvas.addEventListener('renderfallback',showAngle,{signal});
     range.addEventListener('input',()=>seek(+range.value/1000*player.duration),{signal});
     view.addEventListener('keydown',e=>{
-      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      if(e.key==='c'||e.key==='C'){
+        e.preventDefault();if(!e.repeat)switchAngle();
+      }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
         e.preventDefault();seek(t+(e.key==='ArrowLeft'?-.25:.25));
       }else if(e.key===' '&&e.target===range){
         e.preventDefault();if(!e.repeat)playPause();
@@ -242,7 +282,7 @@ window.FullTime=(()=>{
     window.addEventListener('resize',resize,{signal});
     window.addEventListener('gamepadconnected',schedule,{signal});
     window.addEventListener('blur',()=>{if(player&&playing)playPause()},{signal});
-    signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);player=null},{once:true});
+    signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);player?.dispose?.();player=null},{once:true});
     return resize;
   }
   function start(options){

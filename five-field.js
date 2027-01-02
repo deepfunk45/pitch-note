@@ -41,7 +41,8 @@
     c.beginPath();
     for(let i=0;i<=32;i++){
       const point=window.BallPhysics.sample(b,cue,cue.duration*i/32);
-      const q=pt(point),y=q.y-(point.z+(eleven?g.ball:0))*q.k;
+      const h=point.z+(eleven?g.ball:0),raised=pt.atHeight?.(point,h);
+      const q=raised||pt(point),y=raised?q.y:q.y-h*q.k;
       if(i===0)c.moveTo(q.x,y);else c.lineTo(q.x,y);
       if(i===32)end={x:q.x,y};
     }
@@ -373,7 +374,7 @@
       const c=cam.begin(s,t,reduceMotion,s.phase==='goal'?s.phaseTime:-1,closing);
       if(reduceMotion)t=0;
       else if(s.goalHero)t=s.phaseTime;
-      if(s.eleven){
+      if(s.eleven&&!cam.spatial){
         goal(c,pt,s,0,reduceMotion,cam.lens.height);goal(c,pt,s,1,reduceMotion,cam.lens.height);
       }
       const next=live&&s.eleven&&s.phase==='play'&&!s.setPiece?window.Five.nextDefender(s):null;
@@ -536,6 +537,6 @@
       ball.angle=b.angle+Math.hypot(ball.x-b.x,ball.y-b.y)/s.radius;
       draw({...s,players:finish.players,ball,owner:null,flight:null},lastTime+t,reduced,finish);
     };
-    draw.lens=cam.lens;draw.resize=cam.resize;return draw;
+    draw.lens=cam.lens;draw.resize=cam.resize;draw.dispose=cam.dispose;return draw;
   };
 })();

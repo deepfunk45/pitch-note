@@ -578,7 +578,7 @@
   // supports the chest as the opposite knee comes forward. Use the pitch
   // axes, not screen Y, so jumping to either post has the same height.
   // Reconstruct from the contact sample even on a backwards replay seek.
-  function pushUp(a,pose,home,hip,neck,skull,legs,arms){
+  function pushUp(a,pose,home,hip,neck,skull,legs,arms,world=false){
     const t=pose.gloves.age;
     const weight=smooth((t-.025)/.205)*(1-smooth((t-.39)/.16))*(1-(pose.gloves.follow||0));
     if(!weight)return 0;
@@ -588,6 +588,7 @@
     const set=(pt,f,s,h,foot=false)=>{
       const y=f*across+s*forward;
       const x=home*(f*forward-s*across)+y*(pose.skew||0);
+      if(world){pt.x=x;pt.y=y;pt.z=h;return}
       pt.x+=(x-pt.x)*weight;
       pt.y+=(y*(pose.depth||.93)-h-pt.y)*weight;
       if(foot)pt.z+=(h-pt.z)*weight;
@@ -760,6 +761,18 @@
     return {side,extend,forward,across,toeF,toeS,lift:clamp(height-2.4,1.6,16)*(1-wait*(1-trap)),
       shiftF:shift*forward*.29,shiftS:shift*across*.29,dip:shift*5.2};
   }
+
+  function bracePose(a,gloves,home){
+    const hip={},neck={};
+    const legs=[0,1].map(()=>({hip:{},knee:{},ankle:{},toe:{},lift:0}));
+    const arms=[0,1].map(()=>({shoulder:{},fist:{},wrist:{},elbow:{}}));
+    const weight=pushUp(a,{gloves},home,hip,neck,{},legs,arms,true);
+    return weight?{weight,hip,neck,legs,arms}:null;
+  }
+  // The optional world-space renderer shares action timing and material
+  // identities. The default Canvas path remains available without it.
+  window.FootballerMotion=Object.freeze({footfall,markHeading,strikePose,firstTouch,glovePose,divePose,bracePose,
+    kits,skins,cuts,hairColors,boots,digits});
 
   // Project a local skeleton: forward, across the shoulders, height.
   // The stride phase comes from distance travelled, not a wall-clock loop.

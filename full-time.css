@@ -406,3 +406,18 @@ dialog.ft-half[open]::backdrop{animation:ft-in .45s both}
 @media(prefers-reduced-motion:reduce){
   .ft-screen *,.ft-screen:after,.ft-scene:before,.ft-scene:after{animation:none!important}
 }
+
+.ft-review [data-ft-angle]{color:var(--accent);border-color:#84fcdd6b;letter-spacing:.01em}
+.ft-review [data-ft-angle][hidden]{display:none}
+.ft-review [data-ft-angle]:disabled{opacity:.68}
+.ft-review [data-ft-angle] span{min-width:3.5em}
+.ft-review-top h2{overflow-wrap:anywhere}
+@media(max-width:660px){
+  .ft-review-top em{display:none}
+  .ft-review-top{gap:6px}
+  .ft-review-top button{font-size:13px;padding-inline:9px;gap:3px}
+}
+@media(max-width:420px){
+  .ft-review-top button>svg:first-child{display:none}
+  .ft-review-top [data-ft-angle] span{min-width:2em}
+}

@@ -19,6 +19,7 @@ window.FiveScreen=(()=>{
     return {nums,history,lastSize:data?.lastSize===5?5:11,passFirst:mode==='pass'||data?.passFirst===1?1:0,
       level:mode!=='easy'&&[0,1,2].includes(data?.level)?data.level:0,
       tempo:F.tempos.includes(data?.tempo)?data.tempo:1.25,
+      renderer:[1,2].includes(data?.renderer)?data.renderer:0,
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
       defensePlan:F.plans.includes(data?.defensePlan)?data.defensePlan:0,
       seconds:lengths.includes(data?.seconds)?data.seconds:kid?30:45,
@@ -176,7 +177,8 @@ window.FiveScreen=(()=>{
     const format=()=>eleven?txt('11対11','11たい11'):txt('5対5','5たい5');
     const tempo=()=>choice('tempo',txt('試合速度','はやさ'),F.tempos,
       kid?['ゆっくり','ふつう','はやい']:['1.0倍','1.25倍','1.45倍']);
-    const display=()=>choice('showRoles',txt('選手の表示','ひょうじ'),[1,0],[txt('位置＋背番号','ばしょと ばんごう'),txt('背番号だけ','ばんごう')]);
+    const display=()=>choice('renderer',txt('映像','えいぞう'),[0,1,2],[txt('自動','おまかせ'),'3D',txt('2D 軽量','2D')])+
+      choice('showRoles',txt('選手の表示','ひょうじ'),[1,0],[txt('位置＋背番号','ばしょと ばんごう'),txt('背番号だけ','ばんごう')]);
     const planHint=()=>[
       txt('サイドと中央を使い分け、状況に合わせて攻める。','そとと なか、あいた ほうから せめよう。'),
       txt('近くの味方と三角形を作り、逆サイドに広げる。','ちかくで さんかくを つくって パス！'),
@@ -208,7 +210,7 @@ window.FiveScreen=(()=>{
     const levelHint=()=>cfg.level===0?txt('パスの目印・シュート補助・自動守備','てんてんの さきへ パス！ まもりも おてつだい'):
       cfg.level===1?txt('守備を少しサポート','まもりを すこし おてつだい'):txt('素早い寄せとカウンター','あいてが すぐに くるよ');
     const choice=(name,label,values,labels)=>'<div class="five-group'+
-      (['showRoles','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
+      (['renderer','showRoles','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
       labels.map((item,i)=>'<button data-choice="'+name+'" value="'+values[i]+'" aria-pressed="'+(values[i]===cfg[name])+'">'+item+'</button>').join('')+'</div></div>';
     function selection(){
       return members().map((p,i)=>'<button class="five-pick" data-slot="'+i+'" aria-label="'+p.pos+' '+p.num+' '+(kid?p.kana:p.name)+' '+txt('を変更','を かえる')+'">'+
@@ -465,7 +467,12 @@ window.FiveScreen=(()=>{
       const updateRadar=trackRadar($('.five-radar'),s,draw.lens);
       const camera=$('[data-view]');
       if(eleven&&!drill)canvas.dataset.fitPitch='true';
+      if(draw.dispose)signal.addEventListener('abort',draw.dispose,{once:true});
+      if(eleven)canvas.addEventListener('renderfallback',()=>{
+        notify(txt('安定した動作のため、この試合は2D表示に切り替えました','うごきやすい 2Dに かえたよ'));
+      },{signal});
       function cameraUI(){
+        if(eleven)canvas.dataset.render=['auto','3d','2d'][cfg.renderer];
         if(!camera)return;
         const wide=Broadcast.view(kid,eleven)==='wide';
         canvas.dataset[eleven?'xiView':'fiveView']=wide||reduced.matches?'wide':'follow';
@@ -474,8 +481,8 @@ window.FiveScreen=(()=>{
         camera.textContent=wide?txt('中継','おう'):txt('全体','ぜんたい');
         camera.setAttribute('aria-label',wide?txt('中継に切り替え','ボールを おう'):txt('全体に切り替え','ぜんたいを みる'));
       }
+      cameraUI();
       if(camera){
-        cameraUI();
         reduced.addEventListener('change',cameraUI,{signal});
         camera.onclick=()=>{
           Broadcast.select(kid,Broadcast.view(kid,eleven)==='wide'?'follow':'wide');
