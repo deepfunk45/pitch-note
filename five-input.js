@@ -79,6 +79,19 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const aim=ms=>Math.hypot(vector.x,vector.y)>.18?vector:
     lastAim&&ms-lastAim.time<125?lastAim.vector:{x:0,y:0};
   const power=ms=>Math.max(0,Math.min(1,(ms-charging.start-60)/(s.kid?800:625)));
+  // Share the input that would actually be released with the live hint.
+  // A queued first-time kick belongs to this receiver, even if the stick
+  // has since been moved to line up the next run.
+  function intent(ms=performance.now()){
+    const next=passInFlight()&&(queued||charging);
+    return {vector:aim(ms),next:next&&next.player===waitingFor()?next.kind:null};
+  }
+  function cancelKick(){
+    if(charging)held.delete(charging.id);
+    charging=queued=null;
+    if(s.aim)F.aim(s,null);
+    light();
+  }
   function fire(k){
     if(!s.flight&&s.owner?.team===0&&s.owner===k.player){
       F.kick(s,k.kind,k.power,k.vector,k.receiver,k.goalY);
@@ -202,7 +215,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(penalty)return;
     if(player){
       if(!attack)F.select(s,player);
-      else if(player===waitingFor())direct(0,0);
+      else if(player===waitingFor()){cancelKick();direct(0,0,true)}
       else order(loft?'loft':'pass',loft?.55:.28,{x:0,y:0},player);
     }else F.run(s,p.x,p.y);
   }
@@ -265,6 +278,9 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if((key==='p'||key==='escape')&&s.phase==='play'){
       e.preventDefault();if(!e.repeat)pause();return;
     }
+    if(key==='backspace'&&enabled()&&(queued||charging)){
+      e.preventDefault();cancelKick();return;
+    }
     if(!enabled()||!(moves.includes(key)||Object.hasOwn(keys,key)))return;
     if(key!=='shift')e.preventDefault();
     if(e.repeat)return;
@@ -326,5 +342,5 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       else if(!s.flight)F.aim(s,charging.kind,power(ms),aim(ms));
     }
   }
-  return {poll,clear,finishPass,get connected(){return connected}};
+  return {poll,clear,finishPass,intent,get connected(){return connected}};
 };

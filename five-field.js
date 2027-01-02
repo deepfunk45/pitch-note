@@ -215,7 +215,7 @@
         if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
         if(cue?.duration&&(s.eleven&&cue.kind==='loft'||cue.kind==='shoot')){
           target=aerialGuide(c,pt,b,cue,t,s.eleven);
-        }else if(cue){
+        }else if(cue&&!cue.quiet){
           const end=pt(!aim&&hint.receiver||cue),shot=cue.kind==='shoot';
           guide(c,pt(b),end,shot?yellow:mint,t,!!aim&&!shot&&cue.kind!=='pass');
           if(shot)target={...end,color:yellow};

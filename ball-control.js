@@ -17,6 +17,39 @@ window.BallControl=(()=>{
     return {dx:(x*cos-y*sin)/d,dy:(y*cos+x*sin)/d,turn};
   }
 
+  // The stick can open the receiver's stance without pulling the
+  // receiver out of the passing lane. Ignore interceptions and high balls.
+  function opening(s,p,f){
+    if(!s.eleven||s.drill||p!==s.user||f?.kind!=='pass'||f.receiver!==p||
+        f.from?.team!==p.team||p.gk||f.loft||f.restart&&f.restart!=='kickoff')return;
+    const {x,y}=s.input,strength=Math.hypot(x,y);
+    if(strength<.22)return;
+    const bx=s.ball.x-p.x,by=s.ball.y-p.y,d=Math.hypot(bx,by);
+    const eta=(d-p.reach-s.radius)/Math.max(m,Math.hypot(f.vx,f.vy));
+    if(eta>.52||d<.05*m)return;
+    let turn=Math.atan2(bx*y-by*x,bx*x+by*y);
+    // At 180 degrees prevent a tiny change in bearing from switching
+    // the plant foot mid-turn. Open towards the centre on a square pass.
+    if(Math.abs(turn)>Math.PI-.15){
+      const side=bx*p.dy-by*p.dx;
+      const inside=Math.abs(bx)>Math.abs(by)?
+        (p.y>window.PitchScale.mid?-1:1)*Math.sign(bx):-Math.sign(by);
+      turn=Math.abs(turn)*(Math.abs(side)>.15*d?Math.sign(side):inside);
+    }
+    const amount=clamp((strength-.22)/.6,0,1)*clamp((.52-eta)/.24,0,1);
+    // A runner already going where the player wants to carry it only
+    // needs to look over his shoulder, not turn and backpedal.
+    const moving=(p.vx*x+p.vy*y)/(4*m*strength);
+    // On a soft through ball a runner may brake while waiting for it
+    // to catch up. Stay side-on to the pass even during that last step.
+    const behind=f.through?.76*(f.vx*x+f.vy*y)/Math.max(1,Math.hypot(f.vx,f.vy)):0;
+    const stride=clamp(Math.max(moving,behind),0,1);
+    const halfTurn=clamp(turn*.67,-1.39,1.39);
+    const angle=halfTurn*amount+(turn-halfTurn*amount)*stride;
+    const co=Math.cos(angle),si=Math.sin(angle);
+    return {x:bx*co-by*si,y:by*co+bx*si,amount,turn};
+  }
+
   function acquire(s,p,flight,restart){
     const b=s.ball;
     const c=s.ballControl={player:p,step:stride(p)+1,age:0,wait:0,
@@ -31,6 +64,20 @@ window.BallControl=(()=>{
     const k=Math.min(.16,2.6*m/(Math.hypot(vx,vy)||1));
     const {dx,dy}=foot(p,p.touchX,p.touchY);
     c.endX=.6*m*dx;c.endY=.6*m*dy;
+    const open=opening(s,p,flight);
+    if(open){
+      // Meet a rolling ball on the half-turn. Keep the approach side
+      // when the stick is pushed at the very last moment and the feet
+      // have not had time to adjust.
+      const set=clamp((p.dx*open.x+p.dy*open.y)/Math.hypot(open.x,open.y),0,1);
+      const weight=open.amount*set;
+      const toe=Math.atan2(p.touchX*dy-p.touchY*dx,p.touchX*dx+p.touchY*dy);
+      c.arc=toe+clamp(open.turn-toe,-.86,.86)*weight;
+      c.start=Math.atan2(p.touchY,p.touchX);
+      c.length=(.6+weight*(s.dash?.29:.12))*m;
+      c.endX=c.length*Math.cos(c.start+c.arc);
+      c.endY=c.length*Math.sin(c.start+c.arc);
+    }
     c.tx=vx*k;c.ty=vy*k;
     c.tz=b.z>0?clamp((flight?.vz??b.vz??0)*.28,-3*b.z/trapTime,1.5*m):0;
     b.vx=p.vx+c.tx;b.vy=p.vy+c.ty;b.vz=c.tz;
@@ -53,6 +100,13 @@ window.BallControl=(()=>{
       const tangent=trapTime*t*(1-t)*(1-t);
       b.x=p.x+p.touchX*(1-mix)+c.tx*tangent+c.endX*mix;
       b.y=p.y+p.touchY*(1-mix)+c.ty*tangent+c.endY*mix;
+      if(c.arc){
+        // Sweep around the planted foot. A straight interpolation to
+        // the far boot would drag the ball through the player's legs.
+        const d=Math.hypot(p.touchX,p.touchY)*(1-mix)+c.length*mix;
+        b.x=p.x+d*Math.cos(c.start+c.arc*mix)+c.tx*tangent;
+        b.y=p.y+d*Math.sin(c.start+c.arc*mix)+c.ty*tangent;
+      }
       b.z=Math.max(0,p.touchZ*(1-mix)+c.tz*tangent);
       c.trapping=t<1;
       if(!c.trapping){
@@ -116,5 +170,5 @@ window.BallControl=(()=>{
     c.vx=p.vx;c.vy=p.vy;
     if(s.trail?.length)s.trail.shift();
   }
-  return {acquire,carry};
+  return {acquire,carry,opening};
 })();

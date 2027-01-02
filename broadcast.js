@@ -223,7 +223,14 @@ window.Broadcast=(()=>{
         const hard=(size*.5-25)/zoom;
         return 2*r>=extent?extent/2:clamp(clamp(center,hardHi-hard,hardLo+hard),r,extent-r);
       };
-      const dx=(attacking?1:-1)*Math.min(30,Math.abs(s.ball.x-goal)*.2);
+      // A turnover reverses the attacking lane, not the moving ball.
+      // Cross-fade just the directional lead over the first few strides
+      // instead of moving the aim point by 60 pitch units in one frame.
+      // The ball, defender and goal constraints above stay live.
+      const side=attacking?1:-1;
+      focus.side=reset||s.phase!=='play'||s.setPiece||s.kickoffTaker?side:
+        focus.side+(side-focus.side)*mix(10);
+      const dx=focus.side*Math.min(30,Math.abs(s.ball.x-goal)*.2);
       // Let a short pass travel across the picture. On longer passes look
       // up to 160 ms ahead, fading the lead away before contact.
       const ahead=pass?Math.min(.16*lead,pass.elapsed,Math.hypot(pass.x-s.ball.x,pass.y-s.ball.y)/440):.1;
@@ -686,7 +693,8 @@ window.Broadcast=(()=>{
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
         const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
         const ratio=Math.round(h*W/w);
-        const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,H,1080):H;
+        const minHeight=canvas.dataset?.fitPitch==='true'?500:H;
+        const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):H;
         lens.viewport(w,height);
         if(canvas.height!==Math.round(height*res))resize(res);
         needsSize=false;nextSize=0;

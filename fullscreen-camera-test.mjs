@@ -115,6 +115,23 @@ for(const kid of [false,true]){
     resize(canvas,draw,390,400);draw(game,5,false);
     assert.equal(lens.height,xi?logical(390,400):640);
     pick(canvas,lens.point,game.user);
+    if(xi){
+      // The ordinary match can use the vertical space between the two
+      // control panels without entering fullscreen or stretching a tap.
+      const live=make();
+      canvas.dataset.fitPitch='true';
+      Broadcast.select(kid,'follow');
+      for(const [w,h] of [[540,270],[915,544],[954,802],[720,748]]){
+        resize(canvas,draw,w,h);draw(live,6,false);
+        assert.equal(lens.height,logical(w,h));
+        visible(ball,lens.height,ball.r);
+        pick(canvas,lens.point,live.user);
+        pick(canvas,lens.point,live.teams[0][6]);
+      }
+      canvas.dataset.xiView='wide';
+      resize(canvas,draw,860,550);draw(live,7,true);
+      assert.equal(lens.height,640);
+    }
   }
   const canvas=surface(),render=makeArena(canvas,kid);
   for(let type=0;type<=8;type++){

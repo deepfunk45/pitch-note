@@ -140,3 +140,72 @@
   .xi-modal .xi-player small{font-size:11px}
   .xi-modal .xi-detail p,.xi-modal .xi-assign>div{font-size:13px}
 }
+
+/* Preserve the centre lane for a single line of pass/shot information. */
+.five-strip span[data-cue]{font-variant-numeric:tabular-nums}
+.five-strip span[data-cue=finish]{color:#ffe571}
+.five-strip span[data-cue=next]{color:#7cffe8}
+.five-score .five-badge{display:none}
+@media(min-width:720px) and (min-height:520px){
+  .match-focus .five-shell:not(.pitch-expanded) .five-bar{
+    max-width:100%;width:min(100%,1320px);margin-block:2px 6px;gap:10px
+  }
+  .five-shell:not(.pitch-expanded) .five-clock{
+    justify-self:start;display:flex;align-items:baseline;flex-direction:row;
+    gap:10px;padding:6px 14px;background:#081b37;border-left:3px solid #89e6ff;border-radius:3px 8px 8px 3px
+  }
+  .five-shell:not(.pitch-expanded) .five-score{
+    gap:0;border-radius:8px;background:#081a39;isolation:isolate;overflow:hidden;
+    box-shadow:0 4px 14px #03162d42,0 0 0 1px #c8dfff28
+  }
+  .five-shell:not(.pitch-expanded) .five-score span{
+    display:flex;gap:9px;align-items:center;min-width:clamp(108px,14vw,166px);
+    justify-content:space-between;padding:4px 12px;border:0;
+    font-size:clamp(12px,1.45vw,16px);height:40px
+  }
+  .five-shell:not(.pitch-expanded) .five-score .five-badge{
+    display:block;width:24px;height:28px;flex-shrink:0
+  }
+  .five-shell:not(.pitch-expanded) .five-score span:first-child{
+    background:linear-gradient(100deg,#1f50aa,#122f65);border-left:4px solid #60a7ff
+  }
+  .five-shell:not(.pitch-expanded) .five-score span:last-child{
+    background:linear-gradient(105deg,#432d32,#99411f);border-right:4px solid #ff974c
+  }
+  .five-shell:not(.pitch-expanded) .five-score b{
+    padding:0 16px;font-size:clamp(18px,2vw,26px);font-variant-numeric:tabular-nums
+  }
+}
+@media(orientation:landscape) and (min-width:530px){
+  /* Adapt the crop to unused space inside the controller wings.
+     Picking uses the matching logical viewport in Broadcast. */
+  .match-focus .xi-match:not(.pitch-expanded) .ground canvas[data-fit-pitch=true][data-xi-view=follow]{
+    width:min(100%,200cqh);height:min(100%,104cqw);aspect-ratio:auto
+  }
+}
+@media(orientation:landscape) and (min-width:920px) and (min-height:560px){
+  .match-focus .xi-match:not(.pitch-expanded) .game-card{margin-block:10px 3px}
+  .match-focus .xi-match:not(.pitch-expanded) .ground canvas{
+    border-radius:10px;box-shadow:0 0 0 1px #c6dfff40,0 8px 34px #0004
+  }
+  .match-focus .xi-match:not(.pitch-expanded) .ground canvas:focus-visible{
+    outline:2px solid #ffe577;outline-offset:-2px
+  }
+  .match-focus .xi-match:not(.pitch-expanded) .five-strip{
+    width:min(100%,1320px);padding:0 2px;gap:12px
+  }
+}
+.xi-match .five-strip .xi-range{font-variant-numeric:tabular-nums;color:#daf4ff;font-weight:700}
+@media(min-width:540px) and (max-width:760px){
+  .xi-match:not(.pitch-expanded) .five-strip .xi-range{display:block;grid-area:1/2/2/4}
+  .xi-match:not(.pitch-expanded) .five-strip:has(.xi-range) .xi-active{display:none}
+}
+@media(orientation:landscape) and (max-width:950px){
+  .match-focus .pitch-expanded.xi-match .five-strip .xi-range{display:block;grid-area:1/2}
+  .match-focus .pitch-expanded.xi-match .five-strip:has(.xi-range) .xi-active{display:none}
+}
+@media(min-width:960px){
+  .xi-match:not(.pitch-expanded) .five-strip .xi-range::after{
+    content:"　" attr(data-tip);color:#bed6f5;font-weight:600
+  }
+}

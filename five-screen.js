@@ -283,7 +283,8 @@ window.FiveScreen=(()=>{
       const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
       document.body.classList.add('match-focus');
       main.innerHTML='<div class="game-shell five-shell'+(eleven?' xi-match':'')+'"><div class="five-bar">'+
-        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="polite"><span>マリノス</span><b></b><span>ベイシティ</span></div>'+
+        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="polite"><span>'+
+        badge(0)+'マリノス</span><b></b><span>ベイシティ'+badge(1)+'</span></div>'+
         '<div class="five-tools">'+(eleven?'<button class="game-tool xi-camera" type="button" data-view></button>':'')+
         '<button class="game-tool" data-sound></button><button class="game-tool" data-pause aria-label="'+txt('一時停止','とめる')+'">'+icon('pause')+'</button></div></div>'+
         '<div class="five-strip"><strong></strong>'+
@@ -297,6 +298,7 @@ window.FiveScreen=(()=>{
       const draw=window.makeFiveField(canvas,kid),pad=$('.match-pad');
       const updateRadar=trackRadar($('.five-radar'),s,draw.lens);
       const camera=$('[data-view]');
+      if(eleven&&!drill)canvas.dataset.fitPitch='true';
       function cameraUI(){
         if(!camera)return;
         const wide=Broadcast.view(kid,true)==='wide';
@@ -336,6 +338,8 @@ window.FiveScreen=(()=>{
       const call=$('.five-call'),score=$('.five-score b'),time=$('.five-clock b'),half=$('.five-clock span');
       const player=$('.five-strip strong'),status=$('.five-strip span');
       const active=$('.xi-active'),cue=$('.xi-cue');
+      const pending={pass:txt('ダイレクトパス','すぐ パス'),through:txt('ダイレクトスルー','すぐ スルー'),
+        loft:txt('ダイレクトで浮き球','すぐ うかす'),shoot:txt('ダイレクトシュート','すぐ シュート')};
       const update=(el,value)=>{if(el.textContent!==value)el.textContent=value};
       const words={lost:txt('ボールロスト','とられた！'),won:txt('奪い返した！','とった！'),save:'セーブ！',post:'ポスト！',
         deflect:txt('こぼれ球！','ボールを とろう！'),parry:txt('GKが弾いた！','キーパーが はじいた！'),block:txt('シュートブロック！','ブロック！'),
@@ -363,6 +367,7 @@ window.FiveScreen=(()=>{
         return txt('FK　左右でカーブ','FK　よこで カーブ');
       }
       function paint(ms){
+        const intent=input.intent(ms);
         const needPass=F.needsPass(s)&&s.owner===s.user&&s.phase==='play';
         const advantage=eleven&&s.phase==='play'&&s.advantage;
         update(score,points());
@@ -372,6 +377,10 @@ window.FiveScreen=(()=>{
           clock(Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6))));
         update(half,drill?drills[drill]:s.half===1?txt('前半','ぜんはん'):txt('後半','こうはん'));
         update(player,'▼ '+tag(s.user.member));
+        const g=window.PitchScale;
+        const distance=eleven&&!drill&&s.phase==='play'&&!s.setPiece&&!opening()&&s.owner===s.user&&
+          !needPass&&!advantage?Math.round(Math.hypot(g.right-s.ball.x,g.mid-s.ball.y)/g.unit):0;
+        const range=distance>0&&distance<=55?'ゴールまで '+distance+'m':'';
         if(eleven){
           const i=s.user.slot;
           update(active,R.code(i)+' '+R.name(i,kid));
@@ -386,10 +395,11 @@ window.FiveScreen=(()=>{
             sp.kind==='penalty'?txt('ゴールの隅を狙おう','すみを ねらおう'):
             sp.wall.length?txt('壁を越すなら強さ6割','かべの うえを ねらおう'):txt('空いた味方を探そう','なかまを さがそう'):
             waitingForCross()?txt('ゴール前へクロス','ゴールまえへ！'):R.cue(i,kid,!!s.possession);
-          update(cue,instruction);
+          update(cue,range||instruction);
+          if(range&&cue.dataset.tip!==instruction)cue.dataset.tip=instruction;
         }
         const loose=s.flight?.kind==='loose';
-        s.hint=F.suggestion(s);
+        s.hint=F.suggestion(s,intent.vector);
         const help=s.hint?.kind==='shoot'?'シュート！':
           s.hint?.underPressure?txt('寄せてきた！'+s.hint.receiver.num+'番へ',s.hint.receiver.num+'ばんが あいた！'):
           s.hint?.receiver?txt(s.hint.receiver.num+'番へパス',s.hint.receiver.num+'ばんに パス'):
@@ -409,6 +419,7 @@ window.FiveScreen=(()=>{
         const auto=piece&&!piece.team&&!piece.taker?.gk&&!drill&&s.phase==='play'&&!s.aim&&s.phaseTime>=piece.wait-3;
         const tooHigh=eleven&&s.aim?.kind==='shoot'&&s.aim.goalZ+2*s.radius>=window.PitchScale.goalHeight;
         const strip=advantage?(advantage.team?'← アドバンテージ':'アドバンテージ →'):
+          intent.next?pending[intent.next]:
           needPass&&!opening()&&!piece&&!auto?
           (s.hint?.receiver?txt('まず'+s.hint.receiver.num+'番へパス','まず '+s.hint.receiver.num+'ばんに パス'):txt('まず味方にパス','まず パスしよう')):
           tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):
@@ -420,6 +431,11 @@ window.FiveScreen=(()=>{
           stripOnly&&label?opening()&&!input.connected&&s.hint?.receiver?
           txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ'):label:guidance;
         update(status,strip);
+        // Short landscape phones have room for the distance in place of
+        // the role, leaving the current command visible in either layout.
+        if(eleven)cue.classList.toggle('xi-range',!!range);
+        const emphasis=intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':'';
+        if(status.dataset.cue!==emphasis)status.dataset.cue=emphasis;
         call.hidden=stripOnly||!label;call.classList.toggle('major',goal||restart);
         call.classList.toggle('offence',!!foul);
         call.classList.toggle('goal-ribbon',goal);

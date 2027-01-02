@@ -261,17 +261,23 @@ window.Five=(()=>{
   function outlet(s,carrier,v){
     const easy=!carrier.team&&s.level===0;
     const ux=v?.x||0,uy=v?.y||0,mag=Math.hypot(ux,uy);
+    const assist=s.eleven&&easy&&!s.setPiece&&!s.kickoffTaker&&!s.drill;
+    // Holding forward to carry the ball sometimes leaves the entire
+    // team behind the carrier. In that case look for open support
+    // instead of picking the least backwards (often marked) winger.
+    const forward=assist&&mag>.2&&ux/mag>.9;
+    const directed=mag>.2&&(!forward||s.teams[0].some(q=>
+      !q.gk&&q.x>carrier.x+.65*pitch.unit&&!window.Referee.isOffside(s,carrier,q)));
     let best=-Infinity,pick;
     for(const q of s.teams[carrier.team]){
-      if(q===carrier||s.eleven&&mag<=.2&&window.Referee.isOffside(s,carrier,q))continue;
+      if(q===carrier||s.eleven&&(assist||!directed)&&window.Referee.isOffside(s,carrier,q))continue;
       const dx=q.x-carrier.x,dy=q.y-carrier.y,d=Math.hypot(dx,dy)||1;
       let risk=0;
       for(const e of s.teams[1-carrier.team]){
         const t=clamp(((e.x-carrier.x)*dx+(e.y-carrier.y)*dy)/(d*d),0,1);
         risk+=Math.max(0,(s.eleven?36:72)-Math.hypot(e.x-carrier.x-t*dx,e.y-carrier.y-t*dy));
       }
-      const directed=mag>.2;
-      const blocked=easy&&!directed&&lane(s,q.x,q.y)<(s.eleven?15:34);
+      const blocked=easy&&(!directed||forward)&&lane(s,q.x,q.y)<(s.eleven?15:34);
       // Do not keep recommending the same two players exchanging backward
       // passes on a crowded flank when there is another open lane.
       const repeat=easy&&!directed&&s.previousPass===q&&dx<0?54:0;
@@ -411,19 +417,23 @@ window.Five=(()=>{
     return !!s.passFirst&&!s.drill&&s.possession===0&&!s.passComplete&&
       s.setPiece?.kind!=='penalty'&&!s.penaltyFlight;
   }
-  function suggestion(s){
+  function suggestion(s,vector={}){
     if(s.phase!=='play'||s.owner!==s.user||s.aim)return null;
+    // The highlight must describe the same pass as a tap at this instant,
+    // including the short grace period after releasing a direction.
+    const input=s.eleven&&!s.drill?vector:{};
     if(s.drill==='loft'&&!s.clock)return plan(s,'loft',0,{});
     if(s.setPiece?.kind==='corner'&&s.eleven)return plan(s,'loft',.55,{});
     if(needsPass(s)||s.setPiece?.kind==='throwIn'||s.setPiece?.kind==='kickIn'||s.setPiece?.kind==='indirect')
-      return plan(s,'pass',0,{});
+      return plan(s,'pass',0,input);
     if(s.level!==0&&!s.drill)return null;
     if(s.setPiece&&(s.setPiece.kind==='penalty'||s.setPiece.wall?.length))
       return plan(s,'shoot',.6,{});
-    const shot=plan(s,'shoot',0,{});
+    const shot=plan(s,'shoot',0,input);
     const range=Math.hypot(right-s.ball.x,s.ball.y-mid);
     const shootable=!s.eleven||Math.abs(s.ball.y-mid)<Math.max(38,(right-s.ball.x)*.85);
     if(shot&&shootable&&range<=(s.eleven?(s.kid?221:201):(s.kid?332:300))&&lane(s,right,shot.y)>(s.eleven?15:32))return shot;
+    let quiet=false;
     if(s.target||s.user.speed>.36){
       if(!s.eleven||s.drill)return null;
       // Reveal the outlet while there is still time to play it. A defender
@@ -436,11 +446,15 @@ window.Five=(()=>{
         const t=clamp(-(x*vx+y*vy)/(vx*vx+vy*vy||1),0,.95);
         return Math.hypot(x+t*vx,y+t*vy)<3.25*m;
       });
-      if(!closing)return null;
+      if(!closing){
+        if(Math.hypot(input.x||0,input.y||0)<.22)return null;
+        quiet=true;
+      }
     }
-    const pass=plan(s,'pass',0,{});
+    const pass=plan(s,'pass',0,input);
     if(pass&&!pass.receiver.gk&&lane(s,pass.x,pass.y)>(s.eleven?14:31)){
-      pass.underPressure=s.eleven&&(!!s.target||s.user.speed>.36);
+      pass.underPressure=!quiet&&s.eleven&&(!!s.target||s.user.speed>.36);
+      if(quiet)pass.quiet=true;
       return pass;
     }
     return null;
@@ -538,19 +552,28 @@ window.Five=(()=>{
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
     let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);
-    let minLead=0;
+    let minLead=0,clearance=50;
     if(s.eleven&&kind==='pass'){
       // Leave room for a controlled stop at 8 m/s². When a runner
       // crosses the lane above 4 m/s, braking takes over a metre and
       // even the safer short option needs to lead their run.
-      const stopLead=Math.hypot(q.vx,q.vy)/(2*pace(8));
+      const speed=Math.hypot(q.vx,q.vy),stopLead=speed/(2*pace(8));
       const across=Math.abs((q.x-s.ball.x)*q.vy-(q.y-s.ball.y)*q.vx)/(dist(q,s.ball)||1);
       anticipation=Math.max(anticipation,stopLead);
       if(across>pace(4))minLead=stopLead;
+      else if(across>0&&!q.gk&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&!s.ballControl?.corner){
+        // The receiver brakes at 9.5 m/s² in move(). Project the stopping
+        // distance onto the normal to the pass. Even the shorter option
+        // should finish within a boot's reach of that lateral displacement.
+        minLead=Math.max(0,speed/(2*pace(9.5))-q.reach/across);
+        // Preserve momentum if the original lane is already clear. Allow
+        // space for a defender to close at ~1.5 m/s on a ~17 m/s pass.
+        if(minLead)clearance=Math.min(clearance,1.5*pitch.unit+.09*dist(q,s.ball));
+      }
     }
     if(!p.team&&s.level===0&&kind==='pass'){
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
-      if(ahead<50&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
+      if(ahead<clearance&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
     }
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
@@ -826,7 +849,12 @@ window.Five=(()=>{
         move(p,t.x,t.y,t.speed,dt);
         if(p.gk)p.dive+=clamp((t.dive||0)-p.dive,-dt*6,dt*9);
       }
-      if(p.gk)face(p,sign(p)*Math.max(60,Math.abs(s.ball.x-p.x)),s.ball.y-p.y,dt);
+      const open=s.eleven&&p===s.user&&s.flight?.receiver===p&&window.BallControl.opening(s,p,s.flight);
+      if(open)face(p,open.x,open.y,dt);
+      else if(s.eleven&&p===s.user&&s.owner===p&&s.ballControl?.trapping&&
+          s.ballControl.arc!=null&&Math.hypot(s.input.x,s.input.y)>.22)
+        face(p,s.input.x,s.input.y,dt);
+      else if(p.gk)face(p,sign(p)*Math.max(60,Math.abs(s.ball.x-p.x)),s.ball.y-p.y,dt);
       else if(p.speed>.08)face(p,p.vx,p.vy,dt);
       else if(p!==s.owner)face(p,s.ball.x-p.x,s.ball.y-p.y,dt);
     }
