@@ -211,6 +211,8 @@
       let target;
       if(live){
         const cue=aim||hint;
+        const next=s.eleven&&s.phase==='play'&&!s.setPiece&&!penalty&&
+          (s.possession===1||f?.kind==='loose')?window.Five.nextDefender(s):null;
         if(s.eleven&&s.setPiece)deadBall(c,pt,s.setPiece);
         if(f?.loft&&!f.bounces&&f.kind==='pass')landing(c,pt(f));
         if(cue?.duration&&(s.eleven&&cue.kind==='loft'||cue.kind==='shoot')){
@@ -228,6 +230,14 @@
             ellipse(c,a,r,r*.44,ink,s.eleven?4:6);
             const tackle=s.eleven&&q===p&&q.tackle>0;
             ellipse(c,a,r,r*.44,tackle?coral:q===p?yellow:mint,tackle?4:s.eleven?2:3);
+          }else if(q===next){
+            // Four arcs distinguish the next switch from a solid control ring.
+            c.save();
+            const d=Math.max(10,r);
+            c.setLineDash([d*.86,d*.34]);
+            ellipse(c,a,d,d*.47,ink,4);
+            ellipse(c,a,d,d*.47,sky,2.4);
+            c.restore();
           }else if(!s.eleven&&s.level===0&&!q.team&&!q.gk&&s.owner?.team===0){
             ellipse(c,a,r,r*.45,'#ffffffb8',2);
           }

@@ -21,7 +21,7 @@ function steer(s,slope){
   F.direction(s,1/length,slope/length);
 }
 const playing=s=>s.phase==='play'&&!s.possession&&!s.setPiece;
-function carry(kid,slot,dash,outward,turn,kind='pass'){
+function carry(kid,slot,dash,outward,turn,kind='pass',cut=0){
   const {s,p,side}=start(kid,slot,kind);
   let box=false,shot=false,received=false;
   for(let frame=0;frame<550&&playing(s);frame++){
@@ -34,8 +34,14 @@ function carry(kid,slot,dash,outward,turn,kind='pass'){
         F.direction(s,0,0);shot=true;
       }else{
         if(x<=0)break;
-        steer(s,x<=turn?Math.sign(y)*6:side*outward);
-        s.dash=dash===true||(dash==='early'&&x>turn);
+        if(cut){
+          // Draw a defender wide, turn in early, then face the goal.
+          steer(s,x>turn?side*outward:x>22?-side*cut:y/(P.right-p.x));
+          s.dash=dash||x>turn||x<turn-3;
+        }else{
+          steer(s,x<=turn?Math.sign(y)*6:side*outward);
+          s.dash=dash===true||(dash==='early'&&x>turn);
+        }
       }
     }else if(s.owner||s.flight?.kind==='loose')break;
     F.advance(s,1/30);
@@ -72,6 +78,9 @@ for(const kid of [false,true])for(const wing of [8,10]){
   const jog=carry(kid,wing,false,.3,18);
   assert(!jog.box&&!jog.shot&&!jog.foul,'close the wing before the unopposed cut');
   assert(!carry(kid,wing,'early',.17,21,'through').goal);
+  // Two adjacent timings for the cut. At least one should clear the cover.
+  assert([39,40].some(turn=>carry(kid,wing,true,kid?.3:.38,turn,'pass',.55).shot),
+    'a winger can earn a shot after turning inside a beaten defender');
   oneTwo(kid,wing);
 }
 console.log('✓ Kick-off to either wing, through balls, cut-ins and one-twos');
@@ -86,4 +95,15 @@ if(process.env.FLANK_GRID==='1'){
   console.log('XI wing routes',totals);
   assert.equal(totals.routes,336);
   assert(totals.box<=12&&totals.shot<=6&&totals.goal<=2&&totals.foul<=20);
+
+  const cuts={routes:0,box:0,shot:0,goal:0,foul:0};
+  for(const kid of [false,true])for(const slot of [8,10])for(const dash of [true,false])
+    for(const outward of [.22,.3,.38])for(const turn of [39,40,41])for(const cut of [.55,.65,.8]){
+      const attempt=carry(kid,slot,dash,outward,turn,'pass',cut);
+      cuts.routes++;
+      for(const field in attempt)cuts[field]+=Number(attempt[field]);
+    }
+  console.log('XI early cut-ins',cuts);
+  assert.equal(cuts.routes,216);
+  assert(cuts.shot>=4&&cuts.shot<72&&cuts.goal<20);
 }

@@ -347,7 +347,13 @@ window.FiveAI=(()=>{
     let support=null;
     if(cover){
       const recovery=clamp(2.55+.24*best+1.3*threat+box+drive,3,sprint-.85*front+1.55*drive);
-      support=move(cover,local(cover,cx),cy,rateFor(recovery));
+      // On easy, a covering runner already behind the carrier cannot
+      // sprint sideways at full pace as well. Leave front-on pressure intact.
+      const behind=clamp((a.x-cover.x)/m,0,1);
+      const across=clamp((Math.abs(cover.y-a.y)/m-3)/2,0,1);
+      const late=team&&skill===0?drive*behind*across:0;
+      const coverPace=recovery-late*Math.max(0,recovery-5.4);
+      support=move(cover,local(cover,cx),cy,rateFor(coverPace));
     }
     return {carrier:a,press,close,cover,support,threat,box,next:(s.motionTime??s.clock)+[.26,.18,.115][skill]*(1-.38*drive)};
   }
@@ -450,6 +456,16 @@ window.FiveAI=(()=>{
       !f.contest&&f.elapsed>.22)readCorner(s,f);
     s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
     s.wideRuns=wideRuns(s,s.wideRuns);
+    // Track completed passes only. Keep the pair during the flight,
+    // and forget it on a turnover, restart or recovery of a loose ball.
+    if(s.owner){
+      const last=s.combination;
+      if(!s.owner.team||!s.previousPass)s.combination=null;
+      else if(last?.owner!==s.owner)s.combination={
+        owner:s.owner,from:s.previousPass,
+        oneTwo:last?.owner===s.previousPass&&last.from===s.owner
+      };
+    }
     const team=1-s.possession;
     s.defence=organise(s,team,s.defence);
     if(s.defence)s.challengers[team]=s.defence.press;
@@ -665,13 +681,18 @@ window.FiveAI=(()=>{
     }
     if(ready){
       let pick=null,value=-Infinity;
+      // After A → B → A, look for a third player or carry into space.
+      // B remains an outlet under close pressure or after a longer hold.
+      const repeat=s.eleven&&s.combination?.oneTwo?
+        115*clamp((pressure/pitch.unit-1.4)/3,0,1)*clamp((1.7-s.held)/.8,0,1):0;
       for(const q of s.teams[1]){
         if(q===a||q.gk||s.eleven&&window.Referee.isOffside(s,a,q))continue;
         const d=dist(q,b);
         if(d<73||d>(s.eleven?314:413))continue;
         const ahead=b.x-q.x,free=gap(s,q.x,q.y,false);
         if(free<(s.eleven?17:27)+skill*4)continue;
-        const score=ahead*.55+Math.min(85,free)*.7-Math.abs(q.y-mid)*.14-d*.10+s.random()*31;
+        const score=ahead*.55+Math.min(85,free)*.7-Math.abs(q.y-mid)*.14-d*.10+
+          s.random()*31-(s.previousPass===q?repeat:0);
         if(score>value){value=score;pick=q}
       }
       const threshold=(pressured?6:102)-Math.min(50,s.held*22);

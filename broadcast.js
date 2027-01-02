@@ -577,7 +577,7 @@ window.Broadcast=(()=>{
     c.restore();
     badges.set(canvas,tags);
   }
-  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H){
+  function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
     // Separate the shadow from the rising ball. A soft rim marks the
@@ -608,6 +608,19 @@ window.Broadcast=(()=>{
       gesture.ballRadius=radius;
       if(s.eleven){
         gesture.eleven=true;gesture.pixelHeight=p.k*67*pixelRatio;
+        // Under sustained load, use the existing distant kit away from
+        // play. Keep the same joints and scale. Separate entry and exit
+        // distances stop the kit flickering as a player runs alongside.
+        if(distant){
+          const involved=src.gk||src===s.user||src===s.owner||src===s.flight?.receiver||
+            src===s.aim?.receiver||src.kick>0||src.tackle>0;
+          const limit=(distant.has(src)?8:10)*window.PitchScale.unit;
+          if(involved||Math.hypot(src.x-s.ball.x,src.y-s.ball.y)<=limit)distant.delete(src);
+          else{
+            distant.add(src);
+            gesture.pixelHeight=Math.min(gesture.pixelHeight,33);
+          }
+        }
         // Local derivatives of project() at the boots, relative to the
         // player's scale. Follow the pitch slope when planting a stride.
         const perspective=1/(1-depth*(src.y-mid));
@@ -646,7 +659,8 @@ window.Broadcast=(()=>{
   function create(canvas,kid,full=false,fixed=false){
     const lens=makeLens(full,kid,fixed,canvas);
     const initial=canvas.clientWidth>780?2:canvas.clientWidth>480?1.5:1;
-    let res=initial,slow=0,lastPlay=0,needsSize=true;
+    let res=initial,slow=0,stalls=0,lastPlay=0,needsSize=true;
+    const distant=new WeakSet();
     const ctx=canvas.getContext('2d',{alpha:false});
     let field,wasEleven,immersive,backdrop;
     function resize(scale){
@@ -658,12 +672,18 @@ window.Broadcast=(()=>{
     // pauses. Downsampling never changes the camera or picking coordinates.
     function adapt(s,t){
       if(!full||res<initial)return;
-      if(s.phase!=='play'||!s.clock||!t){lastPlay=slow=0;return}
+      if(s.phase!=='play'||!s.clock||s.kickoffTaker||!t){lastPlay=slow=stalls=0;return}
       const dt=t-lastPlay;
-      if(lastPlay&&dt>0&&dt<.5)slow=Math.max(0,slow+(dt>.028?1:-1));
-      else slow=0;
+      if(lastPlay&&dt>=.5){
+        // One tab suspension or pause is not evidence of a slow device.
+        // A sequence of very long frames used to reset the test forever.
+        stalls++;slow=0;
+      }else{
+        stalls=0;
+        slow=lastPlay&&dt>0?Math.max(0,slow+(dt>.028?1:-1)):0;
+      }
       lastPlay=t;
-      if(slow>=18)resize(initial>1?1:.8);
+      if(slow>=18||stalls>=3)resize(initial>1?1:.8);
     }
     const pt=lens.point;
     function mesh(c,ball,age,reverse){
@@ -736,7 +756,8 @@ window.Broadcast=(()=>{
         size=clamp(Math.round(11300/w),kid?19:18,30);
         pixelRatio=w/W;nextSize=t+.5;
       }
-      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height);
+      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
+        res<initial&&s.phase==='play'&&!s.drill?distant:null);
     }
     return {lens,pt,begin,players,resize:()=>{needsSize=true}};
   }

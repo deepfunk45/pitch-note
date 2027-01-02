@@ -126,7 +126,7 @@ window.Five=(()=>{
   }
   function phase(s,name){
     s.phase=name;s.phaseTime=0;s.aim=s.target=null;
-    s.advantage=s.followThrough=null;
+    s.advantage=s.followThrough=s.switchChoice=null;
     s.input={x:0,y:0};s.dash=s.press=s.contain=false;
   }
   function select(s,p){
@@ -147,8 +147,42 @@ window.Five=(()=>{
     p.dx=p.tx;p.dy=p.ty;
     s.target=null;s.events.push('tackle');return true;
   }
+  // Pick the defender who can reach the play. Look along the current
+  // flight, never at the opponent's planned next kick or intended receiver.
+  function nextDefender(s){
+    const f=s.flight,b=s.ball,p=s.user;
+    if(s.possession!==1&&f?.kind!=='loose')return null;
+    if(!s.eleven)return nearest(s,b,p);
+    const m=pitch.unit,old=s.switchChoice;
+    const pass=f?.kind==='pass',v=pass||f?.kind==='loose'?f:s.owner;
+    const vx=v?.vx||0,vy=v?.vy||0;
+    const time=pass?clamp(((f.range||0)-(f.travel||0))/(Math.hypot(vx,vy)||1),0,.75):.25;
+    const x=clamp(b.x+vx*time,left,right),y=clamp(b.y+vy*time,pitch.top,pitch.bottom);
+    const dir=s.input,len=Math.hypot(dir.x,dir.y);
+    let best=Infinity,pick;
+    for(const q of s.teams[0]){
+      if(q.gk||q===p)continue;
+      const dx=q.x-p.x,dy=q.y-p.y;
+      const heading=len>.4?(dx*dir.x+dy*dir.y)/(len*Math.hypot(dx,dy)||1):0;
+      const late=clamp((q.x-x)/m,0,4);
+      // A second quick press cycles past the player we just left.
+      const back=old?.from===q&&s.motionTime-old.at<.72;
+      const cost=Math.hypot(q.x+q.vx*.15-x,q.y+q.vy*.15-y)/m+
+        late*.66+Math.max(0,q.recover||0)*11-heading*4.8+(back?10:0);
+      if(cost<best){best=cost;pick=q}
+    }
+    return pick;
+  }
+  function choose(s,p){
+    const from=s.user;
+    select(s,p);
+    if(!p||p!==s.user||!s.eleven||s.possession!==1)return;
+    s.switchChoice={from,at:s.motionTime,before:!!s.owner};
+    if(s.flight?.kind==='pass')s.flight.markedBy=p;
+  }
   function change(s){
-    if(s.possession===1||s.flight?.kind==='loose')select(s,nearest(s,s.ball,s.user));
+    const q=nextDefender(s);
+    if(q)choose(s,q);
   }
   function direction(s,x,y){
     s.input={x,y};s.target=null;
@@ -202,14 +236,18 @@ window.Five=(()=>{
         else {s.stats[p.team].steals++;message(s,p.team?'lost':'won')}
       }
     }
-    s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=s.target=null;
+    // A switch during this pass is intentional. Preserve it and any run
+    // to a tapped point until the next pass, even on a long diagonal.
+    const keep=s.eleven&&p.team&&old===1&&!restart&&f?.kind==='pass'&&f.markedBy===s.user;
+    s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=null;
+    if(!keep){s.target=null;s.switchChoice=null}
     s.think=0;s.choice=null;s.shield=p.feetOnly?.12:restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
     // Give a receiver time to look up. Running at the defence uses the space sooner.
     s.space=!p.team&&!p.gk?[s.kid?3:2.45,s.kid?1.75:1.51,0][s.level]:0;
     if(s.space)s.shield=Math.max(s.shield,s.level===0?.56:.4);
     s.press=s.contain=false;
     if(!p.team&&!p.gk)select(s,p);
-    else if(p.team&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
+    else if(p.team&&!keep&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
     if(!s.user)s.user=s.teams[0][s.eleven?9:4];
     s.lastTouch=p;
     if(s.eleven){
@@ -681,7 +719,13 @@ window.Five=(()=>{
     }else if(dx||dy){p.dx=dx/d;p.dy=dy/d}
     s.events.push(shot?'shot':'pass');
     if(!shot&&!p.team&&!a.receiver.gk)select(s,a.receiver);
-    if(p.team&&a.receiver&&s.user&&dist(s.user,a.receiver)>225)select(s,nearest(s,a.receiver));
+    if(p.team&&a.receiver&&s.user){
+      const d=dist(s.user,a.receiver);
+      if(s.eleven&&s.switchChoice?.before&&s.motionTime-s.switchChoice.at<.5&&d<18*pitch.unit)
+        s.flight.markedBy=s.user;
+      else if(d>225)select(s,nearest(s,a.receiver));
+      if(s.switchChoice)s.switchChoice.before=false;
+    }
   }
   function kick(s,kind,power=0,v={},receiver=null,goalY=null){
     if(s.phase!=='play'||!s.owner||s.owner!==s.user)return false;
@@ -1309,5 +1353,5 @@ window.Five=(()=>{
   }
   // Check the same lead and runner momentum the kick will actually use.
   const throughPoint=(s,receiver,power)=>plan(s,'through',power,{},receiver);
-  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select,change,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
+  return {make,start,advance,tempos,setTempo,plans,setPlan,position,select:choose,change,nextDefender,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
 })();
