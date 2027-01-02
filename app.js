@@ -412,6 +412,7 @@
     if(zoom.open)zoom.close();
   }
   function render(){
+    window.Training?.dispose();
     FiveScreen.dispose();Match.dispose();stop();closeZoom();if(info.open)info.close();if(drawer.open)drawer.close();
     const [p,c,n,action,seed,rank,pace,teamCode]=location.hash.slice(1).split('/');
     const replay=action==='demo'&&/^\d{1,10}$/.test(seed)&&+seed<=0xffffffff&&/^[0-3]$/.test(rank)&&/^[01]$/.test(pace)

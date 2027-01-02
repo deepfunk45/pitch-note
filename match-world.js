@@ -12,16 +12,35 @@ window.MatchWorld=(()=>{
     let state=37219;
     for(let i=0;i<out.length;i+=4){
       state=(Math.imul(state,1664525)+1013904223)>>>0;
-      out[i]=state>>>24;out[i+3]=255;
+      out[i]=state>>>24;
     }
+    const cell=new Uint16Array(w),weight=new Float32Array(w),row=new Float32Array(w);
     for(const [channel,size] of [[1,6],[2,24]]){
       const columns=Math.round(w/size);
-      function sample(x,y){return out[4*((y%columns)*w+(x%columns))]}
-      for(let i=0;i<w*w;i++){
-        const x=(i%w)*columns/w,y=(i>>9)*columns/w,a=Math.floor(x),b=Math.floor(y);
-        const u=x-a,v=y-b;
-        out[4*i+channel]=(sample(a,b)*(1-u)+sample(a+1,b)*u)*(1-v)+(sample(a,b+1)*(1-u)+sample(a+1,b+1)*u)*v;
+      // The same weights apply to both axes. Interpolate the two source
+      // rows once, including the wrap texel, then expand horizontally.
+      for(let i=0;i<w;i++){
+        const t=i*columns/w;
+        cell[i]=t;weight[i]=t-cell[i];
       }
+      for(let y=0;y<w;y++){
+        const a=cell[y]*w*4,b=(cell[y]+1)%columns*w*4,v=weight[y];
+        for(let x=0;x<columns;x++)row[x]=out[a+x*4]*(1-v)+out[b+x*4]*v;
+        row[columns]=row[0];
+        for(let x=0,i=y*w*4+channel;x<w;x++,i+=4){
+          const k=cell[x],u=weight[x];
+          out[i]=row[k]*(1-u)+row[k+1]*u;
+        }
+      }
+    }
+    // The spare channel stores short, slanted tufts. Borrow the same
+    // seeded grain on either side of the seam so every mip repeats.
+    for(let i=0;i<w*w;i++){
+      const x=i&511,y=i>>9,s=out[4*i+1]<128?-1:1;
+      const a=(((y-1)&511)<<9)+x,b=(((y+1)&511)<<9)+((x+s)&511);
+      const c=(((y+2)&511)<<9)+((x+s)&511);
+      const cut=(out[4*i]+out[4*a]+out[4*b]+out[4*c])*.5-127;
+      out[4*i+3]=clamp(cut,0,255);
     }
     return out;
   }
@@ -34,6 +53,40 @@ window.MatchWorld=(()=>{
     return fieldAssets;
   }
   const atmosphere=3,timeOfDay=name=>name==='night'?2:name==='evening'?1:0;
+  function contactRig(){
+    // PlayerRig reuses each pose when the next player is assembled. Copy
+    // only the projected sole, while ankle and boot still belong together.
+    const actor=window.PlayerRig.create(),feet=new Float32Array(51*6);
+    let count=0;
+    function begin(){count=0;actor.begin()}
+    function add(p,t,contact,pose){
+      const body=actor.add(p,t,contact,pose);
+      const size=clamp(((pose?.pixelHeight??70)-13)/17,0,1);
+      if(!size)return body;
+      for(let i=0;i<2&&count<50;i++){
+        const leg=body.legs[i],a=leg.ankle,f=leg.boot.f,u=leg.boot.u;
+        // The forward stud is 18.3 cm ahead of the ankle. Slide the
+        // footprint to the toe on push-off, or to the heel on landing.
+        const lift=Math.max(0,a.y-.081*u.y+.055*f.y-.128*Math.abs(f.y));
+        if(lift>=.26)continue;
+        const tilt=clamp(f.y*3,-1,1),pivot=.055-.116*tilt;
+        const length=.298-.099*Math.abs(tilt)+.31*lift;
+        const k=count++*6;
+        feet[k]=a.x-.081*u.x+pivot*f.x;
+        feet[k+1]=a.z-.081*u.z+pivot*f.z;
+        feet[k+2]=.57*size*(1-lift/.26)**2;
+        feet[k+3]=length*f.x;feet[k+4]=length*f.z;
+        feet[k+5]=.565+.21*Math.abs(tilt);
+      }
+      return body;
+    }
+    function end(){
+      const batch=actor.end();
+      batch.feet=feet;batch.contacts=count;
+      return batch;
+    }
+    return {begin,add,end};
+  }
   function compile(gl,mode){
     const program=gl.createProgram();
     const source=mode===atmosphere?MatchShaders.atmosphere:mode?MatchShaders.source(mode):MatchShaders;
@@ -145,10 +198,54 @@ window.MatchWorld=(()=>{
         }
       };
     }
+    function detailMesh(data){
+      // Two index ranges, one vertex buffer. Each goal occupies a
+      // contiguous half of either range, left first and right second.
+      const fine=data.indices,coarse=data.coarse||fine;
+      const indices=new Uint16Array(fine.length+coarse.length);
+      indices.set(fine);indices.set(coarse,fine.length);
+      const draw=mesh({vertices:data.vertices,indices});
+      return {show(layer,small,side=0){
+        const n=small?coarse.length:fine.length;
+        draw.show(layer,side?n/2:n,(small?fine.length:0)+(side>0?n/2:0));
+      }};
+    }
+    function contactMesh(){
+      // A pair per player and official plus one for the ball. Share
+      // the same dynamic vertex format as the rig, with UV and falloff
+      // strength in place of the normal. No per-frame allocations.
+      const draw=mesh(),vertices=new Float32Array(51*36),indices=new Uint32Array(51*6);
+      for(let i=0;i<51;i++){
+        const a=4*i;
+        indices.set([a,a+1,a+2,a+2,a+1,a+3],i*6);
+      }
+      const batch={vertices,indices,vertexCount:0,indexCount:0};
+      return {show(feet,n){
+        for(let k=0,i=0;k<n*6;k+=6){
+          const fx=feet[k+3],fz=feet[k+4],ratio=feet[k+5];
+          for(let corner=0;corner<4;corner++,i+=9){
+            const u=corner&1?1:-1,v=corner&2?1:-1;
+            vertices[i]=feet[k]+u*fx-v*fz*ratio;
+            vertices[i+1]=.006;
+            vertices[i+2]=feet[k+1]+u*fz+v*fx*ratio;
+            vertices[i+3]=u;vertices[i+4]=v;vertices[i+5]=feet[k+2];
+          }
+        }
+        batch.vertexCount=n*4;batch.indexCount=n*6;
+        draw.load(batch);draw.show(8);
+      }};
+    }
     const a=resources();
     texture(0,a.noise);texture(1,a.bowl?.texture);
-    const turf=mesh(a.field),goal=mesh(a.frames),nets=mesh(a.nets),ball=mesh(a.ball),players=mesh();
-    const stands=(a.bowl?.groups||[]).map(standMesh);
+    const goal=mesh({vertices:a.frames.vertices,indices:new Uint16Array(a.frames.indices)});
+    const turf=mesh(a.field),nets=detailMesh(a.nets),ball=detailMesh(a.ball),players=mesh();
+    // Leave room for all four wave contributions during a goal.
+    const left={x0:-59,x1:-48,y0:-.1,y1:4.1,z0:-6,z1:6},right={...left,x0:48,x1:59};
+    // The goal frames share a buffer with both corner flags at each
+    // end. Include the longest possible projected shadow of those poles.
+    const endL={x0:-63,x1:-45,y0:-.1,y1:3,z0:-42,z1:42},endR={...endL,x0:45,x1:63};
+    const half=a.frames.indices.length/2;
+    const stands=(a.bowl?.groups||[]).map(standMesh),contacts=contactMesh();
     const lamps=a.bowl?.lamps;
     function lights(mode){
       if(current===mode)return;
@@ -219,11 +316,16 @@ window.MatchWorld=(()=>{
       standsAt(s,reduced,closing);
       gl.uniform1f(uniform.netSide,!goalScored||reduced?0:s.scorer?-1:1);
       gl.uniform4fv(uniform['waves[0]'],goalScored&&!reduced&&s.net?.waves||zero);
-      const b=s.ball,z=(b.z||0)+s.radius;
-      gl.uniform4f(uniform.sphere,(b.x-500)/unit,z/unit,(b.y-M.mid)/unit,s.radius/unit);
+      const b=s.ball,x=(b.x-500)/unit,y=((b.z||0)+s.radius)/unit,z=(b.y-M.mid)/unit;
+      const eye=cam.eye,f=cam.forward,focal=cam.lens[0]*gl.drawingBufferWidth*.5;
+      const depth=-eye[0]*f[0]-eye[1]*f[1]-eye[2]*f[2];
+      const radius=focal*s.radius/unit/Math.max(.2,depth+x*f[0]+y*f[1]+z*f[2]),small=radius<4.1;
+      gl.uniform4f(uniform.sphere,x,y,z,s.radius/unit);
       gl.uniform2f(uniform.spin,Math.cos(b.angle||0),Math.sin(b.angle||0));
       turf.show(0);
       frustum(cam);
+      const l=visible(left),r=visible(right),side=l===r?0:l?-1:1;
+      const front=visible(endL),first=front?0:half,n=(front?half:0)+(visible(endR)?half:0);
       const distant=cam.eye[1]>92||!full&&cam.eye[1]>13;
       // Omit the camera-side stand and don't let a roof get between the
       // touchline camera and the pitch.
@@ -234,6 +336,17 @@ window.MatchWorld=(()=>{
         if(back&&cam.eye[1]<12)continue;
         stand.show(back,distant);
       }
+      // Contact occlusion stays with the turf even in the roof's shadow.
+      // One draw for every sole and the grounded ball together.
+      const feet=batch.feet,lift=(b.z||0)/unit;
+      let count=batch.contacts;
+      if(lift<.49&&radius>1.05){
+        const k=count++*6;
+        feet[k]=x;feet[k+1]=z;feet[k+2]=.61*(1-lift/.49)**2*Math.min(1,radius-1.05);
+        feet[k+3]=.224+.36*lift;feet[k+4]=0;feet[k+5]=1;
+      }
+      if(count||stencil){gl.depthMask(false);gl.enable(gl.BLEND)}
+      if(count)contacts.show(feet,count);
       // Project real joint geometry onto the pitch. Stencil the union so
       // intersecting limbs cast one shadow, including a kneeling keeper.
       if(stencil){
@@ -243,21 +356,25 @@ window.MatchWorld=(()=>{
         gl.stencilOp(gl.KEEP,gl.KEEP,dual?gl.INVERT:gl.INCR);
         if(dual)gl.stencilMask(1);
         gl.uniform1i(uniform.shadow,1);
-        gl.depthMask(false);gl.enable(gl.BLEND);
         if(mode===2)gl.uniform1f(uniform.bank,full?-1:-2);
-        goal.show(2);players.show(1);ball.show(4);
+        goal.show(2,n,first);players.show(1);ball.show(4,small);
+        // Low replay only. The mesh's own stencil must not erase the
+        // shadow of another cord or darken a silhouette a second time.
+        if(full&&mode!==2&&eye[1]<21&&(l||r)){
+          gl.stencilMask(0);nets.show(3,true,side);gl.stencilMask(255);
+        }
         // Independent stencil bits accumulate the two banks at contact
         // without darkening overlapping limbs within the same silhouette.
         if(dual){
           gl.stencilFunc(gl.EQUAL,0,2);gl.stencilMask(2);
           gl.uniform1f(uniform.bank,1);
-          goal.show(2);players.show(1);ball.show(4);
+          goal.show(2,n,first);players.show(1);ball.show(4,small);
           gl.stencilMask(255);
         }
-        gl.disable(gl.BLEND);gl.depthMask(true);
         gl.disable(gl.STENCIL_TEST);gl.uniform1i(uniform.shadow,0);
       }
-      goal.show(2);players.show(1);ball.show(4);
+      if(count||stencil){gl.disable(gl.BLEND);gl.depthMask(true)}
+      goal.show(2,n,first);players.show(1);ball.show(4,small);
       // Only low replay cameras see sky and light banks. Fill untouched
       // background samples, then add a small halo at each actual fitting.
       const horizon=mode&&cam.forward[1]+cam.up[1]*(1-cam.lens[3])/cam.lens[1]>.065;
@@ -275,8 +392,11 @@ window.MatchWorld=(()=>{
         }
         lights(mode);
       }
-      gl.enable(gl.BLEND);gl.depthMask(false);
-      nets.show(3);
+      if(l||r){
+        gl.enable(gl.BLEND);gl.depthMask(false);
+        const nearest=depth+(l&&r?-Math.abs(f[0]):l?-f[0]:f[0])*53.6-5;
+        nets.show(3,!goalScored&&focal<nearest*46,side);
+      }
       gl.depthMask(true);gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
     }
@@ -302,7 +422,7 @@ window.MatchWorld=(()=>{
     }
     let handle;
     try{handle=pipeline(gl,canvas.dataset?.lighting)}catch(error){gl.getExtension('WEBGL_lose_context')?.loseContext();throw error}
-    const camera=window.MatchLens3D.create(),rig=window.PlayerRig.create();
+    const camera=window.MatchLens3D.create(),rig=contactRig();
     const parent=canvas.parentElement;
     surface.className='pitch-world';
     surface.setAttribute('aria-hidden','true');

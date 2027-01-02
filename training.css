@@ -1,0 +1,118 @@
+/* Training ground */
+[data-page=games] .drill-library{margin-top:22px}
+.training{
+  margin-top:14px;display:grid;grid-template-columns:1fr 1.12fr;align-items:start;
+  gap:clamp(18px,2vw,32px);--rail:#203f63;--hilite:#66f8d1
+}
+.training :is(button,a){touch-action:manipulation;scroll-margin-block:92px}
+.training [hidden]{display:none!important}
+.training-view{
+  position:sticky;top:calc(80px + env(safe-area-inset-top));overflow:hidden;
+  background:#0e2745;color:white;border:1px solid #285178;border-radius:16px;
+  padding:10px 18px 18px;box-shadow:0 14px 35px #020d203d;
+  background-image:linear-gradient(125deg,transparent 61%,#1b3e65 61%,#103359 78%,#14395d 78%)
+}
+.training-top,.training-page,.training-view h3,.train-go,.train-comment,.training-slot{display:flex;align-items:center}
+.training-top,.training-view h3{justify-content:space-between;gap:10px}
+.training-slot{color:var(--hilite);font-size:13px;font-weight:800;line-height:1.45}
+.training-slot:before{content:"";height:13px;width:4px;background:currentColor;transform:skew(-20deg);margin:0 12px 0 8px;box-shadow:-6px 0 #fb4775}
+.training-page{flex:none;gap:1px}
+.training-page b{font:800 14px/1 Arial,sans-serif;min-width:50px;text-align:center;color:#cce5ff}
+.training :is([data-step],[data-animate]){
+  width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;
+  color:var(--hilite);background:transparent;border-radius:10px
+}
+.training [data-step] svg{padding:6px;width:32px;height:32px;border-radius:50%;background:#22496b;color:white}
+.train-action{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:1px 0 13px}
+.training-view h3{margin:0;font-size:clamp(20px,2vw,27px);line-height:1.3;letter-spacing:-.015em}
+.training-stars{display:flex;align-items:center;margin-top:6px}
+.training-stars .tile-stars{flex:none;display:flex;margin:0}
+.training-view .tile-stars i:not(.earned){color:#6583a5}
+.train-field{border-radius:10px;background:#072335;border:1px solid #356377;overflow:hidden}
+.train-board{display:block;width:100%;height:auto;aspect-ratio:528 / 240;background:#063443}
+.train-comment{position:relative;gap:4px;background:#081c34}
+.train-comment span{font-size:14px;line-height:1.45;font-weight:750;padding-block:4px}
+.train-comment b{font:700 13px/1 Arial,sans-serif;color:#b0c9e8;margin-inline:auto 14px;white-space:nowrap}
+.train-comment i{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--mint);transform-origin:left;transform:scaleX(0)}
+.train-comment [data-animate]{flex:none}
+.train-comment [data-animate]:focus-visible{outline-offset:-4px}
+.training-view p{color:#e3f1ff;font-weight:600;font-size:15px;line-height:1.55;min-height:1.55em;margin:14px 0 0}
+.training-view .train-go{min-height:48px;padding:9px 15px;gap:8px;white-space:nowrap;flex:none;border-radius:10px;color:#01233a;background:var(--mint);font-weight:850;font-size:17px}
+.train-go svg{margin-left:auto}
+.train-tabs{display:flex;gap:4px;border-radius:11px;background:#102647;padding:4px;margin-bottom:10px}
+.train-tabs button{border:0;flex:1;min-height:44px;border-radius:8px;white-space:nowrap;background:none;font-weight:720;color:#bcd1eb;font-size:15px;padding:0 4px}
+.train-tabs [aria-pressed=true]{box-shadow:inset 0 -3px var(--mint);background:#2153a5;color:white}
+[data-page=games] .training .drill-grid{display:block;margin:0}
+[data-page=games] .training .drill-grid>a{
+  margin:0;min-height:60px;background:transparent;border:none;border-bottom:1px solid var(--rail);
+  border-radius:0;display:flex;align-items:center;gap:12px;padding:8px 12px;
+  color:white;transform:none;box-shadow:none;transition:background-color .16s
+}
+[data-page=games] .training .drill-grid>[aria-current]{
+  background:#13344d;box-shadow:inset 3px 0 var(--mint)
+}
+.training .drill-grid>a:before{content:var(--drill);color:#8eaacd;font:italic 800 16px/1 Arial,sans-serif;letter-spacing:-.02em}
+.training .drill-grid>[aria-current]:before{color:var(--mint)}
+.training .mini-pitch{width:54px;flex:none;border-radius:5px}
+.training .drill-grid .tile-copy{display:flex;align-items:center;gap:5px;flex:1}
+.training .drill-level{margin-left:auto;flex:none}
+.training .drill-grid .tile-copy>span:not(.drill-level){display:none}
+.training .drill-grid .tile-copy strong,.training .keeper-extra b{font-size:16px;line-height:1.4}
+.training .keeper-extra>svg:first-of-type{color:var(--mint);width:54px}
+.training .keeper-extra b{flex:1}
+[data-page=games] .training .keeper-extra>span:not(.tile-stars){display:none}
+.training .drill-grid>a>svg:last-of-type{margin:0;width:16px;color:#b1cdea;flex:none}
+.training .drill-grid .tile-stars{flex:none;margin:0}
+.training .drill-grid .earned,.training .training-view .earned{color:#ffca43}
+@media(hover:hover){
+  .training [data-step]:hover svg,.training [data-animate]:hover{background:#2d5b92}
+  .training .train-go:hover{background:#93ffe3}
+  [data-page=games] .training .drill-grid>a:hover{background:#1b4164}
+}
+@media(min-width:820px) and (max-height:650px){
+  .training-view{position:static}
+}
+@media(max-width:1010px){
+  .training{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .training .drill-grid .tile-copy strong,.training .keeper-extra b{font-size:15px}
+  [data-page=games] .training .drill-grid>a{padding:8px;gap:8px}
+  .training .drill-level em{display:none}
+}
+@media(max-width:819px){
+  .training{display:block}
+  .training-view{padding:6px 14px 14px;position:static;margin-bottom:18px}
+  .training-view h3{font-size:20px}
+  .training-view p{min-height:0;margin:12px 0 0;font-size:14px}
+  .training .train-go{min-height:46px;font-size:15px;padding-inline:12px}
+  .training .drill-grid .tile-copy strong,.training .keeper-extra b{font-size:16px}
+}
+@media(max-width:500px){
+  .training{margin-top:8px}
+  .training-view{border-radius:12px}
+  .training-slot{font-size:12px}
+  .training-page b{font-size:13px;min-width:44px}
+  .training .drill-grid>a>svg:last-of-type{display:none}
+  .training .drill-grid .tile-copy strong,.training .keeper-extra b{font-size:14px}
+  .training .drill-grid .tile-copy{gap:6px}
+  .match-choices>*{padding:13px 12px;gap:6px}
+  .mode-copy small{font-size:12px}
+  .training-stars{margin-top:4px}
+  .train-tabs button{font-size:14px}
+}
+@media(max-width:370px){
+  .training-slot:before{display:none}
+  .training .train-go{font-size:14px;padding-inline:9px;gap:4px}
+  .mode-copy small{display:none}
+  .match-choices>*{gap:4px;padding-inline:9px}
+  .mode-copy strong{font-size:13px;letter-spacing:-.02em}
+  [data-page=games] .hub-heading .pad-open{font-size:0;gap:2px}
+  [data-page=games] .hub-heading .pad-open small{font-size:12px}
+  [data-page=games] .drill-library{margin-top:14px}
+  .training-view{padding-inline:10px}
+  .training-view h3{font-size:17px}
+  .training .drill-grid .mini-pitch,.training .keeper-extra>svg:first-of-type{width:42px}
+  .train-tabs button{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  [data-page=games] .training .drill-grid>a{transition:none}
+}

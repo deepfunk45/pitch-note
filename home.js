@@ -310,6 +310,7 @@ window.Club=(()=>{
       <a class="keeper-extra" href="#play/${course}/9/keeper">${Match.icon('shield',19)}<b>${window.Goalkeeping.title[+kid]}</b><span>${squad.tag(squad.lineup(kid).gk,kid)}</span>${stars(B.stars(rec.keeper),icon)}${icon('right',18)}</a></section>
       <section class="personal-records"><h2>${txt('練習の記録','れんしゅうの きろく')}</h2>
       <div class="totals">${[[txt('スター','ほし'),count+' / 30'],[txt('練習クリア','できた かず'),rec.total],[txt('最高連続クリア','れんぞく'),rec.best]].map(([a,b])=>`<div><span>${a}</span><strong>${b}</strong></div>`).join('')}</div></section>`;
+    window.Training?.mount(main,{kid,rec,course,today,icon,stars});
     window.PadUI?.lobby(main,kid);
   }
   return {home,study,games,records,nextLesson,names};

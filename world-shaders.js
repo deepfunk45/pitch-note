@@ -140,7 +140,7 @@ window.MatchShaders=(()=>{
       }
       pos=p;nrm=normal;tile=uv;id=kind;
       #if LIGHTING != 0
-      if(shadow)tile.x=height;
+      if(shadow&&layer!=3)tile.x=height;
       if(layer==5){
         // Undo the daytime vertex tint baked by StandModel before
         // applying directional sunset or the floodlit concourses.
@@ -177,24 +177,27 @@ window.MatchShaders=(()=>{
       vec2 d=abs(v)-r;
       return length(max(d,0.))+min(max(d.x,d.y),0.);
     }
-    // Signed distances for regulation 105 × 68 m markings. Use local
-    // derivatives so a long white line still fades smoothly in the distance.
-    float markings(vec2 q,float pixel){
-      vec2 a=abs(q);
-      float d=abs(box(a,vec2(52.5,34.)));
-      float circle=length(a);
-      d=min(d,abs(circle-9.15));d=min(d,circle-.12);
-      d=min(d,a.x);
-      float area=52.5-a.x;
-      d=min(d,abs(box(vec2(area-8.25,a.y),vec2(8.25,20.16))));
-      d=min(d,abs(box(vec2(area-2.75,a.y),vec2(2.75,9.16))));
-      float mark=length(vec2(area-11.,a.y));
-      d=min(d,mark-.10);
-      if(area>16.5)d=min(d,abs(mark-9.15));
-      d=min(d,abs(length(a-vec2(52.5,34.))-1.));
-      if(a.x>52.56||a.y>34.06)d=abs(box(a,vec2(52.5,34.)));
-      float w=max(.007,.55*pixel);
-      return (1.-smoothstep(max(0.,.058-w),.058+w,d))*min(1.,.125/max(.1,pixel));
+    // Filter the paint across the line, never along it. At ground level
+    // the two pixel footprints can differ by more than an order of magnitude.
+    float markings(vec2 a,vec2 pixel,float cut){
+      vec2 edge=vec2(52.5,34.)-a;
+      float x=min(abs(edge.x),a.x),y=abs(edge.y);
+      x=min(x,min(max(abs(edge.x-16.5),a.y-20.16),max(abs(edge.x-5.5),a.y-9.16)));
+      y=min(y,min(max(abs(a.y-20.16),edge.x-16.5),max(abs(a.y-9.16),edge.x-5.5)));
+      vec2 band=x<y?vec2(x,pixel.x):vec2(y,pixel.y);
+      float centre=length(a),spot=length(vec2(edge.x-11.,a.y)),corner=length(edge);
+      vec2 ring=vec2(min(abs(centre-9.15),centre-.12),fwidth(centre));
+      vec2 arc=vec2(min(max(abs(spot-9.15),16.5-edge.x),spot-.10),fwidth(spot));
+      vec2 flag=vec2(abs(corner-1.),fwidth(corner));
+      if(ring.x<band.x)band=ring;
+      if(arc.x<band.x)band=arc;
+      if(flag.x<band.x)band=flag;
+      if(min(edge.x,edge.y)<0.)band=edge.x<edge.y?vec2(-edge.x,pixel.x):vec2(-edge.y,pixel.y);
+      float paint=.06+.012*cut,w=max(.005,band.y*.5);
+      // A fraction of a pixel still catches chalk in a wide shot.
+      float span=max(w,paint);
+      return (1.-smoothstep(span-w,span+w,band.x))*
+        min(1.,max(paint,min(.59*w,.167))/w);
     }
     // Intersect a ray towards the setting sun with the rounded opening
     // of StandModel's canopy. Its lip is higher at each stand's centre.
@@ -206,35 +209,57 @@ window.MatchShaders=(()=>{
       vec2 r=max(vec2(0.),abs(q)-vec2(46.,27.));
       return 1.-smoothstep(17.0,19.1,length(r));
     }
+    float canopyShade(vec2 p){
+      float cover=smoothstep(24.5,26.1,p.y+.155*p.x+.0012*p.x*p.x);
+      return max(cover,smoothstep(48.3,50.4,-p.x+.23*p.y));
+    }
     vec3 grass(){
       vec2 p=pos.xz,a=abs(p);
       vec2 fp=fwidth(p);
-      float pixel=max(fp.x,fp.y);
-      vec3 noise=texture(fibre,p/vec2(63.5,52.2)).rgb-.5;
-      vec3 finer=texture(fibre,p/vec2(8.,3.7)).rgb-.5;
-      float rough=texture(fibre,p/vec2(143.,112.)).g-.5;
-      float cloud=texture(fibre,p/vec2(215.,160.)).b-.5;
-      float swath=(p.x+52.5+noise.g*.02)/5.8333333;
-      float band=smoothstep(-.07,.07,sin(3.14159265*swath));
-      float crosscut=sin(p.y*.974+noise.g*.035);
-      float grain=.072*noise.r+.055*noise.g+.122*finer.r+.042*finer.g+.023*rough+.062*cloud;
-      vec3 c=mix(vec3(.125,.382,.207),vec3(.206,.47,.248),band);
-      c+=vec3(.011,.018,.010)*crosscut+grain*vec3(.91,1.,.77);
+      // One repeating mip chain. Individual leaves, compressed rows of
+      // turf and broad changes in soil colour live at different scales.
+      vec4 leaf=texture(fibre,p/vec2(3.5,3.1))-.5;
+      vec4 tuft=texture(fibre,p/vec2(31.,22.))-.5;
+      vec3 soil=texture(fibre,p/vec2(151.,129.)).rgb-.5;
+      float cut=leaf.a+tuft.r*.33;
+      float swath=(p.x+52.5+.037*tuft.g+.06*soil.g)/5.8333333;
+      float lane=sin(3.14159265*swath);
+      float band=smoothstep(-.074,.074,lane);
+      float roll=smoothstep(-.19,.19,sin(p.y*.974+.047*tuft.g));
+      float track=1.-smoothstep(.015,.086,abs(abs(lane)-.22));
+      float grain=.19*leaf.a+.076*leaf.g+.077*tuft.a+.052*tuft.g+
+        .025*soil.r+.03*soil.g+.036*soil.b;
+      vec3 view=normalize(eye-pos);
+      float grazing=1.-view.y;
+      grain+=.26*grazing*max(0.,leaf.a-.097);
+      float sweep=mix(.5,band,.94-.31*grazing*view.z);
+      vec3 c=mix(vec3(.134,.389,.198),vec3(.231,.478,.23),sweep);
+      c+=vec3(.022,.031,.015)*(roll-.5)-vec3(.005,.009,.004)*track;
+      c+=grain*vec3(.83,1.,.62)+vec3(.089,.096,.05)*grazing*grazing*(.59+.41*band);
       // Worn goal mouths, foot traffic at the spot and around the centre.
       vec2 mouth=(a-vec2(51.4,.0))*vec2(.43,.20);
-      float wear=1.-smoothstep(.0,1.4,length(mouth)+.23*rough+.42*noise.r);
-      wear+=.36*(1.-smoothstep(.0,2.,length(a-vec2(41.5,0.))+.18*rough));
-      wear+=.22*(1.-smoothstep(.0,3.3,length(a)+.56*rough));
-      c=mix(c,vec3(.46,.40,.227)+.085*rough,.69*wear);
+      float scuff=.34*soil.r+.26*tuft.g+.16*tuft.r;
+      float wear=1.-smoothstep(.04,1.37,length(mouth)+scuff);
+      wear+=.45*(1.-smoothstep(.0,1.92,length(a-vec2(41.5,0.))+scuff));
+      wear+=.22*(1.-smoothstep(.0,3.3,length(a)+.56*soil.g));
+      c=mix(c,vec3(.491,.402,.219)+grain+.068*soil.r,.68*wear);
       float outer=box(p,vec2(53.4,34.9));
       c=mix(c,c*vec3(.67,.78,.84),smoothstep(-.05,.08,outer));
-      if(a.x>58.6||a.y>39.7)c=vec3(.069,.222,.233)+.038*noise.r;
-      // Chalk with a soft sawtooth edge, including the faint grass tint.
-      float line=markings(p,pixel);
+      // Follow the 11 m radius of the LED boards around each corner.
+      // Darken the contact seam and the narrow service path behind it.
+      if(outer>1.12){
+        float rail=length(max(a-vec2(46.,27.),0.))-10.84;
+        float seam=1.-smoothstep(.0,.81,abs(rail));
+        c=mix(c,vec3(.083,.229,.238)+.055*tuft.g,smoothstep(.46,.56,rail));
+        c*=1.-.31*seam;
+        #if LIGHTING == 2
+          c+=vec3(.009,.033,.087)*seam;
+        #endif
+      }
+      float line=markings(a,fp,cut);
       #if LIGHTING == 1
         float sunlit=sunshine(pos);
         // The rake of the cut catches the last orange backlight.
-        vec3 view=normalize(eye-pos);
         float glint=(.45+.55*band)*(.8+grain)*sunlit;
         float rake=max(0.,dot(view.xz,-sun.xz));
         vec3 shade=c*vec3(.71,.756,.94)+vec3(.018,.01,.022);
@@ -252,7 +277,7 @@ window.MatchShaders=(()=>{
         lit+=vec3(.011,.012,.008)*band;
         lit*=.772+.28*beam;
         // Raking views pick up a thin silver sheen from the wet cut.
-        vec2 v=normalize(eye-pos).xz;
+        vec2 v=view.xz;
         float shine=max(v.x*v.x,v.y*v.y);
         lit+=vec3(.052,.069,.079)*shine*shine*(.35+.65*beam)*(.57+.43*band+grain);
         lit*=mix(vec3(1.),vec3(.55,.54,.83),apron);
@@ -260,11 +285,9 @@ window.MatchShaders=(()=>{
         lit+=vec3(.0,.024,.093)*apron;
         return mix(lit,vec3(.917,.978,1.)+grain*.34,line*.931);
       #else
-      c=mix(c,vec3(.942,.969,.88)+grain*.43,line*.87);
+      c=mix(c,vec3(.955,.974,.895)+grain*.46,line*.89);
       // The near stand casts a long shadow across the corner in afternoon sun.
-      float cover=smoothstep(24.5,26.1,p.y+.155*p.x+.0012*p.x*p.x);
-      float edge=smoothstep(48.3,50.4,-p.x+.23*p.y);
-      c*=mix(vec3(1.),vec3(.66,.78,.91),max(cover,edge));
+      c*=mix(vec3(1.),vec3(.66,.78,.91),canopyShade(p));
       c+=.017*vec3(1.,.93,.61)*(1.-smoothstep(.0,63.,length(p)));
       return c;
       #endif
@@ -282,7 +305,10 @@ window.MatchShaders=(()=>{
       float accent=smoothstep(.944-width,.944+width,top);
       vec3 cover=mix(vec3(.989),vec3(.029,.064,.16),accent);
       cover*=1.-.18*(1.-smoothstep(.002,.02+width,seam));
-      return cover;
+      // An unresolved navy panel can otherwise turn the entire ball
+      // black for one frame. Integrate the print at small screen sizes.
+      float unresolved=smoothstep(.188,.57,max(length(dFdx(n)),length(dFdy(n))));
+      return mix(cover,vec3(.98,.99,.965),unresolved*.87);
     }
     #if LIGHTING != 0
     vec3 light(vec3 c,vec3 n,vec3 v){
@@ -343,7 +369,8 @@ window.MatchShaders=(()=>{
       float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
       vec3 hemi=mix(vec3(.325,.394,.285),vec3(.63,.765,.88),.5+.5*n.y);
       vec3 e=hemi+vec3(1.,.965,.83)*lambert*.88;
-      e*=mix(vec3(1.),vec3(.7,.78,.93),max(smoothstep(24.5,26.1,pos.z+.155*pos.x+.0012*pos.x*pos.x),smoothstep(48.3,50.4,-pos.x+.23*pos.z)));
+      e*=mix(vec3(1.),vec3(.7,.78,.93),canopyShade(pos.xz));
+      if(layer==4)e=max(e,vec3(.85));
       vec3 c2=c*c*e+.028*gloss+.018*rim*max(0.,n.y+.45);
       if(layer==1)c2*=mix(.59,1.,smoothstep(.0,.36,pos.y));
       return sqrt(max(vec3(0.),c2));
@@ -351,26 +378,54 @@ window.MatchShaders=(()=>{
     #endif
     void main(){
       #if LIGHTING != 0
-      if(shadow){
+      if(shadow&&layer!=3){
         float contact=1.-smoothstep(.04,.72,tile.x);
-        if(LIGHTING==1)ink=vec4(.065,.055,.144,.12+.29*sunshine(pos)+.077*contact);
-        else ink=vec4(.009,.032,.077,(.129+.203*contact)*(bank< -1.5?1.4:1.));
+        if(LIGHTING==1)ink=vec4(.065,.055,.144,.083+.269*sunshine(pos)+.049*contact);
+        else ink=vec4(.009,.032,.077,(.116+.143*contact)*(bank< -1.5?1.4:1.));
         return;
       }
       #else
-      if(shadow){ink=vec4(.019,.061,.119,.43);return;}
+      if(shadow&&layer!=3){ink=vec4(.019,.061,.102,.365-.211*canopyShade(pos.xz));return;}
       #endif
       float d=distance(pos,eye);
       if(layer==0){ink=vec4(grass(),1.);return;}
+      if(layer==8){
+        float falloff=max(0.,1.-dot(nrm.xy,nrm.xy));
+        ink=vec4(.01,.037,.061,nrm.z*falloff*falloff);
+        return;
+      }
       if(layer==3){
-        vec2 scale=(id==1.?vec2(54.,18.):id==2.?vec2(54.,12.):vec2(15.,18.));
+        // A perspective-interpolated panel id can round to either side
+        // of its integer. Selecting the wrong lattice makes cords flicker.
+        vec2 scale=(id<1.5?vec2(54.,18.):id<2.5?vec2(54.,12.):vec2(15.,18.));
         vec2 v=tile*scale;
-        vec2 aa=max(vec2(.01),fwidth(v));
-        vec2 r=abs(fract(v+.5)-.5);
-        vec2 mask=1.-smoothstep(vec2(0.),aa*.72+.027,r);
-        float net=max(mask.x*min(1.,.23/aa.x),mask.y*min(1.,.23/aa.y));
-        float wire=1.-smoothstep(.0,.018+fwidth(tile.x),min(min(tile.x,tile.y),min(1.-tile.x,1.-tile.y)));
-        ink=vec4(.86,.94,.97,max(wire*.51,net*.74));return;
+        vec2 dx=dFdx(v),dy=dFdy(v);
+        vec2 aa=max(vec2(.009),sqrt(dx*dx+dy*dy));
+        // Filter warp and weft separately. Sub-pixel cords keep their
+        // area instead of breaking into dots as a replay camera pans.
+        vec2 cord=.017+min(.24*aa,vec2(.027));
+        vec2 width=max(cord,aa*.55),r=abs(fract(v+.5)-.5);
+        vec2 mask=(1.-smoothstep(width-.67*aa,width+.67*aa,r))*(cord/width);
+        mask=mix(mask,vec2(.062),smoothstep(vec2(.28),vec2(.71),aa));
+        float net=mask.x+mask.y-mask.x*mask.y;
+        vec2 edge=min(tile,1.-tile)*scale;
+        vec2 rope=1.-smoothstep(vec2(0.),.079+aa,edge);
+        float wire=max(rope.x,rope.y);
+        if(shadow){
+          float sunlit=LIGHTING==1?sunshine(pos):1.-canopyShade(pos.xz);
+          float fade=1.-smoothstep(12.,21.,d);
+          ink=vec4(.024,.049,.109,sunlit*fade*max(net*.226,wire*.104));return;
+        }
+        float high=smoothstep(.0,1.95,pos.y);
+        float depth=clamp((abs(pos.x)-52.5)*.46,0.,1.);
+        vec3 yarn=vec3(.878,.947,.988)*(.88+.117*high);
+        #if LIGHTING == 1
+          yarn*=mix(vec3(.881,.899,.979),vec3(1.108,.982,.874),sunshine(pos));
+        #elif LIGHTING == 2
+          yarn*=vec3(.906,.993,1.05);
+        #endif
+        float opacity=(.92-.22*depth)*(.88+.12*high);
+        ink=vec4(yarn,max(wire*.57,net*opacity));return;
       }
       vec3 normal=normalize(nrm),albedo=tint;
       if(layer==4)albedo=football(normal);

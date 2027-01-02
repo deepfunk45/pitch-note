@@ -244,5 +244,23 @@ window.DrillDemo=(()=>{
     seek(0);
     if(playing)raf=requestAnimationFrame(tick);
   }
-  return {open,plan};
+  // A replayable, isolated example for the drill selector. The exact
+  // actions and duration come from the same coach as the in-game demo.
+  function preview(type,kid){
+    const goalkeeper=type===9;
+    const s=S.make(goalkeeper?8:type,2831,kid,0,false,goalkeeper?'g':undefined);
+    const example=plan(s);
+    if(!example)return null;
+    const {steps}=example,frames=[];
+    const record=i=>frames.push({i,ball:point(s.ball),players:s.players.map(point)});
+    record(0);
+    for(const [i,step] of steps.entries()){
+      step.at=frames.length-1;
+      issue(s,step);
+      for(let j=0;j<step.frames;j++){S.advance(s,dt);record(i)}
+    }
+    if(!s.end?.win)return null;
+    return {steps,frames,result:s.end.kind,shirts:s.players.map(({team,gk,num})=>({team,gk,num}))};
+  }
+  return {open,plan,preview};
 })();
