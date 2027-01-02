@@ -644,7 +644,11 @@ window.Broadcast=(()=>{
       // same instant must produce the same shot regardless of frame rate.
       if(s.replay){
         previous=s;fitPad=1;
-        zoom=s.replay.zoom;
+        // Extra vertical space in a phone replay lets the subject fill
+        // more pixels. Cap the push and retain a margin around the ball.
+        const clipScale=s.eleven&&!reduce?clamp((height/H)**.57,1,1.35):1;
+        const focus=project(s.ball);
+        zoom=s.replay.zoom*Math.min(clipScale,Math.max(1,417/(Math.abs(focus.x-s.replay.x)*s.replay.zoom||1)));
         tx=clamp(W/2-s.replay.x*zoom,W-W*zoom,0);
         ty=clamp(height/2-s.replay.y*zoom,height-H*zoom,0);
         return;
@@ -1286,7 +1290,8 @@ window.Broadcast=(()=>{
         immersive=expanded;
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
         const ratio=Math.round(h*W/w);
-        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&(!reduce||s.drill==='chip');
+        const portraitClip=s.eleven&&s.replay&&!reduce&&canvas.dataset?.fitReplay==='true'&&ratio>H+2;
+        const tall=portraitClip||s.eleven&&canvas.dataset?.xiView==='follow'&&(!reduce||s.drill==='chip');
         // client sizes are integers. Ignore rounding around a 1000:640
         // landscape canvas. The small pitch and its CSS share a 1.5x cap.
         const small=full&&!s.eleven&&!reduce&&canvas.dataset?.fiveView==='follow'&&ratio>H+2;

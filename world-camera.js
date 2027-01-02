@@ -57,20 +57,32 @@ window.MatchLens3D=(()=>{
       if(reverse){
         cx=(r.cx-500)/m;cz=(r.cy-P.mid)/m;
         cy=.68+Math.max(0,r.cz)/m*.73;
+        const portraitScale=clamp((height/640)**.57,1,1.35);
         if(r.angle==='goal'){
           // Fixed photographer's position outside the run-off. Track
           // the approach, with a wider view as the shot gets closer.
-          const dx=cx-r.attack*55.8,dz=cz-r.flank*10.3,h=1.67-cy;
+          if(r.keeper){
+            const share=r.keeper.weight*.36;
+            cx=blend(cx,(r.keeper.x-500)/m,share);
+            cz=blend(cz,(r.keeper.y-P.mid)/m,share);
+          }
+          const dx=cx-r.attack*(52.5+(r.photo?.back??3.3)),dz=cz-r.flank*10.3,h=(r.photo?.height??1.67)-cy;
           distance=Math.hypot(dx,h,dz);
           yaw=Math.atan2(dx,-dz);tilt=Math.atan2(h,Math.hypot(dx,dz));
-          focal=clamp(320+distance*61,710,2200);
+          focal=clamp(320+distance*61,710,2200)*portraitScale;
+          if(r.keeper&&r.photo){
+            // Reserve room for both ends of the play, easing in during
+            // the last second. The lens limit is set once for the clip.
+            const fit=290/Math.max(.06,r.photo.spread);
+            focal=blend(focal,Math.min(focal,fit),r.keeper.weight);
+          }
         }else{
           // A trailing rail looks towards the far post. The rail moves
           // on the smoothed recorded path, with no integration state.
           const side=clamp(-cz/22,-.54,.54);
           yaw=r.attack*(Math.PI*.5+side);
           distance=10.2+Math.max(0,r.cz)/m*.56;
-          tilt=.18;focal=755;
+          tilt=.18;focal=755*portraitScale;
         }
       }else if(fixed){
         cx=cz=0;yaw=0;tilt=.96;focal=2150;

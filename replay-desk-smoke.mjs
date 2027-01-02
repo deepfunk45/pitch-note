@@ -25,6 +25,15 @@ async function exercise(name,width,height,kid=false,reduce=false,five=false){
       const rows='.ft-review-top,.rd-banner,.ft-review-pitch,.rd-line,.rd-strip-controls,.ft-review-controls';
       if(view.scrollWidth>view.clientWidth+1)bad.push('width '+view.scrollWidth);
       if(view.scrollHeight>view.clientHeight+2)bad.push('height '+view.scrollHeight);
+      const canvas=view.querySelector('canvas:not(.pitch-world)');
+      const pitch=canvas.getBoundingClientRect(),box=canvas.parentElement.getBoundingClientRect();
+      if(pitch.top<box.top-1||pitch.bottom>box.bottom+1||pitch.width>box.width+1)
+        bad.push('film outside its row');
+      const portrait=matchMedia('(orientation:portrait) and (max-aspect-ratio:4/5) and (prefers-reduced-motion:no-preference)').matches;
+      if(portrait&&canvas.dataset.fitReplay==='true'){
+        if(Math.abs(pitch.height-Math.min(box.height,box.width*1.08))>1)
+          bad.push('unused portrait area');
+      }else if(Math.abs(pitch.width*.64-pitch.height)>1)bad.push('landscape aspect');
       const boxes=[];
       for(const el of view.querySelectorAll(rows)){
         const r=el.getBoundingClientRect();

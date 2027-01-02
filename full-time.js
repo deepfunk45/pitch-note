@@ -365,6 +365,7 @@ window.FullTime=(()=>{
       modal.setAttribute('aria-labelledby','ft-review-title');
       try{
         camera.hidden=!clip.eleven||!window.MatchWorld;
+        canvas.dataset.fitReplay=clip.eleven&&!reduced.matches?'true':'false';
         camera.disabled=false;
         if(clip.eleven){
           const live=archive||root.querySelector('.ground canvas')?.dataset;

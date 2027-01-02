@@ -270,6 +270,70 @@ window.MatchReplay=(()=>{
     }
     return {first,last,duration,when,tick};
   }
+  // Fix one camera for the entire goal-line view. A post can sit between
+  // the default lens and the outstretched glove. Compare a few positions
+  // outside the pitch, using only the recorded ball and defending keeper.
+  function goalCamera(clip,side){
+    const g=window.PitchScale;
+    if(!g||!clip.eleven)return;
+    const unit=g.unit,attack=clip.team?-1:1,half=g.halfGoal/unit+.06,bar=g.goalHeight/unit+.06;
+    const points=[],pairs=[];
+    for(const f of clip.frames){
+      const dt=Math.abs(f.at-clip.line);
+      if(dt>22)continue;
+      const weight=(1-dt/24)*(dt===0?4:1);
+      // Metres with the near goal line as X=0. The run-off is positive.
+      const add=(x,y,h,r,w)=>points.push({
+        x:attack*(x-500)/unit-52.5,z:(y-g.mid)/unit,h,r,w:w*weight
+      });
+      add(f.ball.x,f.ball.y,(f.ball.z+clip.radius)/unit,.2,3);
+      const i=(f.squad||clip.squad).findIndex(p=>p.team!==clip.team&&p.gk);
+      if(i<0)continue;
+      const j=i*xiKeys.length;
+      const x=f.data[j],y=f.data[j+1];
+      add(x,y,.94,.35,1);
+      pairs.push([points.at(-2),points.at(-1)]);
+      add(x,y,1.5,.24,.45);
+    }
+    let best,loss=Infinity;
+    for(const flank of [side,-side]){
+      for(const [back,height,cost] of [[3.3,1.67,0],[1.8,1.8,.3],[.7,1.67,.8],[2.7,2.3,1.1]]){
+        const z=flank*10.3;
+        let penalty=cost+(flank===side?0:2);
+        // A very wide separation would leave the keeper off camera or
+        // require pulling too far back to tell which hand made the save.
+        let spread=0;
+        for(const [b,k] of pairs){
+          const a1=Math.atan2(b.x-back,flank*(z-b.z));
+          const a2=Math.atan2(k.x-back,flank*(z-k.z));
+          spread=Math.max(spread,Math.abs(Math.sin((a1-a2)/2)));
+        }
+        penalty+=Math.max(0,spread-.19)**2*220;
+        for(const p of points){
+          const dx=p.x-back,dy=p.h-height,dz=p.z-z;
+          // Closest point between the line of sight and a vertical post.
+          // Convert the obstacle's clearance to the depth of the subject.
+          for(const post of [-half,half]){
+            const t=(dz*(post-z)-dx*back)/(dx*dx+dz*dz);
+            if(t<=0||t>=1)continue;
+            const y=height+dy*t;
+            const gap=Math.hypot(back+dx*t,z+dz*t-post,Math.max(0,-y,y-bar))-.06;
+            if(gap<p.r*t)penalty+=p.w*Math.min(2,1-gap/(p.r*t));
+          }
+          const t=(dy*(bar-height)-dx*back)/(dx*dx+dy*dy);
+          if(t>0&&t<1){
+            const gap=Math.hypot(back+dx*t,height+dy*t-bar,Math.max(0,Math.abs(z+dz*t)-half))-.06;
+            if(gap<p.r*t)penalty+=p.w*Math.min(2,1-gap/(p.r*t));
+          }
+          if(penalty>=loss)break;
+        }
+        if(penalty<loss){loss=penalty;best={flank,back,height,spread}}
+        if(!loss)return best;
+      }
+    }
+    return best;
+  }
+
   function player(canvas,clip){
     const {frames,squad,team,eleven,kid,radius,line}=clip;
     const fields=eleven?xiKeys:keys;
@@ -278,6 +342,7 @@ window.MatchReplay=(()=>{
     const lead=frames.find(p=>p.at>=line-.65*hz)||frames[0];
     // Stay on the same side throughout, even on a reverse seek.
     const flank=lead.ball.y>=344?-1:1;
+    let photo;
     function draw(seconds,reduced=false){
       const t=clamp(seconds,0,duration);
       const at=time.tick(t);
@@ -321,7 +386,17 @@ window.MatchReplay=(()=>{
       const replay=reduced?{x:500,y:320,zoom:1}:
         {x:blend(u.x,v.x),y:blend(u.y,v.y),zoom:blend(u.zoom,v.zoom)};
       if(eleven&&!reduced&&canvas.dataset?.angle){
-        Object.assign(replay,{angle:canvas.dataset.angle,flank,attack:team?-1:1,
+        const angle=canvas.dataset.angle;
+        if(angle==='goal'){
+          photo??=goalCamera(clip,flank);
+          const keeper=players.find(p=>p.gk&&p.team!==team);
+          if(keeper){
+            const lead=clamp(1+(at-line)/hz,0,1);
+            replay.keeper={x:keeper.x,y:keeper.y,weight:lead*lead*(3-2*lead)};
+          }
+        }
+        Object.assign(replay,{angle,flank:angle==='goal'&&photo?photo.flank:flank,attack:team?-1:1,
+          photo:angle==='goal'?photo:undefined,
           cx:blend(u.cx,v.cx),cy:blend(u.cy,v.cy),cz:blend(u.cz,v.cz)});
       }
       const goal=!clip.save&&at>=line,waves=a.waves?.slice();
