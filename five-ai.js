@@ -66,6 +66,16 @@ window.FiveAI=(()=>{
         const depth=clamp(.145*gap,27,90);
         return {x:local(p,85+depth),y:mid+clamp(dy*depth/gap,-21,21),speed:116};
       }
+      // Step out on the angle of the falling ball rather than continuing
+      // to protect the post nearest the corner flag. No shot input is read.
+      const corner=f?.kind==='pass'&&!f.bounces&&f.cover?f.contest:
+        s.owner&&s.ballControl?.corner&&s.held<1.65?b:null;
+      if(corner){
+        const m=pitch.unit,d=Math.max(m,local(p,corner.x)-pitch.left);
+        const depth=Math.min(d,clamp(d*.43,1.7*m,4.15*m));
+        const y=mid+clamp((corner.y-mid)*(depth/d),-3*m,3*m);
+        return move(p,pitch.left+depth,y,rateFor(3.5));
+      }
       // Bisect the angle between the two posts. If no defender is between
       // a runner and the goal, close the angle. Keep the exposed far side
       // open to a square ball and differentiate a wide cross from a break.
@@ -315,7 +325,41 @@ window.FiveAI=(()=>{
     }
     return {carrier:a,press,close,cover,support,threat,box,next:(s.motionTime??s.clock)+[.26,.18,.115][skill]*(1-.38*drive)};
   }
+  // Read the flight once for the entire defence, independent of the
+  // selected target and of which team is first in the movement loop.
+  function readCorner(s,f){
+    const m=pitch.unit,b=s.ball,vz=f.vz/m;
+    // Predict a playable point just before the first bounce, including spin.
+    const fall=(vz+Math.sqrt(vz*vz+19.62*b.z/m))/9.81-.12;
+    const point=f.contest=window.BallPhysics.sample(b,f,Math.max(0,fall));
+    const team=1-f.from.team,backs=s.teams[team].slice(1,6);
+    const closestTo=at=>(a,q)=>dist(a,at)<dist(q,at)?a:q;
+    const marker=f.marker=backs.reduce(closestTo(point));
+    // A well placed marker can step in front. A late arrival screens
+    // the near side instead of running through the receiving player.
+    const skill=team?level(s):1;
+    const gap=dist(marker,point)/m;
+    f.offset=clamp(.45+(gap-2.1)*.47-.08*skill,.23,1.85);
+    // Close from the delivery side when possible. Coming from inside the
+    // box means following the runner instead of getting across his path.
+    f.across=clamp((marker.y-point.y)/m*.4+Math.sign(b.y-mid)*1.08,-1.12,1.12);
+    const runner=s.teams[f.from.team].slice(1).reduce(closestTo(point));
+    if(dist(runner,point)<6*m&&local(marker,runner.x)<pitch.left+16*m&&Math.abs(point.y-mid)<18*m){
+      f.runner=runner;
+      f.cover=backs.filter(q=>q!==marker).reduce(closestTo(runner));
+    }
+  }
+  // Position between the threat and the goal. Keep cover deeper than
+  // the marker, who can close down the near side after the first touch.
+  function screenCorner(p,at,metres,lateral,speed){
+    const x=local(p,at.x),dx=pitch.left-x,dy=mid-at.y;
+    const k=Math.min(.6,metres*pitch.unit/(Math.hypot(dx,dy)||1));
+    return move(p,x+k*dx,at.y+k*dy+lateral*pitch.unit,rateFor(speed));
+  }
   function mark(s){
+    const f=s.flight;
+    if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
+      !f.contest&&f.elapsed>.22)readCorner(s,f);
     s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
     const team=1-s.possession;
     s.defence=organise(s,team,s.defence);
@@ -391,30 +435,12 @@ window.FiveAI=(()=>{
         p.slot<=5&&!f.bounces){
       // Stay goal-side on a cross. Read the dropping ball, without
       // inspecting which teammate the opposing player selected.
-      const m=pitch.unit,dir=p.team?-1:1;
-      if(!f.marker&&f.elapsed>.22){
-        const t=((f.vz||0)+Math.sqrt(f.vz*f.vz+2*9.81*m*b.z))/(9.81*m);
-        const point=window.BallPhysics.sample(b,f,Math.max(0,t-.12));
-        f.marker=s.teams[p.team].slice(1,6).reduce((a,q)=>dist(a,point)<dist(q,point)?a:q);
-        f.contest=point;
-        // The second defender covers the shooting lane from the most
-        // dangerous nearby runner, leaving the first to contest the ball.
-        const runner=s.teams[f.from.team].slice(1).reduce((a,q)=>dist(a,point)<dist(q,point)?a:q);
-        if(dist(runner,point)<6*m&&local(p,runner.x)<pitch.left+16*m){
-          f.runner=runner;
-          f.cover=s.teams[p.team].slice(1,6).filter(q=>q!==f.marker)
-            .reduce((a,q)=>dist(a,runner)<dist(q,runner)?a:q);
-        }
-      }
+      const m=pitch.unit;
       if(p===f.marker){
-        const offset=[1.04,.75,.57][skill];
-        return move(p,local(p,f.contest.x-dir*m*offset),f.contest.y,rateFor(4.4+skill*.8));
+        return move(p,local(p,f.contest.x)-m*f.offset,f.contest.y+m*f.across,rateFor(4.4+skill*.8));
       }
       if(p===f.cover&&f.elapsed>[.72,.58,.44][skill]){
-        const rx=local(p,f.runner.x),ry=f.runner.y;
-        const dx=pitch.left-rx,dy=mid-ry;
-        const k=Math.min(.65,1.4*m/(Math.hypot(dx,dy)||1));
-        return move(p,rx+dx*k,ry+dy*k,rateFor(1.65+.31*skill));
+        return screenCorner(p,f.runner,4,0,1.1+.12*skill);
       }
       const pos=local(p,p.x);
       const nearPost=pos<pitch.left+6*m&&Math.abs(p.y-mid)<8*m;
@@ -428,6 +454,16 @@ window.FiveAI=(()=>{
     if(s.possession===p.team)return s.eleven?offer(s,p,rate):support(s,p,rate);
     const a=s.owner;
     if(!s.eleven&&p.team&&a&&!a.gk&&a.vx>45&&s.held>(.29-.06*skill))return contain(s,p,rate);
+    // Keep the two defenders in the shooting lane while the receiver
+    // settles the cross. Do not retreat under the open-play passing assist.
+    const corner=a&&s.space>0&&s.ballControl?.corner;
+    if(corner&&!s.defence){
+      if(p===corner.marker){
+        const lateral=Math.sign(b.y-mid)*(.93+.58*Math.abs(corner.across));
+        return screenCorner(p,b,1.36,lateral,1.2);
+      }
+      if(p===corner.cover)return screenCorner(p,b,4,0,1.55);
+    }
     if(s.eleven&&s.defence){
       const d=s.defence;
       if(d.press===p)return d.close;

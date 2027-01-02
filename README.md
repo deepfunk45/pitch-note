@@ -129,6 +129,7 @@
 ### 11対11の再開とオフサイド
 
 - [コーナーキック](https://www.theifab.com/laws/latest/the-corner-kick/)はコーナーエリアにボールを止め、相手はエリアから9.15 m以上離れます。「クロス」（こどもは「うかす」）でゴール前を狙い、「パス」で近くの味方に預けられます。
+- 11対11のCKでは、蹴る前に味方の位置とマークを確認しましょう。クロスが上がると、落下点に寄せるDFとシュートコースをふさぐDFに分かれ、GKも前に出て角度を狭めます。競りながらのボレーは自動で少し内側を狙います。相手が近いときに強く打つと、バーを越えることもあります。自分でコースを指定したときはその狙いを優先します。
 - [スローイン](https://www.theifab.com/laws/latest/the-throw-in/)ではラインを割った場所から両手で投げます。相手は2 m以上離れます。[ゴールキック](https://www.theifab.com/laws/latest/the-goal-kick/)では相手がペナルティーエリアの外に出ます。再開前は移動入力だけでドリブルを始めることはできません。
 - [キックオフ](https://www.theifab.com/laws/latest/the-start-and-restart-of-play/)を含め、再開した選手がほかの選手に触れる前にもう一度ボールに触れると相手の間接FKです。ポストやバーに当たっただけでは再び触れません。スローインと間接FKが直接相手ゴールに入るとゴールキック、再開から直接自陣ゴールに入ると相手のCKになります。味方が意図的に足で戻したパスと味方のスローインを直接受けたGKは足で扱います。
 - オフサイドは味方がボールをプレーした瞬間の足元の位置で候補を記録し、実際にボールに触れたときに判定します。CK、スローイン、ゴールキックを直接受けた場合は対象外です。ボールに触れずに相手の視界を遮るなどの妨害は判定しません。
@@ -151,7 +152,7 @@
 - 11対11では、両チームとも1/120秒ごとの動きの中で、足や体が相手に当たる時点とボールに触れる時点を比較します。FKとPKの境目には、初めて接触した時点での反則を受けた選手の足元を使います。ペナルティーエリアの白線はエリア内です。笛が鳴ると、反則したチーム・背番号、理由、再開方法が表示されます。
 - 反則を受けても攻め続けられるときは、攻撃方向と「アドバンテージ」を表示します。すぐに奪われたり、ボールが外に出たりしてチャンスが生まれなければ、元の反則地点に戻します。前進してボールを確保するか、続けてシュートを打ったらアドバンテージは成立します。シュートを打ったあとに反則を受けた場合は、そのまま入ればゴールです。
 - 直接FKでは味方へのパス、浮き球、直接シュートから選べます。ゴールに近ければ壁ができます。シュートの軌道が赤くなるとバーに当たるか、越える高さです。PKはゴールの隅をタップするかスティックとシュートで狙います。GKは自動です。試合中は構えずに9秒待つと自動で蹴ります。笛の後、蹴るまで時計は止まります。
-- [コーナーキック](https://deepfunk45.github.io/pitch-note/?v=24#match/intro/corner)・[浮き球](https://deepfunk45.github.io/pitch-note/#match/intro/loft)・[FK](https://deepfunk45.github.io/pitch-note/#match/intro/fk)・[PK](https://deepfunk45.github.io/pitch-note/#match/intro/pk) の練習は12秒の攻撃を繰り返せます。キック前に時間制限はありません。奪われるか、ボールが外に出るか、得点すると終了し、試合の勝敗には加算されません。
+- [コーナーキック](https://deepfunk45.github.io/pitch-note/?v=34#match/intro/corner)・[浮き球](https://deepfunk45.github.io/pitch-note/#match/intro/loft)・[FK](https://deepfunk45.github.io/pitch-note/#match/intro/fk)・[PK](https://deepfunk45.github.io/pitch-note/#match/intro/pk) の練習は12秒の攻撃を繰り返せます。キック前に時間制限はありません。奪われるか、ボールが外に出るか、得点すると終了し、試合の勝敗には加算されません。
 - ルールはIFABの[第5条](https://www.theifab.com/laws/latest/the-referee/)・[第12条](https://www.theifab.com/laws/latest/fouls-and-misconduct/)・[第13条](https://www.theifab.com/laws/latest/free-kicks/)・[第14条](https://www.theifab.com/laws/latest/the-penalty-kick/)を参考にした簡易版です。カード、ハンド、ボールから離れた場所での妨害、時間稼ぎのカウントダウン、PKの反則・蹴り直しは省略しています。
 
 ## ゲームの視点と動き
@@ -234,6 +235,7 @@ node pwa-test.mjs
 node eleven-test.mjs
 node kickoff-test.mjs
 node restart-test.mjs
+node corner-test.mjs
 node offside-test.mjs
 node player-motion-test.mjs
 node tempo-test.mjs
@@ -286,6 +288,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 `kickoff-test.mjs` は大人とこどもの各難易度で、キックオフ時の操作、再開後のパス、センターからの直接シュート、GKの反応、パス必須の判定を確認します。
 
 `restart-test.mjs` は左右・両チームの再開位置や二度触り、直接入った場合の判定、GKの手の使用を検証します。`offside-test.mjs` はプレーした瞬間の位置、関与、再開の例外を、`player-motion-test.mjs` は姿勢と描画を確認します。
+
+`corner-test.mjs` は左右のCKから、受けて1.5秒後のシュートと、短押し・強め・最大まで溜めたダイレクトシュートを各80回試します。クロスが通ったか、実際に打てたか、シュートが決まったかを区別し、ブロックとセーブも確認します。大人・こどもの各難易度でショートコーナーとGKの位置取りも検証します。
 
 `flank-play-test.mjs` は11対11のキックオフから左右のウイングへ出し、単独での切り込みとワンツーを比較します。`FLANK_GRID=1` では「やさしい」・試合速度1.25倍で最初のパスを受けた4選手、走る角度3通り、切り込む位置7通り、ダッシュの有無、大人とこどもの計336通りを再生し、エリア進入、シュート、得点、反則を数えます。
 

@@ -195,9 +195,14 @@ window.Referee=(()=>{
       const [full,farFull,half,farHalf,wing]=same?[1,4,6,7,10]:[4,1,7,6,8];
       placeAt(own[0],92,0);placeAt(own[full],8,29);
       placeAt(own[farFull],43,-10);placeAt(own[2],40,8);
-      placeAt(own[3],12,-1);placeAt(own[5],25,3);
-      placeAt(own[half],17,12);placeAt(own[farHalf],18,-8);
-      placeAt(own[9],8,4);placeAt(own[wing],7,-6);
+      placeAt(own[5],25,3);
+      // Runners choose their lanes before the kick. The same target, run
+      // and marking are visible to the player and used in the simulation.
+      placeAt(own[9],8+2.5*s.random(),2+3.6*s.random());
+      placeAt(own[wing],6.5+3*s.random(),-4.5-3.5*s.random());
+      placeAt(own[3],11.6+2.2*s.random(),.5-3.5*s.random());
+      placeAt(own[half],17+3*s.random(),10+4*s.random());
+      placeAt(own[farHalf],17+3*s.random(),-6-4*s.random());
       const defence=[[1.4,1.3],[5,6.3],[6.1,.08+1.45*s.random()],[6.2+s.random()*.85,2.6+s.random()*2.5],[4,-7],
         [10,-1.6],[13,10],[14,-8],[8,22],[35,4],[21,-1]];
       // Vary the marking before the user picks a target. These positions

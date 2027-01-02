@@ -141,7 +141,16 @@ window.Five=(()=>{
     else if(p.team&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
     if(!s.user)s.user=s.teams[0][s.eleven?9:4];
     s.lastTouch=p;
-    if(s.eleven)window.BallControl.acquire(s,p,f,restart);
+    if(s.eleven){
+      window.BallControl.acquire(s,p,f,restart);
+      if(!restart&&f?.kind==='pass'&&f.restart==='corner'&&f.loft&&!f.bounces&&f.cover&&p.team===old){
+        s.ballControl.corner={marker:f.marker,cover:f.cover,across:f.across};
+        // Still give beginners a chance to control or lay off the cross.
+        // A defender already at the shoulder can close down sooner.
+        const room=clamp(dist(p,f.marker)/pitch.unit-.6,0,1.5);
+        s.space=Math.min(s.space,(s.kid?1.2:s.level?.65:.99)+.3*room);
+      }
+    }
   }
   function kickoff(s,team){
     s.setPiece=null;
@@ -302,8 +311,12 @@ window.Five=(()=>{
     // Assist pace independently of lift so even a beginner can keep a
     // quick finish low, or hold for a rising drive.
     const lift=a.power;
+    // With room to lean over a dropping cross the volley stays lower.
+    // Under pressure a full swing can lift it over the bar. Both effects
+    // fade as the first touch brings the ball down to the turf.
+    const volley=c?.corner&&touch?z*(1.25*pressure-.96)*lift**3:0;
     const target=corner?.55+3.2*a.power**2.5:free?1.05+.85*a.power+.7*a.power**9:
-      (.12+1.85*lift**2+.19*strain*d*lift**4+.046*Math.max(0,d-16)*lift**5)*Math.min(1,d/10);
+      (.12+1.85*lift**2+.19*strain*d*lift**4+.046*Math.max(0,d-16)*lift**5)*Math.min(1,d/10)+volley;
     const vz=clamp((target-z)/duration+.5*gravity*duration,-12,Math.sqrt(2*gravity*Math.max(0,10-z)));
     const t=clamp(vz/gravity,0,duration);
     const height=time=>Math.max(0,z+time*(vz-.5*gravity*time))*unit;
@@ -399,7 +412,11 @@ window.Five=(()=>{
     // opening, and keep the target safely inside the posts.
     const open=clamp(Math.abs(cover)/half-.42,0,1);
     const offset=(s.eleven?pitch.corner:s.level?51:53)+half*(.055*angle-.2*open);
-    return mid+side*Math.min(reach(side),offset);
+    // A crowded volley aims a little further inside the post. This extra
+    // margin fades with the height of the trap and never overrides manual aim.
+    const marker=s.ballControl?.corner?.marker;
+    const margin=marker?clamp(2.35-dist(b,marker)/pitch.unit,0,1)*(.88-.14*s.level)*b.z:0;
+    return mid+side*Math.min(reach(side),offset-margin);
   }
   function plan(s,kind,power,v,receiver,goalY){
     const p=s.owner;
