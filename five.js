@@ -407,6 +407,7 @@ window.Five=(()=>{
           p.y=mid+Math.sign(p.home.y-mid)*54;
           p.x=500-sign(p)*69;
         }
+        if(s.system)window.Formations.kickoff(s,p,taker);
       }else{
         const kickoffX=[116,252,380,380,p.team===team?478:393][p.slot];
         p.x=p.team?1000-kickoffX:kickoffX;
@@ -1308,7 +1309,9 @@ window.Five=(()=>{
   // No goals or results from these sessions are written to the match record.
   function practice(s,kind){
     if(!s.eleven||!['loft','fk','pk','corner'].includes(kind))return;
-    s.drill=kind;s.rivalBlock=null;setTempo(s,1);
+    s.drill=kind;
+    if(s.system)window.Formations.set(s,0);
+    s.rivalBlock=null;setTempo(s,1);
     const [blue,red]=s.teams,flank=s.random()<.5?-1:1;
     if(kind==='corner'){
       s.ball.x=right;s.ball.y=mid+flank*22*pitch.unit;s.lastTouch=red[0];

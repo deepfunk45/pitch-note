@@ -6,8 +6,8 @@ window.SquadPicker=(()=>{
   const icon=(d,size=19)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
   const swap=icon('M4 7h15l-4-4m5 14H5l4 4'),tick=icon('m4 12 5 5L20 6');
   const mini=[[12,50],[32,50],[55,25],[55,75],[83,50]];
-  function diagram(slot,eleven){
-    const points=eleven?window.Squad.slots:mini.map(([x,y])=>({x,y}));
+  function diagram(slot,eleven,system){
+    const points=eleven?(system?window.Formations.slots(system):window.Squad.slots):mini.map(([x,y])=>({x,y}));
     return '<svg class="sp-diagram" viewBox="0 0 158 116" aria-hidden="true">'+
       '<g fill="none" stroke="#8acafba3" stroke-width="1.35"><path d="M4 4H154V112H4ZM79 4V112M4 34H26V82H4M154 34H132V82H154"/>'+
       '<circle cx="79" cy="58" r="14"/></g>'+points.map((p,i)=>{
@@ -16,13 +16,13 @@ window.SquadPicker=(()=>{
           (slot===i?'#6cffdd" stroke="#0c294e" stroke-width="2':'#add4ee')+'"/>';
       }).join('')+'</svg>';
   }
-  function duties(slot,eleven,kid){
+  function duties(slot,eleven,kid,system){
     const txt=(a,b)=>kid?b:a;
     const R=window.MatchRoles;
     let title,job,on,off,code;
     if(eleven){
-      title=R.name(slot,kid);job=R.job(slot,kid);
-      on=R.attack(slot,kid);off=R.defend(slot,kid);code=R.code(slot);
+      title=R.name(slot,kid,system);job=R.job(slot,kid,system);
+      on=R.attack(slot,kid,system);off=R.defend(slot,kid,system);code=R.code(slot,system);
     }else{
       const lines=[
         ['GK','キーパー','ゴール前を守る','ゴールを まもろう','空いた味方から始める','あいた なかまへ','ボールの正面に入る','ボールの まえへ'],
@@ -39,10 +39,10 @@ window.SquadPicker=(()=>{
       '<button class="sp-about" type="button" aria-expanded="false" aria-controls="sp-notes">'+
       '<span>'+txt('役割を見る','しごと')+'</span><span>'+txt('戻る','もどる')+'</span>'+
       icon('m9 5 7 7-7 7',14)+'</button></div><p>'+job+'</p>'+
-      diagram(slot,eleven)+'<dl id="sp-notes"><dt>'+txt('攻撃','せめ')+'</dt><dd>'+on+'</dd>'+
+      diagram(slot,eleven,system)+'<dl id="sp-notes"><dt>'+txt('攻撃','せめ')+'</dt><dd>'+on+'</dd>'+
       '<dt>'+txt('守備','まもり')+'</dt><dd>'+off+'</dd></dl></div>';
   }
-  function open(info,{slot,kid,eleven,team,onChoose}){
+  function open(info,{slot,kid,eleven,team,onChoose,system=0}){
     const Q=window.Squad,R=window.MatchRoles,active=team[slot],pos=active.pos;
     const names=team.map(p=>p.num),choices=Q.list.filter(p=>p.pos===pos);
     const txt=(a,b)=>kid?b:a,label=p=>kid?p.kana:p.name;
@@ -51,7 +51,7 @@ window.SquadPicker=(()=>{
     const action=p=>{
       const i=names.indexOf(p.num);
       return p===active||i===slot?txt('選択中','いま'):i<0?txt('交代','こうたい'):
-        (eleven?R.code(i)+' ':'')+txt('入替','いれかえ');
+        (eleven?R.code(i,system)+' ':'')+txt('入替','いれかえ');
     };
     const row=p=>{
       const i=names.indexOf(p.num),here=i===slot;
@@ -68,7 +68,7 @@ window.SquadPicker=(()=>{
       '<button class="ctl" type="button" data-close aria-label="'+txt('変更せずに閉じる','とじる')+'">'+
       icon('m6 6 12 12M18 6 6 18',22)+'</button></header>'+
       '<div class="sp-profile"><div class="sp-poster"><div class="sp-sky">'+window.HomeArt.ground().replaceAll('id="pn-','id="sp-').replaceAll('#pn-','#sp-')+'</div>'+
-      '<div class="sp-portrait"></div></div>'+duties(slot,eleven,kid)+
+      '<div class="sp-portrait"></div></div>'+duties(slot,eleven,kid,system)+
       '<p class="sp-footnote">'+txt('イラストはゲーム用のアバターです。','ゲームの キャラクターだよ。')+'</p></div>'+
       '<div class="sp-options"><div class="sp-list-head"><strong>'+pos+'</strong><span>'+
       shared+'</span></div>'+
@@ -95,7 +95,7 @@ window.SquadPicker=(()=>{
       const other=p?names.indexOf(p.num):-1;
       const switching=other>=0;
       const verb=switching?txt('入れ替える','いれかえ'):txt('交代する','こうたい');
-      const role=i=>eleven?R.code(i):i===2?txt('左','ひだり'):txt('右','みぎ');
+      const role=i=>eleven?R.code(i,system):i===2?txt('左','ひだり'):txt('右','みぎ');
       const source=switching?role(slot):txt('現在','いま');
       const dest=switching?role(other):txt('候補','つぎ');
       pair.innerHTML=p?idCard(active,source)+(switching?swap:icon('M3 12h18m-7-7 7 7-7 7'))+

@@ -686,8 +686,8 @@ window.Broadcast=(()=>{
       const active=a===selected;
       const outlet=!active&&a.source===receiver&&a.source!==next;
       const tint=active?'#ffed5b':outlet?'#9bffe4':a.source===next?'#98edff':null;
-      const number=String(a.num),code=roles?window.MatchRoles.code(a.slot):'';
-      const color=roles?window.MatchRoles.color(a.slot):'#fff';
+      const number=String(a.num),code=roles?window.MatchRoles.code(a.slot,s.system):'';
+      const color=roles?window.MatchRoles.color(a.slot,s.system):'#fff';
       const idWidth=number.length*size*.56;
       const codeWidth=code.split('').reduce((w,ch)=>w+size*(ch==='I'?.31:ch==='W'?.94:.75),0);
       const gap=roles?size*.26:0;
@@ -793,7 +793,7 @@ window.Broadcast=(()=>{
       for(const a of far){
         const suggested=a.source===receiver;
         if(!suggested&&(options>=2||distance(a)>W*1.3))break;
-        const code=roles?window.MatchRoles.code(a.slot):'',number=String(a.num);
+        const code=roles?window.MatchRoles.code(a.slot,s.system):'',number=String(a.num);
         const idWidth=number.length*size*.6,codeWidth=code.length*size*.8,gap=roles?size*.28:0;
         const w=Math.ceil(codeWidth+gap+idWidth+size*.85),h=Math.ceil(size*1.6);
         const dx=a.x-origin.x,dy=a.y-origin.y,margin=18;

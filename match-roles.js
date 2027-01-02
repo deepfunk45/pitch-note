@@ -1,4 +1,4 @@
-// Assignments in our 4-3-3 are tied to a slot, not a shirt number.
+// Match responsibilities follow the slot and system, including after a swap.
 // Each text pair holds the adult version followed by the children's version.
 window.MatchRoles=(()=>{
   'use strict';
@@ -83,11 +83,53 @@ window.MatchRoles=(()=>{
     }
   };
   const slots=window.Squad.slots;
-  const role=i=>notes[slots[i].id];
-  const text=key=>(i,kid)=>role(i)[key][kid?1:0];
+  const specific=[{},{
+    7:{code:'AM',name:['トップ下','トップした'],
+      job:['最前線のすぐ後ろでパスを引き出し、前を向く。','まえの ひとの すぐ うしろで パスを もらおう。'],
+      attack:['相手の中盤と最終ラインの間で受け、振り向いてFWへつなごう。','あいてと あいての あいだで もらって まえに パス！'],
+      defend:['FWと一緒に相手の中盤への道を切ろう。','まえの なかまと パスの みちを ふさごう。'],
+      on:['相手の2列の間へ','あいだで もらう'],off:['相手の中盤を消す','まんなかを ふさぐ']}
+  },{
+    5:{code:'CB',name:['中央ストッパー','まんなかの まもり'],
+      job:['3バックの中央で両脇のカバーに入る。','うしろの さんにんの まんなかだよ。'],
+      attack:['両脇の味方へ素早く配り、相手の守備を広げよう。','ひだりか みぎの なかまに パス！'],
+      defend:['中央を空けず、味方の後ろに出たボールを拾おう。','ゴールの まえで まちかまえよう。'],
+      on:['両脇へ配る','よこに パス'],off:['中央を空けない','まんなかを まもる']}
+  }];
+  for(const sign of [-1,1]){
+    const side=sign<0?'左':'右',kid=sign<0?'ひだり':'みぎ';
+    specific[1][sign<0?6:5]={code:'DM',name:[side+'ボランチ',kid+'の ボランチ'],
+      job:['中盤の底で、相方とずれて支える。','なかまの よこで パスを もらおう。'],
+      attack:['ボールに近い方が受けに寄り、遠い方は中央に残ろう。','ちかい ひとが もらって、もう ひとりは まんなかへ。'],
+      defend:['片方が奪いに行ったら、もう片方はDFの前を守ろう。','なかまが まえに でたら、うしろを まもろう。'],
+      on:['横で受けて前へ','よこで もらう'],off:['DFの前を埋める','うしろを たすける']};
+    specific[1][sign<0?8:10]={code:sign<0?'LM':'RM',name:[side+'サイドハーフ',kid+'の つなぎ'],
+      job:['外でボールを受け、トップ下とFWを支える。','はしで もらって まえへ はこぼう。'],
+      attack:['背後が空いたら縦に動き、相手が付いてきたら中へ返そう。','あいたら まえに はしろう。だめなら なかに パス！'],
+      defend:['ボールが逆側にあるときは中に寄って守ろう。','はんたいがわに ボールが あれば なかへ よろう。'],
+      on:['外で受けて突破','そとから せめる'],off:['内側の道を閉じる','なかを ふさぐ']};
+    specific[2][sign<0?1:4]={code:'WB',name:[side+'ウイングバック',kid+'の ウイングバック'],
+      job:['攻撃では大外を駆け上がり、守備では最終列に戻る。','はしを かけあがって、まもる ときは もどろう。'],
+      attack:['ウイングが中に入ったら、タッチライン沿いを追い越そう。','なかまの そとがわを おいこそう。'],
+      defend:['相手の外の選手を追い、3人の守備を助けよう。','うしろに もどって、はしを まもろう。'],
+      on:['大外を駆け上がる','そとを はしる'],off:['最終列まで戻る','うしろへ もどる']};
+    specific[2][sign<0?6:7]={code:'CM',name:[side+'セントラルMF',kid+'の つなぎ'],
+      job:['2人で中央を固め、前線と両翼をつなぐ。','まんなかから みぎや ひだりを みよう。'],
+      attack:['外の味方にパスを出したら斜め後ろで戻しを受けよう。','はしへ パスを だしたら、ななめ うしろへ。'],
+      defend:['味方がサイドに出たら、中央の空いたところへ戻ろう。','なかまが そとに でたら、なかへ もどろう。'],
+      on:['外と中をつなぐ','よこも みよう'],off:['空いた中央に戻る','なかへ もどる']};
+    const wing=sign<0?8:10;
+    specific[2][wing]={...notes[slots[wing].id],
+      job:['中に絞ってゴールに向かい、外に味方の通り道を作る。','なかに よって、そとを あけよう。'],
+      attack:['ウイングバックが追い越したら、内側で縦パスを引き出そう。','なかまが そとを はしったら、なかで もらおう。'],
+      on:['内側から裏へ','なかから まえへ']};
+  }
+  const role=(i,id)=>specific[id]?.[i]||notes[slots[i].id];
+  const text=key=>(i,kid,id)=>role(i,id)[key][kid?1:0];
   return {
-    code:i=>role(i).code,color:i=>colors[slots[i].pos],
+    code:(i,id)=>role(i,id).code,
+    color:(i,id)=>colors[id?window.Formations.group(id,i):slots[i].pos],
     name:text('name'),job:text('job'),attack:text('attack'),defend:text('defend'),
-    cue:(i,kid,defending)=>role(i)[defending?'off':'on'][kid?1:0]
+    cue:(i,kid,defending,id)=>role(i,id)[defending?'off':'on'][kid?1:0]
   };
 })();

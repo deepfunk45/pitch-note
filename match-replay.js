@@ -28,7 +28,7 @@ window.MatchReplay=(()=>{
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
     const feet=s.eleven?window.Footwork?.record(s):undefined;
-    return {at,squad,data,special,feet,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+    return {at,squad,data,special,feet,system:s.system,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
       shot:s.eleven&&s.aim?.kind==='shoot'?{kind:'shoot',x:s.aim.x,y:s.aim.y}:null,
@@ -231,7 +231,7 @@ window.MatchReplay=(()=>{
         for(const key of ['vx','vy','vz'])flight[key]=b.approach&&a.flight===b.flight?
           blend(a.approach[key],b.approach[key]):a.approach[key];
       }
-      const scene={eleven,kid,radius,players,replay,ball,phase:goal?'goal':'replay',
+      const scene={eleven,kid,radius,players,replay,ball,system:a.system,phase:goal?'goal':'replay',
         phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple),waves},
         owner:players[a.owner],flight,user:a.load?players[a.owner]:null,
         aim:a.load?{...a.shot,power:b.load?blend(a.load,b.load):a.load}:null};

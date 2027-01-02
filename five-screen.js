@@ -20,6 +20,7 @@ window.FiveScreen=(()=>{
       level:mode!=='easy'&&[0,1,2].includes(data?.level)?data.level:0,
       tempo:F.tempos.includes(data?.tempo)?data.tempo:1.25,
       renderer:[1,2].includes(data?.renderer)?data.renderer:0,
+      system:window.Formations?.ids.includes(data?.system)?data.system:0,
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
       defensePlan:F.plans.includes(data?.defensePlan)?data.defensePlan:0,
       seconds:lengths.includes(data?.seconds)?data.seconds:kid?30:45,
@@ -183,7 +184,7 @@ window.FiveScreen=(()=>{
     const gamesLink='<a href="#games/'+course+'">'+icon('back',17)+txt('ゲーム一覧','ゲームいちらん')+'</a>';
     const listeners=new AbortController();
     window.Broadcast.bind(main,kid,listeners.signal);
-    const B=window.MatchBoard,R=window.MatchRoles;
+    const B=window.MatchBoard,R=window.MatchRoles,forms=window.Formations;
     let matchOff,eleven=mode==='quick'?cfg.lastSize===11:mode!=='small';
     let selected=Q.slots.findIndex(d=>d.id===Q.preferred(kid));
     const format=()=>eleven?txt('11対11','11たい11'):txt('5対5','5たい5');
@@ -203,7 +204,21 @@ window.FiveScreen=(()=>{
     ][cfg.defensePlan];
     const attackLabels=kid?['バランス','つなぐ','はやぜめ']:['バランス','ボール保持','カウンター'];
     const defenseLabels=kid?['いつも','まえから','もどる']:['標準守備','ハイプレス','自陣を固める'];
-    const tactics=()=>'<div class="five-plan">'+choice('gamePlan',txt('攻撃','せめ'),F.plans,attackLabels)+
+    const systemHint=()=>forms.read(cfg.system).hint[+kid];
+    function formations(){
+      if(!forms)return '';
+      const title=txt('フォーメーション','ならびかた');
+      return '<div class="fm-system" role="group" aria-label="'+title+'"><strong>'+title+'</strong><div>'+
+        forms.ids.map(id=>{
+          const art=forms.slots(id).map(({x,y},i)=>
+            '<circle cx="'+x+'" cy="'+(.64*y)+'" r="3.8" fill="'+R.color(i,id)+'"/>').join('');
+          return '<button type="button" data-choice="system" value="'+id+'" aria-pressed="'+(id===cfg.system)+'">'+
+            '<svg aria-hidden="true" viewBox="0 0 100 64"><path d="M50 1V63M1 18H14V46H1M99 18H86V46H99" fill="none" stroke="#b0dfff69" stroke-width="1.25"/>'+
+            '<circle cx="50" cy="32" r="10" fill="none" stroke="#b0dfff69"/>'+art+'</svg>'+
+            '<span>'+forms.read(id).name+'</span></button>';
+        }).join('')+'</div><small data-system-hint role="status">'+systemHint()+'</small></div>';
+    }
+    const tactics=()=>'<div class="five-plan">'+formations()+choice('gamePlan',txt('攻撃','せめ'),F.plans,attackLabels)+
       '<small data-plan-hint role="status">'+planHint()+'</small>'+
       choice('defensePlan',txt('守備','まもり'),F.plans,defenseLabels)+
       '<small data-defense-hint role="status">'+defenseHint()+'</small></div>';
@@ -228,11 +243,11 @@ window.FiveScreen=(()=>{
         (window.Shirts?.uniform||'')+'<b>'+p.num+'</b><span>'+(kid?'':'<small>'+p.pos+'</small>')+(kid?p.kana:p.short)+'</span></button>').join('');
     }
     function roleSummary(){
-      return B.detail(kid,selected,members()[selected])+
+      return B.detail(kid,selected,members()[selected],false,cfg.system)+
         '<button class="xi-more" type="button" data-choose>'+txt('攻守の役割・選手交代','しごと・こうたい')+icon('arrow',15)+'</button>';
     }
     function choose(slot){
-      window.SquadPicker.open(info,{slot,kid,eleven,team:members(),onChoose:n=>assign(slot,n)});
+      window.SquadPicker.open(info,{slot,kid,eleven,team:members(),system:cfg.system,onChoose:n=>assign(slot,n)});
     }
     function assign(slot,n){
       if(eleven){
@@ -240,7 +255,7 @@ window.FiveScreen=(()=>{
         Q.select(kid,Q.slots[slot].id,n);
         Q.focus(kid,preferred);
         info.close();
-        main.querySelector('[data-diagram]').innerHTML=B.board(kid,members(),selected);
+        main.querySelector('[data-diagram]').innerHTML=B.board(kid,members(),selected,null,cfg.system);
         main.querySelector('[data-role-summary]').innerHTML=roleSummary();
         main.querySelector('[data-role-slot="'+selected+'"]').focus({preventScroll:true});
       }else{
@@ -265,7 +280,7 @@ window.FiveScreen=(()=>{
         ['shield',txt('奪われたら「切替」でボールに近い選手へ。「対応」で道をふさぎ、ボールが足から離れたら「プレス」。','とられたら「かえる」で ちかい こへ。「ふさぐ」で まって、ボールが あしから はなれたら「よせる」！')]
       ];
       if(eleven)lines.splice(2,0,
-        ['field',txt('4-3-3は、GKを除いて自陣からDF4人・MF3人・FW3人。右に攻めるので、画面の上が左サイドです。','4-3-3 は キーパーの まえに、まもりが 4にん、まんなかに 3にん、せめが 3にん。みぎへ せめるから、うえが ひだりサイドだよ。')],
+        ['field',cfg.system?forms.read(cfg.system).name+'　'+systemHint():txt('4-3-3は、GKを除いて自陣からDF4人・MF3人・FW3人。右に攻めるので、画面の上が左サイドです。','4-3-3 は キーパーの まえに、まもりが 4にん、まんなかに 3にん、せめが 3にん。みぎへ せめるから、うえが ひだりサイドだよ。')],
         ['controller',txt('選手の上の英字がポジション、数字が背番号です。画面上の「配置」で試合を止め、基本位置と今の位置を見比べられます。','せんしゅの うえの えいごが ポジションだよ。「ならび」で とめて、きほんと いまを くらべよう。')]);
       if(eleven&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
         lines.push(['field',txt('「全体」で22人の配置を確認。「中継」でボールに寄ります。画面の端に矢印と背番号が出たら、タップでその味方にパスできます。','「ぜんたい」で みんなを みよう。「おう」で ボールに ちかづくよ。はしの やじるしの ばんごうを おすと パス！')]);
@@ -297,7 +312,7 @@ window.FiveScreen=(()=>{
         keys:keys+' V で'+special,pad});
     }
     function planLabel(){
-      return attackLabels[cfg.gamePlan]+' / '+defenseLabels[cfg.defensePlan];
+      return (cfg.system?forms.read(cfg.system).name+'　':'')+attackLabels[cfg.gamePlan]+' / '+defenseLabels[cfg.defensePlan];
     }
     function playLabel(){
       return (cfg.passFirst?txt('パス必須','パスしてから'):txt('通常','ふつう'))+' / '+cfg.tempo+'×';
@@ -318,7 +333,7 @@ window.FiveScreen=(()=>{
       groups.push(['options',txt('操作','そうさ')]);
       if(eleven)groups.push(['try',txt('練習','れんしゅう')]);
       const tabs=groups.map(([key,label])=>`<button type="button" data-config="${key}" aria-pressed="${key==='base'}">${label}</button>`).join('');
-      const lineup=eleven?`<div data-diagram>${B.board(kid,members(),selected)}</div>
+      const lineup=eleven?`<div data-diagram>${B.board(kid,members(),selected,null,cfg.system)}</div>
           <div class="xi-summary" data-role-summary aria-live="polite">${roleSummary()}</div>`:
           `<div class="five-pitch"><div class="five-picks">${selection()}</div></div>
           <p>${txt('選手をタップして変更　·　GKは自動操作','タップで こうたい　キーパーは おまかせ')}</p>`;
@@ -373,6 +388,15 @@ window.FiveScreen=(()=>{
         const area=b.closest('.five-lower');
         area.dataset.configPage=b.dataset.config;
         for(const t of area.querySelectorAll('[data-config]'))t.setAttribute('aria-pressed',String(t===b));
+        // A sticky kick-off bar must not cover the newly opened settings.
+        // Keep the tab row in sight as the page height changes.
+        if(area.getBoundingClientRect&&window.innerHeight<801){
+          const nav=area.querySelector('.config-nav'),dock=area.querySelector('.kick-dock');
+          const panel=area.querySelector(b.dataset.config==='team'?'.five-lineup':'.five-config');
+          if(nav&&panel&&dock&&panel.getBoundingClientRect().bottom>dock.getBoundingClientRect().top+1){
+            nav.scrollIntoView({block:'start',inline:'nearest'});
+          }
+        }
         return;
       }
       if(b.dataset.size){
@@ -383,7 +407,12 @@ window.FiveScreen=(()=>{
       if(b.hasAttribute('data-role-slot')&&!b.closest('dialog')){
         selected=+b.dataset.roleSlot;
         for(const item of main.querySelectorAll('[data-role-slot]'))item.setAttribute('aria-pressed',String(b===item));
-        main.querySelector('[data-role-summary]').innerHTML=roleSummary();
+        const summary=main.querySelector('[data-role-summary]');
+        summary.innerHTML=roleSummary();
+        const dock=main.querySelector('.kick-dock');
+        if(window.innerHeight<700&&dock&&summary.getBoundingClientRect().bottom>dock.getBoundingClientRect().top){
+          summary.scrollIntoView({block:'nearest',inline:'nearest'});
+        }
         return;
       }
       if(b.hasAttribute('data-choose'))choose(selected);
@@ -391,6 +420,26 @@ window.FiveScreen=(()=>{
       if(b.dataset.slot!=null)choose(+b.dataset.slot);
       if(b.dataset.choice){
         cfg[b.dataset.choice]=+b.value;save();
+        if(b.dataset.choice==='system'){
+          main.querySelector('[data-system-hint]').textContent=systemHint();
+          const field=main.querySelector('.five-lobby [data-diagram]');
+          if(field){
+            const animate=field.offsetWidth>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const from=animate?Array.from(field.querySelectorAll('.xi-player'),el=>el.getBoundingClientRect()):[];
+            field.innerHTML=B.board(kid,members(),selected,null,cfg.system);
+            if(from.length){
+              const buttons=Array.from(field.querySelectorAll('.xi-player'));
+              const to=buttons.map(el=>el.getBoundingClientRect());
+              buttons.forEach((el,i)=>{
+                const dx=from[i].x-to[i].x,dy=from[i].y-to[i].y;
+                if(Math.hypot(dx,dy)>1)el.animate?.([
+                  {transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}
+                ],{duration:320,easing:'cubic-bezier(.23,.77,.22,1)'});
+              });
+            }
+            main.querySelector('[data-role-summary]').innerHTML=roleSummary();
+          }
+        }
         if(b.dataset.choice==='level')main.querySelector('.five-level-hint').textContent=levelHint();
         if(b.dataset.choice==='gamePlan')main.querySelector('[data-plan-hint]').textContent=planHint();
         if(b.dataset.choice==='defensePlan')main.querySelector('[data-defense-hint]').textContent=defenseHint();
@@ -428,6 +477,7 @@ window.FiveScreen=(()=>{
         document.title=format()+txt('の試合','の しあい')+' ｜ PITCH NOTE';
       }
       const s=F.make(kid,cfg.level,drill?12:cfg.seconds,members(),Math.random()*4294967296);
+      if(!drill&&eleven)forms?.set(s,cfg.system);
       const replay=drill?null:window.MatchReplay.recorder(s);
       s.showRoles=!!cfg.showRoles;
       s.passFirst=!drill&&!!cfg.passFirst;
@@ -560,8 +610,9 @@ window.FiveScreen=(()=>{
         const range=distance>0&&distance<=55?'ゴールまで '+distance+'m':'';
         if(eleven){
           const i=s.user.slot;
-          update(active,R.code(i)+' '+R.name(i,kid));
-          if(active.dataset.role!==String(i)){active.style.color=R.color(i);active.dataset.role=i}
+          update(active,R.code(i,s.system)+' '+R.name(i,kid,s.system));
+          const key=i+'-'+(s.system||0);
+          if(active.dataset.role!==key){active.style.color=R.color(i,s.system);active.dataset.role=key}
           const sp=s.setPiece;
           const runner=!s.possession&&s.owner===s.user&&s.overlap?.runner;
           const ahead=runner&&runner!==s.owner&&s.overlap.target.x>runner.x+window.PitchScale.unit&&
@@ -576,7 +627,7 @@ window.FiveScreen=(()=>{
             sp.wall.length?txt('壁を越すなら強さ6割','かべの うえを ねらおう'):txt('空いた味方を探そう','なかまを さがそう'):
             waitingForCross()?txt('ゴール前へクロス','ゴールまえへ！'):
             ahead?txt(runner.num+'番が'+(runner===s.overlap.wing?'内側へ':'外を追い越す'),runner.num+'ばんが '+(runner===s.overlap.wing?'なかへ':'そとへ')):
-            R.cue(i,kid,!!s.possession);
+            R.cue(i,kid,!!s.possession,s.system);
           update(cue,range||instruction);
           if(range&&cue.dataset.tip!==instruction)cue.dataset.tip=instruction;
         }
@@ -740,6 +791,7 @@ window.FiveScreen=(()=>{
       }
       function resume(){
         if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
+        if(!drill&&eleven)forms?.set(s,cfg.system);
         if(s.phase==='half'){modal.classList.remove('ft-half');Match.stopWhistle();F.start(s)}
         cameraUI();paused=false;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
         startClock();
@@ -756,7 +808,8 @@ window.FiveScreen=(()=>{
         if(!eleven||s.phase==='half'||s.phase==='end')return;
         paused=true;stopWatch();input.clear();Match.stopWhistle();setLiveTouch(false);inspected=index;live=current;
         modal.classList.add('xi-modal');
-        modal.innerHTML=B.inspect(kid,s,index,current);
+        const preview=drill?s.system:cfg.system;
+        modal.innerHTML=B.inspect(kid,s,index,current,preview);
         if(!modal.open)modal.showModal();
         refit();
         modal.scrollTop=0;
@@ -781,7 +834,7 @@ window.FiveScreen=(()=>{
           inspected=b.hasAttribute('data-controlled')?s.user.slot:+b.dataset.roleSlot;
           for(const item of modal.querySelectorAll('[data-role-slot]'))
             item.setAttribute('aria-pressed',String(+item.dataset.roleSlot===inspected));
-          modal.querySelector('.xi-detail').outerHTML=B.detail(kid,inspected,s.bySlot[0][inspected].member,true);
+          modal.querySelector('.xi-detail').outerHTML=B.detail(kid,inspected,s.bySlot[0][inspected].member,true,drill?s.system:cfg.system);
         }
         if(b.hasAttribute('data-snapshot')){
           live=b.dataset.snapshot==='1';openBoard(inspected,live);

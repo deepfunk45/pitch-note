@@ -440,7 +440,8 @@ window.FiveAI=(()=>{
     }
     const t=move(p,u,mid+clamp(v,-222,222),rate*(own?.93:1));
     if(p.team&&!own)return block(s,p,t);
-    return s.gamePlan&&!p.team?window.Five.position(s,p,t,own):t;
+    if(s.gamePlan&&!p.team)window.Five.position(s,p,t,own);
+    return s.system&&!p.team?window.Formations.next(s,p,t,own):t;
   }
   // Blue's defensive unit. Match runners to distinct markers once for the
   // line, so two centre backs do not both follow the first man into the box.
@@ -497,7 +498,8 @@ window.FiveAI=(()=>{
     if(high||low){
       // Moving the whole line up leaves real space behind it. A low
       // block keeps one outlet, trading a high regain for central cover.
-      const back=p.slot<=4,forward=p.slot>=8;
+      const back=s.system===2?p.slot===2||p.slot===3||p.slot===5:p.slot<=4;
+      const forward=s.system===1?p.slot===9:p.slot>=8;
       const shift=high?(back?5:forward?8:6):p.slot===9?-2:back?-6:forward?-14:-9;
       t.x=clamp(t.x+m*room*shift,pitch.left+2,pitch.right-2);
       if(low&&p.slot!==9)t.y+=(mid-t.y)*room*.14;
@@ -775,8 +777,14 @@ window.FiveAI=(()=>{
     send(9,Math.max(7,depth-11),support?0.5:3.3,6.75);
     send(left?10:8,Math.max(9,depth-7),-6.6-build*11,6.25);
     const pocket=support?Math.max(11,depth-10):Math.max(14,depth-4);
-    send(left?6:7,pocket,(support?5.5:7.6)+build*2,support?7.15:5.7);
-    send(left?7:6,Math.max(19,depth+3),-2.5-build*6,4.75);
+    // Leave a covering midfielder in the second line of alternate
+    // systems. The 10 attacks both sides of a 4-2-3-1.
+    const double=!a.team&&s.system===1;
+    send(double?7:left?6:7,pocket,(support?5.5:7.6)+build*2,support?7.15:5.7);
+    if(!a.team&&s.system){
+      const outlet=double?left?6:5:left?7:6;
+      send(outlet,Math.max(22,depth+7),double?6:-3-build*6,4.75);
+    }else send(left?7:6,Math.max(19,depth+3),-2.5-build*6,4.75);
     return {carrier:a,flank,runs,next:s.motionTime+.22};
   }
   const pockets=[[0,0],[0,2.2],[0,-2.2],[2.4,0],[-2.4,0]];
@@ -1003,6 +1011,7 @@ window.FiveAI=(()=>{
     observeEntry(s);
     s.flankCover=flankCover(s,s.flankCover);
     s.marking=trackRunners(s,s.marking,committed);
+    if(s.system===1)s.rotation=window.Formations.rotation(s);
   }
   // Step out of a teammate's passing lane. For example, the holding
   // midfielder should let a deliberate return to the keeper through.
@@ -1013,7 +1022,7 @@ window.FiveAI=(()=>{
     // After releasing a pass keep running into the adjacent channel.
     // Keep the pivot and back four available as safer return options.
     const giveAndGo=f?.kind==='pass'?f.from===p:s.owner&&s.held<1.8&&s.previousPass===p;
-    if(giveAndGo&&!run&&p.slot>=6){
+    if(giveAndGo&&!run&&p.slot>=6&&(p.team||s.system!==1||p.slot!==6&&!(s.rotation&&p.slot===7))){
       const runner=local(p,p.x),ball=local(p,s.ball.x),wide=p.roleId==='lw'||p.roleId==='rw';
       if(runner>ball-140&&runner<804){
         const flank=Math.sign(p.home.y-mid)||Math.sign(mid-s.ball.y)||1;
