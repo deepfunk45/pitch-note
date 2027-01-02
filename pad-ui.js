@@ -300,6 +300,18 @@ window.PadUI=(()=>{
       if(!signal.aborted&&shell.classList.contains('xi-match'))resize();
     }
     shell.addEventListener('pointerdown',dismiss,{capture:true,signal});
+    // The XI pitch can already fill a landscape tab before the user
+    // requests fullscreen. Only the browser can confirm native entry.
+    function screenButton(){
+      const full=native()===document.documentElement;
+      const mode=!current.expanded?'expand':full?'shrink':'windowed';
+      btn.title=mode==='expand'?txt('全画面表示','おおきくする'):
+        full?txt('全画面を終了','ぜんがめんを やめる'):
+        txt('ブラウザ内の拡大を終了','もとの おおきさに もどす');
+      btn.setAttribute('aria-label',btn.title);
+      btn.setAttribute('aria-pressed',String(current.expanded));
+      btn.innerHTML=icon(mode,18);
+    }
     function sync(enable){
       if(signal.aborted)return;
       if(!enable){requestId++;dismiss()}
@@ -310,16 +322,14 @@ window.PadUI=(()=>{
         layout();
         if(enable)canvas.focus({preventScroll:true});
       }
-      btn.title=enable?txt('全画面を終了','もどる'):txt('全画面表示','おおきくする');
-      btn.setAttribute('aria-label',btn.title);
-      btn.setAttribute('aria-pressed',String(enable));
-      btn.innerHTML=icon(enable?'shrink':'expand',18);
+      screenButton();
     }
     function change(){
       // Navigation or a second tap can beat the browser's asynchronous request.
       if(native()===document.documentElement){
         dismiss();
         if(!current.expanded&&!requesting)leave();
+        else if(current.expanded)screenButton();
       }
       else if(!native())sync(false);
     }
@@ -330,8 +340,9 @@ window.PadUI=(()=>{
       hint.className='pad-tip';hint.setAttribute('role','status');
       hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?
         txt('「共有」→「ホーム画面に追加」で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
-        txt(reason+'\nブラウザ内で最大表示しています。','がめんを ひろげたよ。');
-      shell.append(hint);tip=hint;
+        txt('ブラウザ内で最大表示中\n'+reason,'この がめんで いちばん おおきく したよ');
+      // Pin the message to the pitch instead of covering portrait controls.
+      (canvas.parentElement||shell).append(hint);tip=hint;
       if(shell.classList.contains('xi-match'))resize();
       tipTimer=setTimeout(dismiss,3800);
     }
@@ -350,10 +361,10 @@ window.PadUI=(()=>{
       }catch{failed=true}
       finally{requesting=false}
       sync(true);
-      if(!request)explain(id,'この環境は全画面に未対応です。');
+      if(!request)explain(id,'全画面に未対応です');
       else{
         try{await result}catch{failed=true}
-        if(failed)explain(id,disabled?'このページでは全画面が無効です。':'全画面に切り替えられませんでした。');
+        if(failed)explain(id,disabled?'全画面は無効です':'全画面に切り替えられません');
       }
       if(signal.aborted&&!session?.expanded)leave();
     },{signal});

@@ -137,6 +137,10 @@
     font-size:clamp(11px,1.35vw,12px);line-height:1.4;padding:6px 9px;
     max-width:min(35vw,280px);white-space:pre-line;text-align:left;background:var(--hud)
   }
+  /* The player panel can move right to keep a passing lane in view. */
+  .match-focus .pitch-expanded.xi-match:has(.five-strip.air-away:not(.goal-strip)) .pad-tip{
+    right:auto;left:var(--left)
+  }
   .match-focus .pitch-expanded:not(.pad-only):has(.pad-tip) .five-strip{
     max-width:calc(65vw - var(--left) - var(--right) - 6px)
   }

@@ -609,12 +609,12 @@ window.Broadcast=(()=>{
     const box=canvas.getBoundingClientRect(),k=Math.min(box.width/W,box.height/height);
     if(!k)return [];
     const panels=[];
-    // In a normal layout only a floating stick or a gamepad radar can
-    // cover the pitch. Ignore panels sitting in the side columns.
+    // In portrait, a temporary fullscreen notice can cover the pitch
+    // along with a floating stick or radar. Ignore panels outside it.
     // Fullscreen merges the controls and pitch into the same viewport.
     const nodes=shell.querySelectorAll(immersive?
       '.five-bar > *, .five-strip, .five-radar, .pad-tip, .match-pad .actions, .match-pad .stick':
-      '.five-radar, .match-pad .stick');
+      '.five-radar, .pad-tip, .match-pad .stick');
     for(const panel of nodes){
       const r=panel.getBoundingClientRect();
       if(!r.width||!r.height)continue;

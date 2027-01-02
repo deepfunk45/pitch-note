@@ -6,6 +6,7 @@ window.Match=(()=>{
     field:'M2 5H22V19H2Z M12 5V19 M2 9H5V15H2 M22 9H19V15H22 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
     pause:'M8 5v14M16 5v14',resume:'M6 4l13 8-13 8Z',
     expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',shrink:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
+    windowed:'M3 4H21V20H3ZM3 8H21M6 12h3v3m6-2v3h3',
     loft:'M2 17C6 2 16 2 21 15m-5-2 5 3 1-6M2 21h4m4 0h4m4 0h4',
     tackle:'M2 17h6l5-5 5 5H8M3 12h4M5 8h6m10 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     through:'M3 17l3-3m3-3 3-3m4-3h5v5m-8 3 8-8M9 20h4m4 0h4',

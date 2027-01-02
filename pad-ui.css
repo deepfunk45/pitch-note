@@ -94,4 +94,10 @@
   .five-shell .five-bar{grid-template-columns:auto 1fr auto}
   .five-shell .five-score{justify-content:center}
 }
-.pad-tip{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:92%;background:#061839ed;color:white;padding:8px 16px;border-radius:11px;font-size:13px;pointer-events:none;text-align:center;z-index:5}
+.pad-tip{
+  position:absolute;top:7px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;
+  width:max-content;max-width:92%;padding:6px 10px;line-height:1.4;white-space:pre-line;
+  border-left:3px solid #64fadb;border-radius:5px;background:#061839ed;box-shadow:0 2px 8px #0316354d;
+  color:white;font-size:12px;text-align:left;text-wrap:balance
+}
+.pad-tip::first-line{font-weight:800;color:#93ffe6}

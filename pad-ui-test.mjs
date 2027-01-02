@@ -32,8 +32,8 @@ const context={window,document,navigator:{getGamepads:()=>[device],userAgent:'iP
   clearTimeout(key){timers.delete(key)}};
 for(const file of ['pad','pad-ui'])runInNewContext(readFileSync(new URL('./'+file+'.js',import.meta.url),'utf8'),context);
 const UI=window.PadUI;
-for(const mode of ['native','rejected','missing','standalone','race','disabled','throw','unsupported','webkit']){
-  const desktop=['race','disabled','throw','unsupported','webkit'].includes(mode);
+for(const mode of ['native','deferred','rejected','missing','standalone','race','disabled','throw','unsupported','webkit']){
+  const desktop=['deferred','race','disabled','throw','unsupported','webkit'].includes(mode);
   context.navigator.userAgent=desktop?'Chrome':'iPhone';
   document.fullscreenEnabled=mode!=='disabled';
   orientation.matches=true;
@@ -46,12 +46,18 @@ for(const mode of ['native','rejected','missing','standalone','race','disabled',
     {width:0}:{width:123,left:674,top:242}};
   tools['[data-pause]']=pause;
   document.exitFullscreen=()=>{document.fullscreenElement=null;document.fire('fullscreenchange')};
-  let navigation,rejectFirst;
+  let navigation,rejectFirst,grant;
   root.webkitRequestFullscreen=undefined;
   root.requestFullscreen=['missing','standalone'].includes(mode)?undefined:async options=>{
     navigation=options.navigationUI;
     if(mode==='rejected')throw Error('NotAllowedError');
     document.fullscreenElement=root;document.fire('fullscreenchange');
+  };
+  if(mode==='deferred')root.requestFullscreen=options=>{
+    navigation=options.navigationUI;
+    return new Promise(resolve=>{grant=()=>{
+      document.fullscreenElement=root;document.fire('fullscreenchange');resolve();
+    }});
   };
   if(mode==='race')root.requestFullscreen=options=>{
     assert(!UI.expanded(),'request made directly on click');
@@ -76,7 +82,19 @@ for(const mode of ['native','rejected','missing','standalone','race','disabled',
   device=null;window.fire('gamepaddisconnected');
   assert(!shell.classes.has('pad-only'));assert(tools.children[0].hidden);
   const btn=pause.previous;
+  const checkView=(icon,action)=>{
+    assert.equal(btn.innerHTML,icon,mode);
+    assert.equal(btn.title,action,mode);
+    assert.equal(btn.attrs['aria-label'],action,mode);
+  };
+  checkView('expand','全画面表示');
   btn.fire('click');await new Promise(setImmediate);
+  if(mode==='deferred'){
+    checkView('windowed','ブラウザ内の拡大を終了');
+    grant();await new Promise(setImmediate);
+  }
+  if(document.fullscreenElement)checkView('shrink','全画面を終了');
+  else checkView('windowed','ブラウザ内の拡大を終了');
   assert(focus&&UI.expanded()&&shell.classes.has('pitch-expanded'));
   assert.equal(canvas.dataset.immersive,'true');assert.equal(resizes,1);
   assert.equal(canvas.dataset.padRight,'184');assert.equal(canvas.dataset.padTop,'232');
@@ -116,7 +134,8 @@ for(const mode of ['native','rejected','missing','standalone','race','disabled',
     assert.equal(shell.children.length,0);
     assert(UI.expanded());
     document.exitFullscreen();
-  }else if(mode==='native'||mode==='webkit')document.exitFullscreen();
+    checkView('expand','全画面表示');
+  }else if(['native','deferred','webkit'].includes(mode))document.exitFullscreen();
   else if(desktop){
     const text=shell.children.at(-1).textContent;
     assert(text.includes('ブラウザ内で最大表示'));
@@ -131,9 +150,16 @@ for(const mode of ['native','rejected','missing','standalone','race','disabled',
     window.fire('keydown',{key:'Escape'});
   }
   else{assert(shell.children.at(-1).textContent.includes('ホーム画面'));btn.fire('click')}
+  checkView('expand','全画面表示');
   assert(!focus&&!UI.expanded());assert.equal(btn.attrs['aria-pressed'],'false');
   assert(!canvas.dataset.immersive&&!quiet());
-  btn.fire('click');await new Promise(setImmediate);controller.abort();
+  document.body.classList.toggle('kid',true);
+  btn.fire('click');await new Promise(setImmediate);
+  if(document.fullscreenElement)checkView('shrink','ぜんがめんを やめる');
+  else checkView('windowed','もとの おおきさに もどす');
+  controller.abort();
+  if(mode==='deferred'){grant();await new Promise(setImmediate)}
+  document.body.classList.toggle('kid',false);
   assert(!UI.expanded()&&!document.fullscreenElement&&!canvas.dataset.immersive);
   assert(![...timers.values()].some(t=>t.delay===3000));
   const total=resizes;

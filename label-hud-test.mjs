@@ -64,7 +64,7 @@ for(const [width,height] of [[1280,720],[844,390],[568,320],[390,270],[2560,480]
         assert(Math.abs(a.x-b.x)>(a.w+b.w)/2||Math.abs(a.y-b.y)>(a.h+b.h)/2);
       checked++;
     }
-    assert.equal(picked.size,3);
+    assert.equal(picked.size,3,"tappable at "+width+"x"+height);
     return picked;
   };
   const inset=width>2000?215:2;
@@ -90,12 +90,20 @@ for(const [width,height] of [[1280,720],[844,390],[568,320],[390,270],[2560,480]
   }});
   cam.resize();
   paint([[inset+40,42],[inset+102,89],[width-inset-35,82]],1.4);
+  // A denied request also shows the notice over the top of a portrait
+  // or non-immersive pitch. It should not hide a tappable shirt number.
+  delete canvas.dataset.immersive;
+  tip[0]=(width-tip[2])/2;tip[1]=7;
+  cam.resize();
+  const centre=width/2,spread=Math.min(width*.16,height*.42);
+  paint([[centre-spread,84],[centre,82],[centre+spread,80]],1.5);
+  canvas.dataset.immersive='true';
   boxes.pop();panels.pop();
   // The information panel moves to the bottom after a controller connects.
   strip[1]=height-52;strip[2]+=24;
   cam.resize();s.showRoles=false;
   paint([[inset+26,height-23],[width/2,height-35],[width-inset-8,height-3]],2);
-  assert.equal(reads,panels.length*3);
+  assert.equal(reads,panels.length*4);
   if(width>2000)continue;
   // Whole player not required to keep the switching cue. A long pass
   // beyond the top edge must still have a tappable directional badge.
