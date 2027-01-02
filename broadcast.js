@@ -259,7 +259,11 @@ window.Broadcast=(()=>{
         const reach=Math.max(12*g.unit,pass.range*.25)*u.k;
         const x=Math.max(.27*W/close,reach),y=Math.max(.27*height/close,reach);
         u.x=clamp(u.x,b.x-x,b.x+x);
-        u.y=clamp(u.y,b.base-y,b.base+y);
+        // The lower edge tracks the feet, while the upper bound also
+        // allows for the head. Start panning down sooner so an intercepted
+        // diagonal does not strand the selected receiver below the frame.
+        const down=Math.max(y,15*g.unit*u.k*Math.min(1,height/H));
+        u.y=clamp(u.y,b.base-y,b.base+down);
       }
       let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
       let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.base+6,u.y+5);

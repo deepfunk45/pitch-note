@@ -40,27 +40,30 @@ for(const kid of [false,true])for(const side of [-1,1]){
     ({runner})=>runner.sentOff=true]){
     const scene=make();cancel(scene);FiveAI.mark(scene.s);assert(!scene.s.insideRun,cancel.toString());
   }
-  const pair=make(),q=pair.s.flight.from;
-  // The initial passer can overlap in the channel opposite the late run.
-  FiveAI.mark(pair.s);
-  const near=FiveAI.target(pair.s,q);
-  assert((near.y-P.mid)*side>0&&Math.abs(near.y-P.mid)<8*m);
-  assert(near.x<q.x&&near.x>=-Referee.offsideLine(pair.s,1));
-  pair.s.previousPass=q;pair.s.owner=pair.nine;pair.s.held=.8;pair.s.flight=null;
-  Object.assign(pair.s.ball,at(21,0));
-  Object.assign(pair.nine,at(21.5,0));
-  Object.assign(q,at(23,7),{vx:-4*m,vy:-side*m});
-  Object.assign(pair.home[3],at(12,-13));
-  const back=FiveAI.attack(pair.s);
-  assert(back.kind==='pass'&&back.through&&back.receiver===q);
-  const target=Five.throughPoint(pair.s,q,back.power);
-  assert(target.x<pair.s.ball.x&&target.y!==P.mid);
-  Object.assign(pair.home[2],target);
-  const blocked=FiveAI.attack(pair.s);
-  assert(!(blocked.through&&blocked.receiver===q));
-  Object.assign(pair.home[2],at(37,20));
-  Object.assign(q,at(11,7));
-  assert(Referee.isOffside(pair.s,pair.nine,q));
-  assert.notEqual(FiveAI.attack(pair.s).receiver,q);
+  for(const level of [0,1,2]){
+    const pair=make(),q=pair.s.flight.from;
+    pair.s.level=level;
+    // The initial passer can overlap in the channel opposite the late run.
+    FiveAI.mark(pair.s);
+    const near=FiveAI.target(pair.s,q);
+    assert((near.y-P.mid)*side>0&&Math.abs(near.y-P.mid)<8*m);
+    assert(near.x<q.x&&near.x>=-Referee.offsideLine(pair.s,1));
+    pair.s.previousPass=q;pair.s.owner=pair.nine;pair.s.held=.8;pair.s.flight=null;
+    Object.assign(pair.s.ball,at(21,0));
+    Object.assign(pair.nine,at(21.5,0));
+    Object.assign(q,at(23,7),{vx:-4*m,vy:-side*m});
+    Object.assign(pair.home[3],at(12,-13));
+    const back=FiveAI.attack(pair.s);
+    assert(back.kind==='pass'&&back.through&&back.receiver===q);
+    const target=Five.throughPoint(pair.s,q,back.power);
+    assert(target.x<pair.s.ball.x&&target.y!==P.mid);
+    Object.assign(pair.home[2],target);
+    const blocked=FiveAI.attack(pair.s);
+    assert(!(blocked.through&&blocked.receiver===q));
+    Object.assign(pair.home[2],at(37,20));
+    Object.assign(q,at(11,7));
+    assert(Referee.isOffside(pair.s,pair.nine,q));
+    assert.notEqual(FiveAI.attack(pair.s).receiver,q);
+  }
 }
 console.log('✓ Away interior arrival, live line, both flanks, both ages and exclusions');

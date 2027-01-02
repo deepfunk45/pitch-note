@@ -49,9 +49,10 @@ class Node extends EventTarget{
   showModal(){}
   focus(){focus=this}
 }
-// Retain the original fixtures. Add a scoreless match with saves at both
-// ends now that the opposition can escape pressure in the seed 5 fixture.
-const games=[play(4),play(5),play(2),play(1,true)];
+// Keep the scoring draw in seed 4 as well as a scoreless fixture
+// with two saves, so both result paths exercise real match footage.
+const games=[play(3),play(5),play(2),play(1,true),play(4)];
+assert.deepEqual(games[4].s.score,[1,1]);
 assert.deepEqual(games[0].s.score,[0,0]);
 assert.equal(games[0].replay.saves.length,2);
 assert(games[1].s.goals.length>0);

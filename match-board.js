@@ -190,7 +190,7 @@ window.MatchBoard=(()=>{
   function timeline(kid,views,step){
     if(views.length<2)return '';
     return `<div class="xi-time" role="group" aria-label="${kid?'うごきを みる':'直前の動きを見る'}">
-      ${views.map((frame,i)=>`<button type="button" data-step-back="${i}" aria-pressed="${step===i}">${i?frame.ago+'秒前':(kid?'いま':'今')}</button>`).reverse().join('')}
+      ${views.map((frame,i)=>`<button type="button" data-step-back="${i}" aria-pressed="${step===i}"${kid&&i?' aria-label="'+frame.ago+'びょうまえ"':''}>${i?frame.ago+(kid?'びょう':'秒前'):(kid?'いま':'今')}</button>`).reverse().join('')}
     </div>`;
   }
   function inspect(kid,s,index,live,system=s.system||0,views=[],step=0){

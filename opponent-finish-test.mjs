@@ -42,7 +42,44 @@ for(const side of [-1,1])for(const kid of [false,true]){
   place(home[3],40,0);
   for(const override of [{held:2.2},{lastPlay:true},{drill:true},{ballControl:{corner:true}}])
     assert.equal(choose({...s,...override}).kind,'shot');
-  for(const level of [1,2])assert.equal(choose(setup(kid,side,level).s).kind,'shot');
+  for(const level of [1,2]){
+    const scene=setup(kid,side,level),u=scene.s;
+    // Compare the unmarked runner with the same runner offside and
+    // with the ball carrier pressed. No change to set plays or headers.
+    const find=choose(u);
+    assert(find.kind==='pass'&&find.receiver===scene.nine&&!find.through);
+    scene.place(scene.nine,7,0);
+    assert.equal(choose(u).kind,'carry');
+    scene.place(scene.home[3],18,9.3);
+    assert.equal(choose(u).kind,'shot');
+    scene.place(scene.home[3],42,0);scene.place(scene.nine,12,0);
+    scene.place(scene.home[3],15,4);
+    assert.equal(choose(u).kind,'carry');
+    scene.place(scene.home[3],42,0);
+    for(const override of [{lastPlay:true},{drill:true},{ballControl:{corner:true}}])
+      assert.equal(choose({...u,...override}).kind,'shot');
+    // A quick return behind the shoulder needs a glance first.
+    Object.assign(u.owner,{dx:1,dy:0});
+    assert.notEqual(choose({...u,held:.38}).receiver,scene.nine);
+    assert.equal(choose({...u,held:.8}).receiver,scene.nine);
+    scene.place(scene.nine,45,0);scene.receive(12,0);
+    // Keep power and the chosen side fixed. The same aiming error has
+    // a greater effect after turning, under pressure or from distance.
+    u.held=2;u.random=()=>.8;
+    const shot=()=>{
+      const a=choose(u);assert.equal(a.kind,'shot');
+      return [Math.abs(Math.abs(a.y-P.mid)-(P.corner-2+level)),a.power];
+    };
+    Object.assign(u.owner,{dx:-1,dy:0});
+    const [clean,power]=shot();
+    u.owner.dx=1;const [turn,p1]=shot();
+    u.owner.dx=-1;scene.place(scene.home[3],12,1.3);
+    const [tight,p2]=shot();
+    scene.place(scene.home[3],42,0);scene.receive(20,0);
+    const [far,p3]=shot();
+    assert(turn>clean&&tight>clean&&far>clean);
+    assert([p1,p2,p3].every(p=>p===power));
+  }
   // Exercise the real decision timer, kick, flight and reception.
   receive(18,8);
   F.advance(s,1/60);

@@ -44,6 +44,8 @@ for(const kid of [false,true])for(const id of Formations.ids)for(const tempo of 
     assert(!/NaN|undefined/.test(html));
     assert.equal(html.match(/data-step-back=/g).length,5);
     assert(html.includes('data-step-back="'+step+'" aria-pressed="true"'));
+    assert(html.includes(kid?'>1.5びょう</button>':'>1.5秒前</button>'));
+    if(kid)assert(html.includes('aria-label="1.5びょうまえ"'));
     if(step)assert(!html.includes('xi-brief'));
     for(const [w,h] of [[220,218],[350,220],[430,266]]){
       const svg={setAttribute(){}};

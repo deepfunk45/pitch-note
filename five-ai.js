@@ -1218,7 +1218,7 @@ window.FiveAI=(()=>{
     // An interior or wide player who feeds the centre forward can keep
     // moving inside to receive the return. Avoid the other runner’s lane.
     const next=f?.kind==='pass'?f.receiver:s.owner;
-    if(giveAndGo&&p.team&&!p.sentOff&&!s.level&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
+    if(giveAndGo&&p.team&&!p.sentOff&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
         !s.ballControl?.corner&&!f?.restart&&!f?.loft&&next?.roleId==='cf'&&p.slot>=6){
       const m=pitch.unit,b=f?.meet||f||s.ball;
       const side=Math.sign(p.y-mid);
@@ -1533,10 +1533,11 @@ window.FiveAI=(()=>{
     const ready=settled||urgent||heading;
     const range=s.eleven?[160,168,186][skill]+(pressured?27:0):[175,184,215][skill]+(pressured?[36,42,58][skill]:0);
     const canShoot=ready&&goalDist<range&&Math.abs(b.y-mid)<Math.max(54,(b.x-85)*.83);
-    if(ready&&s.eleven&&!skill&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
+    if(ready&&s.eleven&&!s.drill&&!s.setPiece&&!s.kickoffTaker&&
         !s.ballControl?.corner&&!s.lastPlay&&!heading){
       const square=squareOption(s,goalDist);
-      if(square)return square;
+      const spotted=q=>!skill||firstLook(s,a,q,dist(a,q),pressure).ready;
+      if(square&&spotted(square.receiver))return square;
       const m=pitch.unit;
       // The centre forward can return a pass into space for
       // the runner who found him. Check the actual lead rather than
@@ -1546,12 +1547,13 @@ window.FiveAI=(()=>{
         if(q?.team===1&&q.slot>=6&&!q.sentOff&&!(q.recover>0)&&q.vx<-2*m&&dist(a,q)>4*m&&
             dist(a,q)<22*m&&!window.Referee.isOffside(s,a,q)){
           const t=window.Five.throughPoint(s,q,power);
-          if(t&&Math.abs(t.y-mid)<11*m&&Math.hypot(t.x-pitch.left,t.y-mid)<goalDist-m&&
+          if(t&&spotted(q)&&Math.abs(t.y-mid)<11*m&&Math.hypot(t.x-pitch.left,t.y-mid)<goalDist-m&&
               throughGap(s,q,t,skill)>2.25*m)return {kind:'pass',receiver:q,through:true,power};
         }
       }
       // Use a clear approach to get closer before shooting from distance.
-      if(canShoot&&goalDist>14.5*m&&pressure>1.65*m&&s.held<2.1&&b.z<.4*m){
+      if(canShoot&&goalDist>(skill?18:14.5)*m&&pressure>(skill?3:1.65)*m&&
+          s.held<(skill?1.5:2.1)&&b.z<.4*m){
         const x=b.x-4*m,y=b.y+(mid-b.y)*.16;
         if(gap(s,x,y,false)>1.4*m)return {kind:'carry',x,y,speed};
       }
@@ -1563,7 +1565,18 @@ window.FiveAI=(()=>{
         return {y,free,value:Math.abs(y-g.y)-Math.max(0,48-free)*2+s.random()*20};
       }).sort((a,b)=>b.value-a.value)[0];
       if(corner.free>(s.eleven?14:32)||goalDist<114||s.held>1.55){
-        const scatter=s.eleven?(s.kid?17:15)-skill*4:(s.kid?39:30)-skill*9;
+        let scatter=s.eleven?(s.kid?17:15)-skill*4:(s.kid?39:30)-skill*9;
+        if(skill&&s.eleven&&!s.drill&&!s.setPiece&&!s.ballControl?.corner&&!heading){
+          const m=pitch.unit;
+          // A long shot has more time to drift. A defender closing in
+          // or turning across the shooting line costs control. Use the same
+          // draw as a clean strike and keep the selected corner and pace.
+          const rushed=clamp((3.6-pressure/m)/2.6,0,1);
+          const distance=clamp((goalDist/m-14)/10,0,1);
+          const x=pitch.left-b.x,y=corner.y-b.y;
+          const turn=clamp(1-(x*a.dx+y*a.dy)/(Math.hypot(x,y)||1),0,1);
+          scatter+=m*(.72*rushed+.8*distance+.65*turn);
+        }
         return {kind:'shot',y:corner.y+(s.random()-.5)*scatter,power:.43+skill*.14+s.random()*.23};
       }
     }
