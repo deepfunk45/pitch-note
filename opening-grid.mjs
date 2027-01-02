@@ -8,7 +8,7 @@ for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ba
 const F=Five,members=Object.values(Squad.lineup(false)),count=48;
 const spread=process.argv.includes('--spread');
 const level=process.argv.includes('--hard')?2:1;
-const totals={level,matches:count,shooters:{},firstTouches:{},withShot:0,goals:0,conceded:0};
+const totals={level,matches:count,shooters:{},firstTouches:{},parryResults:{},withShot:0,goals:0,conceded:0};
 function add(map,key){map[key]=(map[key]||0)+1}
 for(let i=0;i<count;i++){
   const wait=.75+(spread?((i*17)%count)*.575/(count-1):(i%6)*.115);
@@ -35,6 +35,13 @@ for(let i=0;i<count;i++){
           for(let j=0;j<120&&test.phase==='play'&&test.flight?.kind==='shot';j++)F.advance(test,1/30);
           const hit=test.events.slice(event).find(v=>['parry','goal','save','block','post','bar'].includes(v));
           add(totals.firstTouches,hit||test.setPiece?.kind||'other');
+          if(hit==='parry'){
+            // Continue the copy only to the next possession or stoppage.
+            for(let j=0;j<150&&test.phase==='play'&&!test.owner;j++)F.advance(test,1/30);
+            const result=test.setPiece?.kind||(test.phase==='goal'?'goal':
+              test.owner?.gk?'keeper':test.owner?test.owner.team?'defence':'attack':'unresolved');
+            add(totals.parryResults,result);
+          }
         }
       }
     }

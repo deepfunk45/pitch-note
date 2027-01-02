@@ -91,12 +91,26 @@ window.Club=(()=>{
     const door=(key,title,description,art,caption)=>`<a class="door door-${key}" href="#${key}/${course}">
       <div class="door-art">${art}</div><div class="door-copy">
       <h2>${title}</h2><p>${description}</p><span>${key==='study'?icon('learn',19):Match.icon('controller',21)}${caption}${icon('arrow',18)}</span></div></a>`;
-    main.innerHTML=`<div class="portal-title"><h1>${txt('今日は何をする？','きょうは なにを する？')}</h1>
-      <p>${txt('大人とこどもで説明と記録が変わります。','おとなと こどもで きろくが わかれるよ。')}</p></div>
+    const cfg=window.FiveScreen?.settings?.(kid)??{level:0,seconds:kid?30:45};
+    const shirt=window.Squad.lineup(kid).cf.num;
+    const level=(kid?['やさしい','ふつう','つよい']:['やさしい','標準','手ごわい'])[cfg.level];
+    main.innerHTML=`<section class="matchday" aria-labelledby="today-match">
+      ${window.matchGround()}${window.matchShirt(shirt)}
+      <div class="poster-copy">
+        <div class="format-line">${Match.icon('field',19)}${txt('11対11','11たい11')}<span>4-3-3</span></div>
+        <h1 id="today-match">${txt('MATCHDAY','しあい')}</h1>
+        <div class="fixture">マリノス <i>vs</i> ベイシティ</div>
+        <p>${level}　·　${cfg.seconds}${txt('秒','びょう')} × 2${cfg.passFirst?txt('　·　パス必須','　·　パスしてから'):''}</p>
+        <div class="poster-actions">
+          <a class="quick-play" href="#match/${course}/quick">${Match.icon('resume',18,true)}キックオフ</a>
+          <a class="setup-play" href="#match/${course}">${txt('編成・設定','チームと せってい')}${icon('right',15)}</a>
+        </div>
+      </div>
+    </section>
       <div class="doors">
       ${door('study',txt('レッスン','まなぶ'),txt('動く図とクイズで、<br>選手の動きと戦術を学ぶ。','ずを うごかして<br>さくせんを まなぼう。'),boardArt(),txt('レッスンを選ぶ','レッスンを えらぶ'))}
-      ${door('games',txt('ゲーム','あそぶ'),txt('マリノスの選手を操作。<br>11対11の試合と練習。','せんしゅを うごかして<br>しあいや れんしゅう！'),window.homeArt(kid),txt('ゲームを選ぶ','ゲームを えらぶ'))}
-      </div><div class="portal-log">${week(kid,icon)}<dl><div><dt>${txt('レッスン完了','レッスン')}</dt><dd>${count}<small> / 24</small></dd></div>
+      ${door('games',txt('ゲーム','あそぶ'),txt('5対5や11対11の試合、<br>ドリブルやパスの練習へ。','しあいを えらんで<br>わざを みがこう！'),window.homeArt(kid),txt('ゲームを選ぶ','ゲームを えらぶ'))}
+      </div><div class="portal-log" style="--learned:${100*count/24}%;--earned:${100*stars/30}%">${week(kid,icon)}<dl><div><dt>${txt('レッスン完了','レッスン')}</dt><dd>${count}<small> / 24</small></dd></div>
       <div><dt>${txt('練習のスター','ゲームの ほし')}</dt><dd>${stars}<small> / 30</small></dd></div></dl></div>`;
   }
 
@@ -140,7 +154,7 @@ window.Club=(()=>{
     const txt=(a,b)=>kid?b:a,B=window.Playbook,J=window.Journey;
     const rec=B.read(kid),session=J.resume(kid),today=window.practice.today();
     const squad=window.Squad,focus=squad.preferred(kid),chosen=squad.lineup(kid)[focus];
-    const matchLink=`<a class="match-entry" href="#match/${course}">${matchBadge()}
+    const matchLink=`<a class="match-entry" href="#match/${course}">${window.matchGround()}${matchBadge()}
       <span class="match-entry-copy"><strong>${txt('11対11の試合','11たい11の しあい')}</strong>
       <small>${txt('4-3-3の配置と役割を見ながらプレイ。5対5も選べます。','ポジションを みながら キックオフ！')}</small></span>
       <span class="match-entry-go"><span>${txt('試合の準備','しあいの じゅんび')}</span>${icon('right',18)}</span></a>`;
@@ -158,7 +172,6 @@ window.Club=(()=>{
     }).join('');
     const count=B.stars(rec.keeper)+rec.scores.reduce((n,s)=>n+B.stars(s),0);
     main.innerHTML=`<div class="hub-heading"><h1>${txt('ゲーム','あそぶ')}</h1></div>
-      <p class="hub-intro">${txt('マリノスの選手を操作します。チームで戦うなら試合、ひとつの技を磨くなら練習へ。','マリノスの せんしゅを うごかそう。チームで しあい？ わざを れんしゅう？')}</p>
       ${matchLink}${keep}<section class="drill-library"><div class="home-heading"><h2>${txt('練習ゲーム','れんしゅう')}</h2>
       <a class="mix-start" href="#play/${course}/mix">${Match.icon('mix',18)}${txt('おまかせ5本','おまかせ 5ほん')}</a></div>
       <p class="drill-explain">${txt('好きな練習を5本ずつ。操作画面の「お手本」で成功する動きを確認できます。','すきな わざを 5かい。こまったら「おてほん」で うごきを みよう。')}</p>

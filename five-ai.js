@@ -698,6 +698,36 @@ window.FiveAI=(()=>{
     }
     return {flight:f,bounces:f.bounces,runners,targets,next:s.motionTime+.09};
   }
+  // A moving interior plays into the centre forward. The same-side
+  // winger can cut behind the fullback while the opposite wing stays
+  // wide. Keep the run through a layoff, even when the ball crosses
+  // the centre. Do not change the receiver or the path of any kick.
+  function insideRun(s,last){
+    const f=s.flight,m=pitch.unit;
+    if(s.possession||s.level!==1||s.gamePlan||s.drill||s.setPiece||
+       s.wideRuns||s.kickoffTaker||s.ballControl?.corner||
+       f&&(f.kind!=='pass'||f.restart||f.loft||f.through))return null;
+    const a=s.owner||f?.receiver,b=f?.meet||f||s.ball;
+    if(!a||a.team||b.x<pitch.right-46*m||Math.abs(b.y-mid)>=18*m)return null;
+    const active=last&&last.until>s.motionTime;
+    let flank=last?.flank;
+    if(!active){
+      if(!f||f.elapsed>0||a.roleId!=='cf'||!['lm','rm'].includes(f.from.roleId)||
+          f.from.vx<m||b.x<pitch.right-41*m||Math.abs(b.y-mid)>11*m||
+          Math.abs(f.from.y-mid)<2*m)return null;
+      flank=Math.sign(f.from.y-mid);
+    }
+    const runner=s.teams[0][flank<0?8:10];
+    if(runner===f?.from||runner.recover>0||runner===a)return null;
+    const x=Math.min(pitch.right-12*m,window.Referee.offsideLine(s,0)-1.55*m);
+    const y=mid+flank*8*m;
+    // Avoid a covered pocket or asking the winger to double back across
+    // the striker. Once committed, track the line as the defence drops.
+    if(!active&&(runner.x>x+2*m||flank*(runner.y-mid)<9*m||
+        s.players.some(q=>q!==runner&&Math.hypot(x-q.x,y-q.y)<1.6*m)))return null;
+    return {runner,flank,until:active?last.until:s.motionTime+4,
+      target:move(runner,x,y,rateFor(6.8))};
+  }
   function mark(s){
     const f=s.flight;
     if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
@@ -721,6 +751,7 @@ window.FiveAI=(()=>{
     s.challengers=s.rebound?.runners||s.teams.map(team=>closest(s,team[0],s.ball));
     s.wideRuns=wideRuns(s,s.wideRuns);
     s.overlap=overlap(s,s.overlap);
+    s.insideRun=insideRun(s,s.insideRun);
     // Track completed passes only. Keep the pair during the flight,
     // and forget it on a turnover, restart or recovery of a loose ball.
     if(s.owner){
@@ -739,7 +770,8 @@ window.FiveAI=(()=>{
   // Step out of a teammate's passing lane. For example, the holding
   // midfielder should let a deliberate return to the keeper through.
   function offer(s,p,rate){
-    const run=s.wideRuns?.runs[p.slot]||(s.overlap?.runner===p?s.overlap.target:null);
+    const run=s.wideRuns?.runs[p.slot]||(s.overlap?.runner===p?s.overlap.target:null)||
+      (s.insideRun?.runner===p?s.insideRun.target:null);
     const t=run||shape(s,p,rate,true),f=s.flight;
     // After releasing a pass keep running into the adjacent channel.
     // Keep the pivot and back four available as safer return options.

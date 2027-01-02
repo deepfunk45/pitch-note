@@ -96,14 +96,25 @@ window.BallPhysics=(()=>{
     s.owner=s.aim=s.target=null;
     sync(s.ball,f);
   }
+  // A settled dive can bring both hands behind the shot. The second
+  // glove follows the leading one only with time, at a comfortable
+  // height, and when moving across the line of flight on the correct side.
+  function gloveSupport(s,v,q,ux,uy,speed,side){
+    if(!q.dive||s.drill||v.restart||v.bounces)return 0;
+    const across=side*(q.vy*ux-q.vx*uy)/m;
+    const height=(s.ball.z+r)/m,pace=Math.hypot(speed,v.vz||0)/m;
+    const set=clamp((v.elapsed-.45)/.27,0,1)*clamp((across-.4)/2.4,0,1);
+    const grip=clamp((31-pace)/7,0,1)*clamp(Math.min(height,1.8-height)/.6,0,1);
+    return q.dive*set*grip;
+  }
   // The rounded glove reach is a contact envelope. On a clean parry the
   // keeper presents a flatter palm, absorbing pace and turning it outwards.
-  function gloveImpulse(s,v,h,q,ux,uy,speed,sine){
+  function gloveImpulse(s,v,h,q,ux,uy,speed,sine,brace){
     // A reflex save or a fingertip graze leaves no time or leverage to
     // turn the hand. Keep the existing set-piece and drill trajectories.
     const stretch=Math.abs(sine);
     const ready=clamp((v.elapsed-.09)/.19,0,1);
-    const control=ready*clamp((.92-stretch)/.22,0,1);
+    const control=ready*clamp((.92-stretch)/(.22-.14*brace),0,1);
     if(!control||s.drill||v.restart)return impulse(v,h,.46,.34,q);
     // Resolve the keeper's motion along the side of the incoming shot.
     // A dive across the ball gives the leading glove a stronger sweep.
@@ -116,6 +127,9 @@ window.BallPhysics=(()=>{
     const length=Math.hypot(nx,ny,nz);
     const cushion=.24+.08*clamp((30-speed/m)/10,0,1);
     impulse(v,{nx:nx/length,ny:ny/length,nz:nz/length},.46-cushion*control,.34+.07*control,q);
+    // The glove wraps over a patch of the ball. With the wrist
+    // braced behind the palm, friction also opposes sidespin.
+    if(brace&&v.wz)v.wz*=1-.65*control*brace;
   }
   function contact(s,h,fraction,hooks){
     const b=s.ball,f=s.flight,v=f||b;
@@ -135,13 +149,17 @@ window.BallPhysics=(()=>{
       const dx=v.vx-q.vx,dy=v.vy-q.vy,speed=Math.hypot(dx,dy);
       const offset=(y*dx-x*dy)/(speed||1),miss=Math.abs(offset);
       const shot=f?.kind==='shot';
-      const parry=shot&&glove&&speed>15*m&&miss>(.94-.012*clamp(speed/m,15,32))*m;
+      const fast=shot&&glove&&speed>15*m;
+      const brace=fast?gloveSupport(s,v,q,dx/speed,dy/speed,speed,Math.sign(offset)):0;
+      // Only after impact can a two-handed catch use the extra .58 m
+      // of the dive already included in the glove contact envelope.
+      const parry=fast&&miss>(.94-.012*clamp(speed/m,15,32)+.58*brace)*m;
       const block=shot&&!glove&&speed>10*m;
       const glance=f?.kind==='pass'&&q.team!==f.from.team&&!glove&&speed>17*m&&
         miss>(h.part==='foot'?.72:.38)*m;
       if(!parry&&!block&&!glance){hooks.acquire(s,q,false,h.part);return}
       window.Referee.snapshot(s,q,'deflection');
-      if(parry)gloveImpulse(s,v,h,q,dx/speed,dy/speed,speed,offset/Math.hypot(x,y));
+      if(parry)gloveImpulse(s,v,h,q,dx/speed,dy/speed,speed,offset/Math.hypot(x,y),brace);
       else impulse(v,h,.36,.27,q);
       s.lastTouch=q;
       if(parry){

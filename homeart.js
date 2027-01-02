@@ -132,3 +132,98 @@ window.homeArt=function homeArt(kid){
   <path d="M22 315q25 48 106 21-67 35-106-21Z" fill="#76edff"/>
   </svg>`;
 };
+
+// The same night ground runs behind the home poster and the team sheet.
+// Draw the stands in perspective. Small reusable patterns keep the SVG cheap.
+window.matchGround=function matchGround(){
+  return `<svg class="night-ground" aria-hidden="true" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+   <defs>
+    <linearGradient id="pnSky" x2="0" y2="1"><stop offset="0" stop-color="#08133d"/><stop offset=".48" stop-color="#184dde"/><stop offset=".8" stop-color="#82d5ff"/><stop offset="1" stop-color="#123788"/></linearGradient>
+    <linearGradient id="pnField" x2=".12" y2="1"><stop offset="0" stop-color="#39c2ab"/><stop offset=".28" stop-color="#128579"/><stop offset="1" stop-color="#082949"/></linearGradient>
+    <radialGradient id="pnLamp"><stop offset="0" stop-color="#fff"/><stop offset=".06" stop-color="#cafaff"/><stop offset=".24" stop-color="#88d7ff" stop-opacity=".68"/><stop offset=".58" stop-color="#5cd4ff" stop-opacity=".21"/><stop offset="1" stop-color="#377aff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pnBeam" x2=".46" y2="1"><stop offset="0" stop-color="#d2fbff" stop-opacity=".6"/><stop offset="1" stop-color="#396bff" stop-opacity="0"/></linearGradient>
+    <pattern id="pnStand" width="58" height="17" patternUnits="userSpaceOnUse">
+     <rect width="58" height="17" fill="#081746"/>
+     <path stroke="#325fc7" stroke-dasharray="2 1 5 8 1 1 3 5" stroke-width="3" d="M0 3h58m-71 8h71"/>
+     <path stroke="#688bd4" stroke-dasharray="1 6 3 7 5 5 2 9" stroke-width="2" d="M1 7h57M-9 15h67"/>
+     <path stroke="#fff0dc" stroke-dasharray="2 21 1 10 2 9" stroke-width="1.5" d="M8 3h50M0 12h58"/>
+     <path stroke="#cf486c" stroke-dasharray="4 28 2 30" stroke-width="2" d="M13 7h45M39 15h19"/>
+    </pattern>
+    <pattern id="pnBulbs" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="2" fill="white"/></pattern>
+   </defs>
+   <path fill="url(#pnSky)" d="M0 0h1200v400H0z"/>
+   <g fill="none" stroke="#5fd4ff" opacity=".4">
+    <path d="M812 0 433 303 922 0m55 0L515 333 1100 0m48 0L643 289 1200 17"/>
+    <path stroke-width="5" d="M599 217 937 0M1012 0 738 169"/>
+   </g>
+   <path fill="#071335" d="M0 85Q839 345 1200 52v290H0Z"/>
+   <path fill="url(#pnStand)" d="M0 131Q787 329 1200 103v218H0Z"/>
+   <path fill="none" stroke="#2d54a1" stroke-width="9" d="M0 108Q837 367 1200 75"/>
+   <path fill="none" stroke="#a9d8ff" stroke-width="2" d="M0 104Q837 363 1200 71"/>
+   <path fill="none" stroke="#041945" stroke-width="16" d="M0 204Q710 346 1200 181"/>
+   <path fill="none" stroke="#1e7fff" stroke-width="6" d="M0 201Q710 343 1200 178"/>
+   <path fill="none" stroke="#bdeaff" stroke-width="3" stroke-dasharray="46 7 8 7" d="M0 200Q710 342 1200 177"/>
+   <path fill="#0b46bd" d="M0 308Q627 322 1200 301v30H0Z"/>
+   <path fill="none" stroke="#b1e0ff" stroke-width="5" stroke-dasharray="18 3 5 24" d="M0 312Q627 326 1200 305"/>
+   <path fill="url(#pnField)" d="M0 314Q627 328 1200 310v90H0Z"/>
+   <path fill="#83e8ae" opacity=".18" d="m364 318 70 1-396 81H0v-25Zm168 2 69 1-153 79H225Zm153 0h81l171 80H721Zm161-2 60-2 294 55v29h-45Z"/>
+   <path stroke="#cef8f1" opacity=".65" fill="none" stroke-width="2" d="m117 400 381-74 702-7M706 324l64 76M0 338Q590 309 1200 333"/>
+   <ellipse cx="729" cy="349" rx="155" ry="14" fill="none" stroke="#bff6fb" stroke-width="2" opacity=".76"/>
+   ${[[194,116,11],[499,173,3],[753,169,-7],[1102,100,-25]].map(([x,y,a])=>`
+    <g transform="translate(${x} ${y}) rotate(${a})">
+      <path d="M-72 6-238 267 211 248 69 4Z" fill="url(#pnBeam)" opacity=".61"/>
+      <path d="M-43 3-124 252 -36 246 0 3ZM36 3 93 231 134 254 63 4Z" fill="url(#pnBeam)" opacity=".4"/>
+      <ellipse rx="246" ry="185" fill="url(#pnLamp)"/>
+      <rect x="-77" y="-13" width="154" height="26" fill="#b9f8ff" opacity=".39"/>
+      <rect x="-70" y="-10" width="140" height="20" fill="url(#pnBulbs)"/>
+      <path fill="#fff" opacity=".87" d="M-220 0-2-2 0-45 2-2 210 0 2 2 0 41-2 2Z"/>
+    </g>`).join('')}
+   <path fill="#154aff" opacity=".18" d="M0 0h1200v400H0z"/>
+  </svg>`;
+};
+
+// Original kit, with the current centre-forward's number. Keep it separate
+// from the backdrop so a narrow viewport can move the shirt, not the copy.
+window.matchShirt=function matchShirt(number){
+  const n=Number.isSafeInteger(number)?number:9;
+  return `<svg xmlns:xlink="http://www.w3.org/1999/xlink" class="match-shirt" viewBox="0 0 440 440" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+   <defs>
+    <linearGradient id="pnBody" x1="0" y1=".35" x2="1" y2=".61">
+     <stop offset="0" stop-color="#051864"/><stop offset=".07" stop-color="#134cff"/><stop offset=".19" stop-color="#071b8e"/>
+     <stop offset=".34" stop-color="#155aff"/><stop offset=".51" stop-color="#1b65ff"/><stop offset=".67" stop-color="#0b40e5"/>
+     <stop offset=".79" stop-color="#08229e"/><stop offset=".85" stop-color="#092fc7"/><stop offset="1" stop-color="#07175c"/>
+    </linearGradient>
+    <linearGradient id="pnSilk" x1=".28" y1="0" x2=".57" y2="1">
+     <stop offset="0" stop-color="#95fcff" stop-opacity=".94"/><stop offset=".085" stop-color="#4997ff" stop-opacity=".44"/>
+     <stop offset=".24" stop-color="#346bff" stop-opacity="0"/><stop offset=".74" stop-color="#030c5d" stop-opacity=".07"/>
+     <stop offset="1" stop-color="#000d48" stop-opacity=".77"/>
+    </linearGradient>
+    <pattern id="pnKnit" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="skewX(-10)">
+     <path fill="#fff" opacity=".14" d="M0 1h1.4v2H0zM4 4h1v2H4Z"/>
+    </pattern>
+    <path id="pnKitOutline" d="M173 22Q217 16 263 23L337 45Q369 52 385 98L424 173Q390 202 349 210L333 183Q327 202 331 244L329 281L336 301L333 331L347 404Q306 421 249 413T95 407L102 363L99 338L107 312L105 252L110 192L106 172L89 202Q53 195 14 168L54 87Q65 58 104 44Z"/>
+    <clipPath id="pnCut"><use xlink:href="#pnKitOutline"/></clipPath>
+   </defs>
+   <g transform="rotate(8 220 215)">
+    <use xlink:href="#pnKitOutline" fill="url(#pnBody)" stroke="#6ebfff" stroke-width="2"/>
+    <g clip-path="url(#pnCut)">
+     <path fill="none" stroke="#67eaff" stroke-width="10" opacity=".1" d="M58 122 215 76 386 119M60 138 215 92 386 135M67 318 238 279 409 322M67 334 238 295 409 338M67 350 238 311 409 354"/>
+     <path fill="#071256" opacity=".57" d="M75 56Q121 93 105 177L74 223 104 220 128 307 117 192Q143 102 75 56ZM363 63Q326 92 320 169L311 270 344 172 366 254 376 211 346 141ZM117 235Q147 310 186 339L134 315 185 399 109 333ZM337 248 283 331 334 299 251 386 357 339Z"/>
+     <path fill="#53a4ff" opacity=".48" d="M62 75 21 167 37 170ZM90 70 123 117 102 98ZM349 85 361 60 410 164 385 136ZM124 176 172 338 129 256ZM299 82 341 52 295 105ZM109 304Q149 344 208 347L148 332ZM331 300 267 358 315 331ZM104 367 190 363 159 357Z"/>
+     <path fill="url(#pnSilk)" d="M0 0h440v440H0z"/>
+     <path fill="#fff" d="M21 115Q71 154 115 156L102 191Q55 187 5 147ZM336 161Q386 152 411 120L435 151Q402 185 343 195Z"/>
+     <path fill="#ff2844" d="M17 129Q47 159 106 169L100 181Q53 177 10 141ZM337 174Q397 163 420 132L428 143Q399 175 340 186Z"/>
+     <path fill="#fff" d="m65 65 106-44 7 11L73 66Zm202-46 102 44-19 1-92-35Z"/>
+     <path fill="url(#pnKnit)" d="M0 0h440v440H0z"/>
+     <path stroke="#89d8ff" fill="none" opacity=".8" d="M75 59Q144 116 110 191M361 57Q306 114 333 187M92 395Q164 393 239 402T346 393"/>
+    </g>
+    <path fill="#061863" stroke="#8bd5ff" stroke-width="2" d="M163 24Q216 10 273 24Q222 85 163 24Z"/>
+    <path stroke="#f2fbff" fill="none" stroke-width="9" d="M164 24Q219 69 272 24"/>
+    <path stroke="#ff344e" fill="none" stroke-width="5" d="M161 28Q220 77 275 28"/>
+    <g text-anchor="middle" fill="#f0fbff" font-family="Arial,DejaVu Sans,sans-serif" font-weight="900">
+     <text x="221" y="104" letter-spacing="3" font-size="21">YOKOHAMA</text>
+     <text x="220" y="242" transform="translate(49 -10) scale(.78 1.25)" font-size="${n>99?104:n>9?134:176}" stroke="#081884" stroke-width="4" paint-order="stroke">${n}</text>
+    </g>
+   </g>
+  </svg>`;
+};

@@ -427,14 +427,14 @@
     if(page==='play')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式の練習ゲーム。配置・対戦相手は練習用です。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
     if(!volatile&&['home','games','match'].includes(page))window.PitchUpdate?.($('footer'),kid);
-    if(page!=='play')main.focus({preventScroll:true});
+    if(page!=='play'&&!(page==='match'&&n==='quick'))main.focus({preventScroll:true});
     window.scrollTo(0,0);
     if(action==='shirts'&&page==='learn'&&!idx&&!lesson.focus&&course!=='advanced')openShirts();
     if(page==='games'&&n==='shirts')openShirts();
   }
   // Merge updates when family members switch between tabs on the same device.
   window.addEventListener('storage',e=>{
-    if(['home','games'].includes(page)&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)||e.key===Squad.key(kid)))refreshReview();
+    if(['home','games'].includes(page)&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)||e.key===Squad.key(kid)||e.key===FiveScreen.key?.(kid)))refreshReview();
     if(e.key!==storeKey||!e.newValue)return;
     try {
       const next=loadState(JSON.parse(e.newValue));

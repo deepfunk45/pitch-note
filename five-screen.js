@@ -152,11 +152,11 @@ window.FiveScreen=(()=>{
       txt('高い位置から奪いに行く。最終ラインの背後に注意。','まえで うばおう。うしろに パスを だされるかも！'),
       txt('自陣に戻り、中央を固める。奪ったら前へ運ぼう。','ゴールの ちかくに もどって、まんなかを まもろう。')
     ][cfg.defensePlan];
-    const tactics=()=>'<div class="five-plan">'+choice('gamePlan',txt('攻撃','せめ'),F.plans,
-      kid?['バランス','つなぐ','はやぜめ']:['バランス','ボール保持','カウンター'])+
+    const attackLabels=kid?['バランス','つなぐ','はやぜめ']:['バランス','ボール保持','カウンター'];
+    const defenseLabels=kid?['いつも','まえから','もどる']:['標準守備','ハイプレス','自陣を固める'];
+    const tactics=()=>'<div class="five-plan">'+choice('gamePlan',txt('攻撃','せめ'),F.plans,attackLabels)+
       '<small data-plan-hint role="status">'+planHint()+'</small>'+
-      choice('defensePlan',txt('守備','まもり'),F.plans,
-        kid?['いつも','まえから','もどる']:['標準守備','ハイプレス','自陣を固める'])+
+      choice('defensePlan',txt('守備','まもり'),F.plans,defenseLabels)+
       '<small data-defense-hint role="status">'+defenseHint()+'</small></div>';
     leave=()=>{matchOff?.();listeners.abort();document.body.classList.remove('match-focus')};
     function save(){
@@ -262,10 +262,28 @@ window.FiveScreen=(()=>{
       Match.guide(info,kid,{title,goal,lines,note,
         keys:keys+' V で'+special,pad});
     }
+    function planLabel(){
+      return attackLabels[cfg.gamePlan]+' / '+defenseLabels[cfg.defensePlan];
+    }
+    function playLabel(){
+      return (cfg.passFirst?txt('パス必須','パスしてから'):txt('通常','ふつう'))+' / '+cfg.tempo+'×';
+    }
     function updateLobbyLink(){
       const suffix=!eleven?'/small':cfg.passFirst?'/pass':mode==='easy'&&!cfg.level?'/easy':'';
       try{history.replaceState(null,'','#match/'+course+suffix)}catch{}
     }
+    // Keep tab and reading order in sync with the single-column layout.
+    // Move only the unfocused panel if the screen rotates during setup.
+    const narrow=window.matchMedia?.('(max-width:830px)');
+    function orderPanels(){
+      const row=main.querySelector?.('.five-lobby .five-lower');
+      if(!row?.children||row.children.length!==2)return;
+      const [first,second]=row.children;
+      if(first.classList.contains('five-config')===!!narrow?.matches)return;
+      if(second.contains(document.activeElement))row.append(first);
+      else row.prepend(second);
+    }
+    narrow?.addEventListener?.('change',orderPanels,{signal:listeners.signal});
     function lobby(){
       matchOff?.();matchOff=null;
       document.body.classList.remove('match-focus');
@@ -277,18 +295,22 @@ window.FiveScreen=(()=>{
         '<div class="xi-switch" role="group" aria-label="'+txt('試合形式','にんずう')+'">'+
         '<button data-size="11" aria-pressed="'+eleven+'">'+txt('11対11','11たい11')+'</button>'+
         '<button data-size="5" aria-pressed="'+!eleven+'">'+txt('5対5','5たい5')+'</button></div></div>'+
-        '<div class="five-board"><div class="five-pair"><div>'+badge(0)+'マリノス</div><em>VS</em><div>'+badge(1)+'ベイシティ'+'</div></div>'+
+        '<div class="five-board"><div class="five-pair">'+(window.matchGround?.()||'')+'<div>'+badge(0)+'マリノス</div><em>VS</em><div>'+badge(1)+'ベイシティ'+'</div></div>'+
         '<div class="five-lower"><section class="five-lineup">'+
+        '<h2>'+icon('field',20)+txt('スターティングメンバー','チーム')+'</h2>'+
         (eleven?'<div data-diagram>'+B.board(kid,members(),selected)+'</div>'+
           '<div class="xi-summary" data-role-summary aria-live="polite">'+roleSummary()+'</div>':
           '<div class="five-pitch"><div class="five-picks">'+selection()+'</div></div>'+
           '<p>'+txt('選手をタップして変更　·　GKは自動操作','タップで こうたい　キーパーは おまかせ')+'</p>')+'</section>'+
-        '<section class="five-config">'+choice('level',txt('相手の強さ','あいての つよさ'),[0,1,2],levels)+
+        '<section class="five-config"><h2>'+icon('football',20)+txt('試合設定','しあいの せってい')+'</h2>'+choice('level',txt('相手の強さ','あいての つよさ'),[0,1,2],levels)+
         '<div class="five-level-hint" role="status">'+levelHint()+'</div>'+
         choice('seconds',txt('前半・後半の長さ','じかん'),lengths,lengths.map(n=>n+txt('秒','びょう')+' ×2'))+
-        (eleven?tactics():'')+
+        (eleven?'<details class="set-options"><summary>'+txt('チーム戦術','さくせん')+
+          '<span data-summary="plans">'+planLabel()+'</span>'+icon('down',16)+'</summary>'+tactics()+'</details>':'')+
+        '<details class="set-options"><summary>'+txt('プレーと表示','あそびかたと がめん')+
+        '<span data-summary="play">'+playLabel()+'</span>'+icon('down',16)+'</summary>'+
         choice('passFirst',txt('シュート条件','シュート'),[0,1],[txt('通常','ふつう'),txt('パス必須','パスしてから')])+
-        tempo()+window.Broadcast.options(kid,eleven)+(eleven?display():'')+
+        tempo()+(eleven?display():'')+'</details>'+window.Broadcast.options(kid,eleven)+
         '<button class="five-go" data-five="go">'+icon('football',23)+'キックオフ'+icon('arrow',21)+'</button>'+
         '<p>'+(eleven?'105 × 68 m　'+txt('右に攻撃。オフサイド・接触ファウルあり。','あおが きみ。みぎに せめよう！'):
           txt('右に攻撃。オフサイド・ファウルなし。','みぎに せめよう！　あおが きみだよ。'))+'</p>'+
@@ -296,6 +318,7 @@ window.FiveScreen=(()=>{
           Object.entries(drills).map(([id,title])=>'<button data-try="'+id+'">'+icon(id==='corner'?'field':id==='loft'?'loft':'shoot',16)+title+'</button>').join('')+'</div>':'')+
         '</section></div></div>'+
         '<div class="five-links">'+gamesLink+'<span class="xi-tally">'+format()+'　'+txt(w+'勝 '+d+'分 '+l+'敗',w+'かち '+d+'わけ '+l+'まけ')+'</span><button type="button" data-five="help">'+icon('controller')+txt('試合の遊び方','あそびかた')+'</button></div></div>';
+      if(narrow?.matches)orderPanels();
       window.PadUI?.lobby(main,kid);
     }
     main.addEventListener('click',e=>{
@@ -321,16 +344,25 @@ window.FiveScreen=(()=>{
         if(b.dataset.choice==='gamePlan')main.querySelector('[data-plan-hint]').textContent=planHint();
         if(b.dataset.choice==='defensePlan')main.querySelector('[data-defense-hint]').textContent=defenseHint();
         if(b.dataset.choice==='passFirst'||b.dataset.choice==='level')updateLobbyLink();
+        // Pause controls share the same listener, but have no disclosure.
+        const group=b.closest('.set-options');
+        const label=group?.querySelector?.('[data-summary]');
+        if(label)label.textContent=label.dataset.summary==='plans'?planLabel():playLabel();
         for(const x of b.parentNode.children)x.setAttribute('aria-pressed',String(x===b));
       }
       if(eleven&&trial(b.dataset.try)){play(b.dataset.try);return}
       if(b.dataset.five==='go'){if(mode==='easy'||mode==='pass')save();play()}
       if(b.dataset.five==='lobby'){
         if(trial(location.hash.split('/')[2]))updateLobbyLink();
-        lobby();main.querySelector('[data-five=go]').focus({preventScroll:true});
+        lobby();main.querySelector('[data-five=go]').focus();
       }
     },{signal:listeners.signal});
-    if(trial(mode))play(mode);
+    if(mode==='quick'){
+      // Consume the shortcut. A reload or a forward navigation should
+      // land on the team sheet, never start a new match by itself.
+      updateLobbyLink();
+      play();
+    }else if(trial(mode))play(mode);
     else lobby();
     function play(drill){
       matchOff?.();
@@ -751,5 +783,5 @@ window.FiveScreen=(()=>{
       F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});startClock();raf=requestAnimationFrame(animate);
     }
   }
-  return {start,dispose,settings};
+  return {start,dispose,settings,key};
 })();

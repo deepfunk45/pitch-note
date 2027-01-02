@@ -44,7 +44,12 @@ window.PadUI=(()=>{
   for(const type of ['gamepadconnected','gamepaddisconnected','pageshow'])
     window.addEventListener(type,()=>status());
   setInterval(()=>{
-    if(!document.hidden&&(session||indicator?.isConnected))status();
+    if(document.hidden)return;
+    const info=P.inspect();
+    if(session||indicator?.isConnected)status(info);
+    if(info.device&&(!session||document.querySelector('dialog[open]'))){
+      window.dispatchEvent?.(new Event('pitch-menu-ready'));
+    }
   },350);
 
   function lobby(main){
