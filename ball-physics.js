@@ -243,6 +243,7 @@ window.BallPhysics=(()=>{
     const f=s.flight;
     sync(b,f);
     if((f.kind==='pass'&&f.travel>f.range+36)||(!b.z&&!f.vz&&Math.hypot(f.vx,f.vy)<.15*m)){
+      if(f.kind==='pass'&&f.receiver===s.user&&!s.possession&&!s.drill)s.target=null;
       f.kind='loose';f.receiver=null;
     }
     if(f.kind==='loose'){

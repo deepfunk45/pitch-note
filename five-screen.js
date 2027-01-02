@@ -705,8 +705,11 @@ window.FiveScreen=(()=>{
         const airborne=s.flight?.loft&&!s.flight.bounces&&s.flight.kind==='pass';
         const auto=piece&&!piece.team&&!piece.taker?.gk&&!drill&&s.phase==='play'&&!s.aim&&s.phaseTime>=piece.wait-3;
         const tooHigh=eleven&&s.aim?.kind==='shoot'&&s.aim.goalZ+2*s.radius>=window.PitchScale.goalHeight;
+        const runNext=eleven&&!drill&&s.target&&s.phase==='play'&&s.flight?.kind==='pass'&&
+          s.flight.receiver===s.user&&!s.possession;
         const strip=advantage?(advantage.team?'← アドバンテージ':'アドバンテージ →'):
           intent.next?guide?.queued||pending[intent.next]:
+          runNext?txt('受けてドリブル','うけて はしる'):
           needPass&&!opening()&&!piece&&!auto?
           (s.hint?.receiver?txt('まず'+s.hint.receiver.num+'番へパス','まず '+s.hint.receiver.num+'ばんに パス'):txt('まず味方にパス','まず パスしよう')):
           tooHigh?txt('高すぎる！','たかすぎる！'):auto?txt(piece.kind==='throwIn'?'自動スロー ':'自動キック ','おまかせ ')+Math.max(1,Math.ceil(piece.wait-s.phaseTime)):piece?pieceHint(piece):
@@ -721,7 +724,7 @@ window.FiveScreen=(()=>{
         // Short landscape phones have room for the distance in place of
         // the role, leaving the current command visible in either layout.
         if(eleven)cue.classList.toggle('xi-range',!!range);
-        const emphasis=guide?.queued?'long':intent.next?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':
+        const emphasis=guide?.queued?'long':intent.next||runNext?'next':s.aim?.kind==='shoot'||s.hint?.kind==='shoot'?'finish':
           eleven&&s.hint?.receiver&&!piece&&!advantage&&(!label||opening())?'outlet':'';
         if(status.dataset.cue!==emphasis)status.dataset.cue=emphasis;
         call.hidden=!!news||stripOnly||!label;call.classList.toggle('major',goal||restart);

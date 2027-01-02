@@ -27,6 +27,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
   const attacking=()=>s.possession===0&&s.flight?.kind!=='loose';
   const passInFlight=()=>s.flight?.kind==='pass'&&s.flight.receiver?.team===0;
   const waitingFor=()=>passInFlight()?s.flight.receiver:s.owner;
+  const canQueueRun=()=>s.eleven&&!s.drill&&passInFlight()&&s.flight.receiver===s.user&&!s.user.gk;
   // In a crowded XI lock a tap to the player (or role label) at touch-down.
   const lockTap=()=>s.level===0||s.eleven;
   const down=kind=>{for(const k of held.values())if(k===kind)return true;return false};
@@ -107,7 +108,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     const player=waitingFor();
     if(!player||player.team!==0||player.gk||player===receiver)return;
     const kick={kind,power,vector,receiver,goalY,player};
-    if(passInFlight())queued=kick;
+    if(passInFlight()){
+      if(s.target&&canQueueRun())F.direction(s,0,0);
+      queued=kick;
+    }
     else fire(kick);
   }
   function press(id,key,ms){
@@ -210,6 +214,12 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(!precise&&!s.level&&Math.abs(p.y-344)<=(s.eleven?g.halfGoal*.24:20))return null;
     return Math.max(344-reach,Math.min(344+reach,p.y));
   }
+  function moveTo(p){
+    // Like a one-touch pass, use the last confirmed command. A drag
+    // started for a different receiver cannot redirect the new one.
+    if(canQueueRun()&&queued){queued=null;light()}
+    F.run(s,p.x,p.y);
+  }
   function tap(p,player,loft=false){
     sync();
     if(penalty)return;
@@ -217,7 +227,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
       if(!attack)F.select(s,player);
       else if(player===waitingFor()){cancelKick();direct(0,0,true)}
       else order(loft?'loft':'pass',loft?.55:.28,{x:0,y:0},player);
-    }else F.run(s,p.x,p.y);
+    }else moveTo(p);
   }
   on(canvas,'pointerdown',e=>{
     if(!enabled()||drag||e.button!==0)return;
@@ -251,7 +261,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if(Math.hypot(drag.p.sx-p.sx,drag.p.sy-p.sy)>threshold)drag.moved=true;
     if(drag.moved){
       if(drag.preview){drag.preview=false;F.aim(s,null,0,vector)}
-      if(!s.setPiece)F.run(s,p.x,p.y);
+      if(!s.setPiece&&(!s.eleven||!attack||drag.source===waitingFor()))moveTo(p);
     }
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
@@ -267,7 +277,7 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
         return;
       }
       const end=point(e);
-      if(moved){if(!s.setPiece)F.run(s,end.x,end.y)}
+      if(moved){if(!s.setPiece&&(!s.eleven||!attack||source===waitingFor()))moveTo(end)}
       else if(!lockTap())tap(end,teammate(end));
       else if(!attack||source===waitingFor())tap(p,player,s.eleven&&performance.now()-start>=longTap);
     });
@@ -278,8 +288,10 @@ window.FiveInput=function({root,canvas,pad,s,enabled,pause,change,signal}){
     if((key==='p'||key==='escape')&&s.phase==='play'){
       e.preventDefault();if(!e.repeat)pause();return;
     }
-    if(key==='backspace'&&enabled()&&(queued||charging)){
-      e.preventDefault();cancelKick();return;
+    if(key==='backspace'&&enabled()&&(queued||charging||s.target&&canQueueRun())){
+      e.preventDefault();cancelKick();
+      if(s.target&&canQueueRun())direct(0,0,true);
+      return;
     }
     if(!enabled()||!(moves.includes(key)||Object.hasOwn(keys,key)))return;
     if(key!=='shift')e.preventDefault();

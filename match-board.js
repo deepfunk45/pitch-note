@@ -109,15 +109,27 @@ window.MatchBoard=(()=>{
     const count=units.map(pos=>team.filter((p,i)=>p&&(system?form.group(system,i):Q.slots[i].pos)===pos).length);
     const colors=units.map(pos=>R.color(Q.slots.findIndex((slot,i)=>(system?form.group(system,i):slot.pos)===pos),system));
     const shape=lines.map(row=>row.length);
+    // A phone in portrait has room for one column per line of the
+    // formation. Keep the width within each line and track substitutions
+    // by slot, including a missing shirt after a dismissal.
+    // Wing-backs in 3-4-3 can be level with a winger. Leave room for
+    // two full-length names along the same touchline.
+    const columns=[[10,34,58,82],[10,30,50,70,90],[10,34,58,86]][system];
+    const compact=!live&&positions.map((p,i)=>({
+      x:columns[1+rows.findIndex(row=>row.includes(i))],y:p.y
+    }));
+    const strokes=points=>lines.filter(row=>row.length>1).map(row=>
+      `<polyline points="${row.map(i=>points[i].x+','+points[i].y).join(' ')}" stroke="${R.color(row[0],system)}"/>`).join('');
     const svg=live?'<svg class="xi-leads" aria-hidden="true"></svg>'+live.teams[1].map(p=>dot(place(p),'xi-opponent')).join(''):
       `<svg class="xi-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        ${lines.filter(row=>row.length>1).map(row=>`<polyline points="${row.map(i=>positions[i].x+','+positions[i].y).join(' ')}" stroke="${R.color(row[0],system)}"/>`).join('')}</svg>`;
+        <g class="xi-normal">${strokes(positions)}</g><g class="xi-compact">${strokes(compact)}</g></svg>`;
     const buttons=team.map((p,i)=>{
       if(!p)return '';
       const pos=positions[i],name=kid?p.kana:p.short;
-      return `<button type="button" class="xi-player" style="--role:${R.color(i,system)};left:${pos.x}%;top:${pos.y}%" data-role-slot="${i}"
+      const x=live?`left:${pos.x}%`:`--column:${compact[i].x}%;left:var(--line-x,${pos.x}%)`;
+      return `<button type="button" class="xi-player" style="--role:${R.color(i,system)};${x};top:${pos.y}%" data-role-slot="${i}"
           aria-label="${label(kid,i,p,system)}" aria-pressed="${i===selected}">
-          ${live?'':window.Shirts?.uniform||''}<span><b>${R.code(i,system)}</b><strong>${p.num}</strong></span>${live?'':`<small>${name}</small>`}</button>`;
+          ${live?'':window.Shirts?.uniform||''}<span><b>${R.code(i,system)}</b><strong>${p.num}</strong></span>${live?'':`<small data-length="${name.length}">${name}</small>`}</button>`;
     }).join('');
     return `<div class="xi-field ${live?'is-snapshot':''}" data-xi-system="${system}">
         <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):shape.join('-')}</strong>

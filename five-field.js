@@ -16,6 +16,24 @@
     c.restore();
     if(spot)ellipse(c,b,14,8,color,3);
   }
+  // Mark an off-ball command differently from a pass or a landing point.
+  // Stay in projected coordinates so the chevrons follow the camera.
+  function exitRun(c,a,b,t){
+    const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
+    if(d<25)return;
+    const end={x:b.x-12*x/d,y:b.y-12*y/d};
+    guide(c,a,end,'#fff',t,false);
+    ellipse(c,b,12,7,'#061932',5);
+    ellipse(c,b,12,7,mint,2.5);
+    if(d<60)return;
+    c.save();
+    c.translate(a.x+x*.56,a.y+y*.56);c.rotate(Math.atan2(y,x));
+    c.beginPath();
+    for(const i of [-5,4]){c.moveTo(i-4,-6);c.lineTo(i+2,0);c.lineTo(i-4,6)}
+    c.lineWidth=6;c.strokeStyle='#061932';c.stroke();
+    c.lineWidth=3;c.strokeStyle=mint;c.stroke();
+    c.restore();
+  }
   // Show the first bounce, not the position of a moving receiver.
   function landing(c,p){
     const r=clamp(9*p.k,18,26);
@@ -418,7 +436,11 @@
           const end=pt(!aim&&hint.receiver||cue),shot=cue.kind==='shoot';
           guide(c,pt(b),end,shot?yellow:mint,t,!!aim&&!shot&&cue.kind!=='pass');
           if(shot)target={...end,color:yellow};
-        }else if(s.target&&p)guide(c,pt(p),pt(s.target),'#fff',t,true);
+        }else if(s.target&&p){
+          if(s.eleven&&!s.drill&&!s.possession&&(p===s.owner||p===f?.receiver))
+            exitRun(c,pt(p),pt(s.target),t);
+          else guide(c,pt(p),pt(s.target),'#fff',t,true);
+        }
         if(!target&&s.owner?.team===0&&s.setPiece?.kind!=='throwIn'&&s.setPiece?.kind!=='kickIn'&&
            (s.level===0||s.setPiece?.team===0)&&!window.Five.needsPass(s))goalSpan(c,pt,s);
         for(const q of s.players){

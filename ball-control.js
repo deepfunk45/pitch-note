@@ -17,12 +17,20 @@ window.BallControl=(()=>{
     return {dx:(x*cos-y*sin)/d,dy:(y*cos+x*sin)/d,turn};
   }
 
-  // The stick can open the receiver's stance without pulling the
+  // A pitch tap gives the direction from the receiver, never the passer.
+  // Do not turn around for a point we have already reached.
+  function direction(s,p){
+    if(!s.target||s.drill)return s.input;
+    const x=s.target.x-p.x,y=s.target.y-p.y,d=Math.hypot(x,y);
+    return d<.45*m?s.input:{x:x/d,y:y/d};
+  }
+
+  // The stick or a tap can open the receiver's stance without pulling the
   // receiver out of the passing lane. Ignore interceptions and high balls.
   function opening(s,p,f){
     if(!s.eleven||s.drill||p!==s.user||f?.kind!=='pass'||f.receiver!==p||
         f.from?.team!==p.team||p.gk||f.loft||f.restart&&f.restart!=='kickoff')return;
-    const {x,y}=s.input,strength=Math.hypot(x,y);
+    const {x,y}=direction(s,p),strength=Math.hypot(x,y);
     if(strength<.22)return;
     const bx=s.ball.x-p.x,by=s.ball.y-p.y,d=Math.hypot(bx,by);
     const eta=(d-p.reach-s.radius)/Math.max(m,Math.hypot(f.vx,f.vy));
@@ -65,6 +73,13 @@ window.BallControl=(()=>{
     const {dx,dy}=foot(p,p.touchX,p.touchY);
     c.endX=.6*m*dx;c.endY=.6*m*dy;
     const open=opening(s,p,flight);
+    if(s.eleven&&!s.drill&&s.user===p&&!p.team&&flight?.kind==='pass'&&
+        flight.receiver===p&&!flight.from?.team&&!flight.loft&&!b.z&&
+        (!flight.restart||flight.restart==='kickoff')){
+      const input=direction(s,p);
+      c.canTurn=true;
+      c.stance=open?Math.atan2(input.y,input.x):null;
+    }
     if(open){
       // Meet a rolling ball on the half-turn. Keep the approach side
       // when the stick is pushed at the very last moment and the feet
@@ -91,6 +106,27 @@ window.BallControl=(()=>{
     b.vx=p.vx+c.tx;b.vy=p.vy+c.ty;b.vz=c.tz;
   }
 
+  // A late change of foot is possible only during the first half of a
+  // ground trap. Bend the remaining path, without rewinding contact or
+  // dragging the ball through the support leg. A later cut takes a stride.
+  function redirect(s,p,c){
+    if(c.age>=trapTime/2||s.aim||s.user!==p)return;
+    const {x,y}=direction(s,p),strength=Math.hypot(x,y);
+    if(strength<.22)return;
+    const angle=Math.atan2(y,x);
+    if(c.stance!==null&&Math.cos(angle-c.stance)>.82)return;
+    const turn=Math.atan2(p.touchX*y-p.touchY*x,p.touchX*x+p.touchY*y);
+    const prior=c.arc??Math.atan2(p.touchX*c.endY-p.touchY*c.endX,p.touchX*c.endX+p.touchY*c.endY);
+    // Keep a nearly straight run on the same side as the planted foot.
+    const to=Math.abs(turn)>Math.PI-.18&&Math.abs(prior)>.3?Math.sign(prior)*Math.abs(turn):turn;
+    const change=clamp(to,-1.88,1.88)-prior;
+    const limit=change*prior>0?1.86-Math.abs(prior):Math.min(2.38,1.86+.5*Math.abs(prior));
+    const budget=Math.max(0,limit)*(1-c.age/trapTime)*clamp((strength-.22)/.6,0,1);
+    c.bend=clamp(change,-budget,budget);
+    c.bendAt=c.age;
+    c.canTurn=false;
+  }
+
   function cushion(b,p,c,dt){
     const x=b.x,y=b.y,z=b.z;
     if(p.gk){
@@ -112,8 +148,16 @@ window.BallControl=(()=>{
         // Sweep around the planted foot. A straight interpolation to
         // the far boot would drag the ball through the player's legs.
         const d=Math.hypot(p.touchX,p.touchY)*(1-mix)+c.length*mix;
-        b.x=p.x+d*Math.cos(c.start+c.arc*mix)+c.tx*tangent;
-        b.y=p.y+d*Math.sin(c.start+c.arc*mix)+c.ty*tangent;
+        const angle=c.start+c.arc*mix;
+        b.x=p.x+d*Math.cos(angle)+c.tx*tangent;
+        b.y=p.y+d*Math.sin(angle)+c.ty*tangent;
+      }
+      if(c.bend){
+        // Retain the original contact curve and tangent up to the input.
+        const u=clamp((c.age-c.bendAt)/(trapTime-c.bendAt),0,1);
+        const a=c.bend*u*u*(3-2*u),cs=Math.cos(a),sn=Math.sin(a);
+        const x=b.x-p.x-c.tx*tangent,y=b.y-p.y-c.ty*tangent;
+        b.x+=x*(cs-1)-y*sn;b.y+=y*(cs-1)+x*sn;
       }
       b.z=Math.max(0,p.touchZ*(1-mix)+c.tz*tangent);
       c.trapping=t<1;
@@ -172,11 +216,12 @@ window.BallControl=(()=>{
     if(!(dt>0))return;
     if(s.ballControl?.player!==p)acquire(s,p,null,!p.trap);
     const c=s.ballControl;
+    if(c.canTurn&&c.trapping)redirect(s,p,c);
     c.age+=dt;
     if(p.gk||c.trapping)cushion(s.ball,p,c,dt);
     else dribble(s,p,c,dt);
     c.vx=p.vx;c.vy=p.vy;
     if(s.trail?.length)s.trail.shift();
   }
-  return {acquire,carry,opening};
+  return {acquire,carry,opening,direction};
 })();

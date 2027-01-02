@@ -451,11 +451,14 @@ window.FiveAI=(()=>{
     if(s.possession!==1||s.drill||s.setPiece||s.kickoffTaker||f?.restart||
         s.ballControl?.corner||s.owner?.gk||f&&f.kind!=='pass')return null;
     const depth=(b.x-pitch.left)/m,high=s.defensePlan===1,low=s.defensePlan===2;
-    if(depth>(high?87:low?51:45))return null;
+    // On a midfield turnover protect one central outlet while the fullbacks
+    // recover. Keep both the high line and the low block as requested.
+    const transition=!high&&!low&&depth>45&&depth<=70&&s.ballControl?.counterUntil>s.motionTime;
+    if(!transition&&depth>(high?87:low?51:45))return null;
     const press=d?.press||s.challengers[0],cover=d?.cover;
-    if(old?.press===press&&old.cover===cover&&old.next>s.motionTime&&
-        !(committed&&old.lanes[committed.slot]))return old;
-    const highLine=high&&depth>35,range=highLine?depth+4:low?36:31;
+    if(old?.press===press&&old.cover===cover&&old.transition===transition&&old.next>s.motionTime&&
+        !(committed&&old.lanes[committed.slot])&&!(transition&&old.lanes[s.user.slot]))return old;
+    const highLine=high&&depth>35,range=highLine?depth+4:transition?45:low?36:31;
     const lanes=[],targets=[],team=s.teams[0];
     // Do not drag the line back to a player well offside. Once a pass
     // is travelling, a legal runner may already have broken the line.
@@ -463,6 +466,10 @@ window.FiveAI=(()=>{
     for(const q of s.teams[1]){
       if(q.gk||q===s.owner||q.recover>0||q.x<line)continue;
       const x=(q.x-pitch.left)/m,y=Math.abs(q.y-mid)/m,gap=dist(q,b)/m;
+      if(transition){
+        if(q.slot<6||x>depth-4||y>14||gap>34)continue;
+        if(!old?.lanes.includes(q)&&team.some(p=>!p.gk&&dist(p,q)<5.5*m))continue;
+      }
       if(gap<2.8||x>range||x>depth+(highLine?5:8)||y>(highLine?30:22))continue;
       // Protect the centre first in our own third. Higher up, block
       // the shortest pass and leave the long diagonal available.
@@ -470,11 +477,12 @@ window.FiveAI=(()=>{
       targets.push({q,score});
     }
     targets.sort((a,b)=>a.score-b.score);
-    const limit=low?3:2;
+    const limit=transition?1:low?3:2;
     let count=0;
     for(const {q} of targets){
       let best=highLine?17:15,chosen;
       for(const p of team){
+        if(transition&&p===s.user)continue;
         if(p.gk||p===press||p===cover||p===committed||p.recover>0||lanes[p.slot]||
           (p.slot>7&&!highLine)||(highLine&&p.slot<=4&&q.x>p.x+9*m))continue;
         const wrongSide=clamp((p.x-q.x)/m,0,5);
@@ -488,7 +496,8 @@ window.FiveAI=(()=>{
         if(++count===limit)break;
       }
     }
-    return {lanes,press,cover,highLine,next:s.motionTime+.18};
+    if(transition&&!count)return null;
+    return {lanes,press,cover,highLine,transition,next:s.motionTime+.18};
   }
   function defend(s,p,t){
     if(p.team||s.drill||s.setPiece||s.kickoffTaker||s.flight?.restart)return t;
@@ -514,7 +523,7 @@ window.FiveAI=(()=>{
     // the next stride. The player still has to brake and turn to follow.
     const x=q.x+q.vx*.28+m*((b.x-q.x)/gap*side*2-(q.x-pitch.left)/distGoal*(up?.2:1.55));
     const y=q.y+q.vy*.28+m*((b.y-q.y)/gap*side*2+(mid-q.y)/distGoal*1.55);
-    const weight=up?.78:clamp(.69-(depth-25)/47,.35,low?.8:.65);
+    const weight=s.marking.transition?.88:up?.78:clamp(.69-(depth-25)/47,.35,low?.8:.65);
     t.x+=weight*(clamp(x,pitch.left+2*m,pitch.right-2)-t.x);
     t.y+=weight*(clamp(y,pitch.top+2,pitch.bottom-2)-t.y);
     t.speed=Math.max(t.speed,rateFor(clamp(2.6+dist(p,q)/m*.27,3.5,up?6.25:5.35)));

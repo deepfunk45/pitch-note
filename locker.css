@@ -330,3 +330,20 @@ body[data-page=match]:not(.match-focus) .layout{
   .five-lobby .xi-summary .xi-name span{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .five-lobby .xi-summary .xi-more{font-size:12px;padding-inline:6px}
 }
+
+/* Narrow lineup only. Never rearrange markers on the live board. */
+.xi-lines .xi-compact{display:none}
+@media (max-width:370px) and (orientation:portrait){
+  .five-lobby .xi-field{margin-inline:-8px;padding-inline:3px}
+  .five-lobby .xi-lines .xi-normal{display:none}
+  .five-lobby .xi-lines .xi-compact{display:inline}
+  .five-lobby .xi-field:not(.is-snapshot) .xi-player{
+    --line-x:var(--column);width:44px;grid-template-columns:minmax(0,1fr)
+  }
+  .five-lobby .xi-field:not(.is-snapshot) .xi-player small{
+    width:max-content;padding-inline:2px;letter-spacing:-.055em
+  }
+  /* Five columns in 4-2-3-1. Keep long names in full without shrinking the tap target. */
+  .five-lobby .xi-field[data-xi-system="1"] small[data-length="5"]{transform:scaleX(.87)}
+  .five-lobby .xi-field[data-xi-system="1"] small[data-length="6"]{transform:scaleX(.73)}
+}

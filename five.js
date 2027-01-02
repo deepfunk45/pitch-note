@@ -363,7 +363,12 @@ window.Five=(()=>{
     if(old!==p.team||restart){s.marking=null;s.overlap=null}
     if(s.rivalBlock&&!p.team&&(old!==p.team||restart))s.blockSince=s.motionTime;
     s.possession=p.team;s.owner=p;s.held=0;s.flight=null;s.aim=null;
-    if(!keep){s.target=null;s.switchChoice=null}
+    // Release cleared the passer's destination. Only a run entered while
+    // the ball travelled to this particular receiver survives first contact.
+    const carryOn=s.eleven&&!s.drill&&!restart&&!old&&!p.team&&!p.gk&&
+      p===s.user&&f?.kind==='pass'&&f.receiver===p;
+    if(!keep&&!carryOn)s.target=null;
+    if(!keep)s.switchChoice=null;
     s.think=0;s.choice=null;s.shield=p.feetOnly?.12:restart?(s.kid&&!p.team?1.05:.64):(p.gk?.8:.21);
     // Give a receiver time to look up. Running at the defence uses the space sooner.
     s.space=!p.team&&!p.gk?[s.kid?3:2.45,s.kid?1.75:1.51,0][s.level]:0;
@@ -375,6 +380,9 @@ window.Five=(()=>{
     s.lastTouch=p;
     if(s.eleven){
       window.BallControl.acquire(s,p,f,restart,part);
+      // Only the first possession after an intercepted pass can spring a counter.
+      if(s.level&&p.team&&!old&&!p.gk&&!restart&&!s.drill&&f?.kind==='pass'&&!f.restart)
+        s.ballControl.counterUntil=s.motionTime+1.65;
       if(s.level===2&&!p.team&&!p.gk&&!s.drill&&s.previousPass&&!f.loft&&
           (!f.restart||f.restart==='kickoff')&&!f.through)
         s.ballControl.shortReception=true;
@@ -382,7 +390,7 @@ window.Five=(()=>{
       // can open up to goal on the next touch. A directed first touch,
       // cross, restart, or control input always belongs to the player.
       if(s.level&&!p.team&&!p.gk&&!s.drill&&!restart&&s.previousPass&&
-          !f.loft&&!f.restart&&!f.through&&!s.input.x&&!s.input.y&&
+          !f.loft&&!f.restart&&!f.through&&!s.input.x&&!s.input.y&&!s.target&&
           right-p.x<26*pitch.unit&&Math.abs(p.y-mid)<15*pitch.unit)
         s.ballControl.turnToGoal=true;
       if(!restart&&f?.kind==='pass'&&f.restart==='corner'&&f.loft&&!f.bounces&&f.cover&&p.team===old){
@@ -1373,8 +1381,10 @@ window.Five=(()=>{
         face(p,s.ball.x-p.x+d*(right-p.x)/g,s.ball.y-p.y+d*(mid-p.y)/g,dt);
       }
       else if(s.eleven&&p===s.user&&s.owner===p&&s.ballControl?.trapping&&
-          s.ballControl.arc!=null&&Math.hypot(s.input.x,s.input.y)>.22)
-        face(p,s.input.x,s.input.y,dt);
+          (s.ballControl.arc!=null||s.ballControl.bend)&&(s.target||Math.hypot(s.input.x,s.input.y)>.22)){
+        const heading=window.BallControl.direction(s,p);
+        face(p,heading.x,heading.y,dt);
+      }
       else if(p.gk)face(p,sign(p)*Math.max(60,Math.abs(s.ball.x-p.x)),s.ball.y-p.y,dt);
       else if(p.speed>.08)face(p,p.vx,p.vy,dt);
       else if(p===s.owner&&p===s.user&&s.ballControl?.turnToGoal&&s.held>.28&&!s.aim)

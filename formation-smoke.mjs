@@ -34,8 +34,20 @@ async function exercise(name,w,h,kid=false){
       if(r.width<40||r.height<40||r.left<p.left-1||r.right>p.right+1)bad.push('bounds '+i);
       const label=el.querySelector('small');
       if(label.scrollWidth>label.clientWidth+2)bad.push('clipped '+i);
+      const compact=el.closest('.five-lobby')&&matchMedia('(max-width:370px) and (orientation:portrait)').matches;
+      if(compact){
+        const field=rect(el.closest('.xi-field')),a=rect(label);
+        if(r.width<44||r.height<44||r.top<p.top||r.bottom>p.bottom)bad.push('target '+i);
+        if(a.left<field.left||a.right>field.right)bad.push('cut off '+i);
+      }
       for(const [j,other] of shown.entries()){
         if(i===j)continue;
+        if(compact&&j>i){
+          for(const a of [r,rect(label)])for(const b of [rect(other),rect(other.querySelector('small'))]){
+            if(Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)<1)
+              bad.push('narrow pitch gap '+i+' '+j);
+          }
+        }
         if(overlap(rect(label),rect(other.querySelector('svg'))))bad.push('name '+i+' shirt '+j);
         if(j>i&&overlap(rect(label),rect(other.querySelector('small'))))bad.push('names '+i+' '+j);
       }
@@ -120,7 +132,7 @@ async function exercise(name,w,h,kid=false){
 }
 try{
   for(const spec of [['pc',1440,900],['phone',390,844,true],['wide',844,390],['small',320,568],
-    ['compact',667,375,true],['laptop',1280,720],['tablet',768,1024,true]]){
+    ['small-kid',320,568,true],['compact',667,375,true],['laptop',1280,720],['tablet',768,1024,true]]){
     if(process.argv.length<3||process.argv.slice(2).includes(spec[0]))await exercise(...spec);
   }
 }finally{await browser.close()}
