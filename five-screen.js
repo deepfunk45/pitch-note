@@ -83,6 +83,24 @@ window.FiveScreen=(()=>{
     };
   }
   const clock=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  // Opt-in, local display. Measure RAF delivery separately from work done
+  // inside the callback. JS timings do not include asynchronous GPU work.
+  function frameMeter(canvas){
+    if(new URLSearchParams(window.location?.search).get('perf')!=='1')return;
+    const label=document.createElement('span');
+    label.className='five-perf';
+    canvas.parentNode.append(label);
+    let count=0,elapsed=0,sim=0,draw=0,used=0;
+    return (gap,dt,start,moved)=>{
+      if(!gap){count=elapsed=sim=draw=used=0;return}
+      count++;elapsed+=gap;used+=dt;
+      sim+=moved-start;draw+=performance.now()-moved;
+      if(elapsed<1000)return;
+      label.textContent=(count*1000/elapsed).toFixed(1)+' fps  '+canvas.width+'×'+canvas.height+
+        '  計算 '+(sim/count).toFixed(1)+' ms  描画JS '+(draw/count).toFixed(1)+' ms  進行 '+Math.round(used*100000/elapsed)+'%';
+      count=elapsed=sim=draw=used=0;
+    };
+  }
   let leave;
   function dispose(){leave?.();leave=null}
   function start(main,course,notify,note,mode){
@@ -614,14 +632,18 @@ window.FiveScreen=(()=>{
       function hide(){if(!paused)pause()}
       window.addEventListener('blur',hide,{signal});
       document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()},{signal});
+      const measure=frameMeter(canvas);
       let lastPaint=0;
       function frame(ms){
         input.poll(ms);
-        const dt=last?Math.min(.25,(ms-last)/1000):0;
+        const gap=last?ms-last:0,dt=Math.min(.25,gap/1000);
         last=ms;
         if(!paused&&s.phase!=='half'&&s.phase!=='end'){
           const phase=s.phase;
+          const timing=measure&&phase==='play'&&!s.setPiece&&!s.kickoffTaker&&!waitingForCross();
+          const start=timing&&performance.now();
           if(!waitingForCross())F.advance(s,dt,input.finishPass,replay?.tick);
+          const moved=timing&&performance.now();
           if(phase!==s.phase)input.clear();
           if(!drill)Match.liveCrowd(rec,s);
           for(const evt of s.events){
@@ -635,6 +657,7 @@ window.FiveScreen=(()=>{
           if((!opening()&&!waitingForCross())||s.aim||shownGoal||ms-lastPaint>=65){
             paint(ms);lastPaint=ms;
           }
+          measure?.(timing?gap:0,dt,start,moved);
           if(s.phase==='half'||s.phase==='end')panel();
         }
         if(!signal.aborted&&s.phase!=='end')raf=requestAnimationFrame(frame);

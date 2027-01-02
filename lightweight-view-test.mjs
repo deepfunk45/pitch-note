@@ -39,6 +39,20 @@ for(const [width,normal,low] of [[1000,2000,1000],[670,1500,1000],[390,1000,800]
   for(let i=0;i<30;i++)frame(.6);
   assert.equal(canvas.width,low,'only downsample once');
 }
+{
+  const {s,canvas,frame}=scene();
+  s.kickoffTaker=null;
+  frame();frame(.31);frame(.55);
+  assert.equal(canvas.width,2000);
+  s.setPiece={kind:'corner',team:0};
+  for(let i=0;i<22;i++)frame(.3);
+  assert.equal(canvas.width,2000,'waiting for a dead ball is excluded');
+  s.setPiece=null;
+  frame();frame(.18);frame(.58);
+  assert.equal(canvas.width,2000,'a restart clears old stalls');
+  frame(.32);
+  assert.equal(canvas.width,1000,'mixed stalls must not cancel each other');
+}
 const {s,canvas,cam,frame}=scene();
 s.kickoffTaker=null;
 const [keeper,other,near,receiver,kicker,duel]=s.teams[1];

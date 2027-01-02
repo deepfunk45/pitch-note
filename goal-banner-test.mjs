@@ -100,4 +100,25 @@ for(const mode of ['intro','kids','small','fk']){
   }
   FiveScreen.dispose();
 }
-console.log('✓ XI live goals, scorer after deflection, own goals, kids, announcement timing, small games and practice');
+// Use the same screen clock with the optional local frame meter. Exclude
+// idle time, keep the simulation cap, and start fresh after resuming.
+{
+  reduced=false;
+  window.location={search:'?perf=1'};
+  const main=new Element(),root=main.firstElementChild=new Element(),meter=new Element();
+  document.createElement=()=>meter;
+  Object.assign(root.querySelector('canvas'),{width:1000,height:540,parentNode:{append(n){assert.equal(n,meter)}}});
+  FiveScreen.start(main,'intro',()=>{},()=>{},'intro');
+  main.click({target:{closest(){return this},dataset:{five:'go'},hasAttribute:()=>false}});
+  frame(1);frame(3001);
+  assert.equal(meter.textContent,undefined);
+  assert(Five.kick(state,'pass',.5));
+  frame(3501);frame(4001);
+  assert.match(meter.textContent,/2\.0 fps  1000×540 .*進行 50%/);
+  const pause=root.querySelector('[data-pause]').onclick;
+  pause();frame(7001);pause();frame(8001);
+  for(let i=1;i<=20;i++)frame(8001+50*i);
+  assert.match(meter.textContent,/20\.0 fps .*進行 100%/);
+  FiveScreen.dispose();
+}
+console.log('✓ XI live goals, scorer after deflection, own goals, kids, announcement timing, small games, practice and frame meter');

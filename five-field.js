@@ -235,6 +235,7 @@
       const reaction=clamp((t-delay)/(lead?.36:.54),0,1);
       const pose=q.goalPose={reaction,outcome:win?1:-1,goalAge:t,hero:lead,
         dive:q.dive,trap:q.trap,age:q.saveAge};
+      if(q.parry)pose.gloves=gloveAction(q,s.ball,null);
       if(q.gk&&!win&&q.dive){
         pose.landing=ease(clamp((t-.05)/.31,0,1));
         pose.dive=q.dive+.25*Math.sin(Math.PI*q.dive)*pose.landing;
@@ -249,6 +250,48 @@
       stride(q,dx*distance/r,dy*distance/r,delay,1.15+.04*offset);
     }
     return {...s,players,owner:null,user:players[s.players.indexOf(s.user)],goalHero:hero,goalSource:s};
+  }
+  // Read only the ball's current velocity in the keeper's moving frame.
+  // Start reaching before a central catch too, where the lateral dive
+  // amount can be zero for the entire shot. Never use the requested aim.
+  function gloveAction(q,b,f){
+    const g=window.PitchScale,m=g.unit;
+    const ease=x=>{const u=clamp(x,0,1);return u*u*(3-2*u)};
+    if(q.contact){
+      const age=q.saveAge||0;
+      return {x:q.touchX,y:q.touchY,z:q.touchZ||0,age,hold:true,
+        weight:1-ease((age-.22)/.26)};
+    }
+    if(q.parry){
+      const {x,y,z,age,dive}=q.parry;
+      // A loose rebound can drop back within reach before the keeper
+      // stands up. Gather only when it comes back into glove range.
+      const dx=b.x-q.x,dy=b.y-q.y;
+      const follow=f?.kind==='loose'?ease((age-.11)/.12)*ease((2.35-(b.z||0)/m)/.6)*
+        ease((q.reach+g.ball+.55*m-Math.hypot(dx,dy))/(.55*m)):0;
+      return {x:x+(dx-x)*follow,y:y+(dy-y)*follow,z:z+((b.z||0)-z)*follow,
+        age,dive,follow,weight:Math.max(follow,1-ease((age-.23)/.32))};
+    }
+    if(!f||q.feetOnly||f.noHandsFor===q||f.from?.team===q.team)return;
+    const x=b.x-q.x,y=b.y-q.y,z=b.z||0;
+    const vx=(f.vx||0)-(q.vx||0),vy=(f.vy||0)-(q.vy||0);
+    const home=q.team?-1:1,depth=x*home/m;
+    const committed=q.dive&&f.kind==='shot'&&vx*home<0;
+    const r=Math.hypot(x,y),closing=-(x*vx+y*vy)/(r||1);
+    if(committed?depth<=-1.72:closing<=0)return;
+    const high=ease(((z+g.ball)/m-1.07)/.37);
+    const reach=(q.reach+g.ball+.58*m*(q.dive||0))*(1-high)+
+      (.95+.58*(q.dive||0))*m*high;
+    const eta=committed?Math.max(0,r-reach)/Math.hypot(vx,vy):Math.max(0,(r-reach)/closing);
+    if(eta>.21)return;
+    const k=clamp(reach/(r||1),0,1);
+    const lift=Math.max(0,z+eta*((f.vz||0)-4.905*m*eta));
+    // Let a wide or high miss continue into the existing dive and
+    // landing. Do not pull the body around after the ball has gone by.
+    const spread=Math.abs(x*vy-y*vx)/(Math.hypot(vx,vy)||1);
+    const weight=ease(1-eta/.21)*ease((reach+.46*m-spread)/(.46*m))*ease((2.8-lift/m)/.45)*
+      (committed?ease((depth+1.72)/2):1);
+    if(weight)return {x:committed?home*Math.max(0,x*home)*k:x*k,y:y*k,z:lift,weight};
   }
   window.makeFiveField=(canvas,kid)=>{
     const cam=window.Broadcast.create(canvas,kid,true),pt=cam.pt;
@@ -339,7 +382,8 @@
         }
         const marking=s.eleven&&!q.gk&&(s.phase==='play'||s.phase==='replay')&&!s.setPiece&&
           (s.owner?.team??f?.from?.team)===1-q.team?Math.hypot(q.x-b.x,q.y-b.y)/window.PitchScale.unit:undefined;
-        return {receive,watch,marking,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
+        const gloves=q.gk&&s.eleven&&!reduceMotion&&!s.drill?gloveAction(q,b,f):null;
+        return {receive,watch,marking,gloves,load:q===p&&aim?.power||0,trap:q.trap||0,age:q.saveAge||0,
           ready:ready?1:q.gk?.28:0,shuffle:q.gk&&q.speed>.1,dive:q.dive||0,
           shade:shot&&q.dive?clamp((b.y-q.y)/(s.eleven?window.PitchScale.halfGoal:65),-1,1):0};
       },next);

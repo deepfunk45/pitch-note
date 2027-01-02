@@ -208,7 +208,14 @@ window.Broadcast=(()=>{
       const danger=penalty||Math.abs(s.ball.x-goal)<(s.setPiece?320:235)||shot||s.aim?.kind==='shoot'||s.hint?.kind==='shoot'||s.phase==='goal';
       if(danger){
         const x=goal+(end?-1:1)*g.netDepth;
-        add({x,y:g.goalTop});add({x,y:g.goalBottom});
+        // Follow the race out to the wing. Trying to keep both posts in
+        // frame after a wide save can pull back to the entire pitch.
+        const wide=s.flight?.parriedBy&&s.phase==='play'?
+          clamp((Math.abs(s.ball.y-g.mid)/g.unit-8)/8,0,1):0;
+        const slide=wide*wide*(3-2*wide);
+        for(const y of [g.goalTop,g.goalBottom])add({
+          x:x+(s.ball.x-x)*slide,y:y+(s.ball.y-y)*slide
+        });
         // A dead ball can jump from the edge of the box to the penalty
         // spot in a single tick. Keep both posts tappable from that frame.
         if(penalty||(height<H&&(s.aim?.kind==='shoot'||shot||s.setPiece))){
@@ -821,16 +828,13 @@ window.Broadcast=(()=>{
     // pauses. Downsampling never changes the camera or picking coordinates.
     function adapt(s,t){
       if(!full||res<initial)return;
-      if(s.phase!=='play'||!s.clock||s.kickoffTaker||!t){lastPlay=slow=stalls=0;return}
+      if(s.phase!=='play'||!s.clock||s.kickoffTaker||s.setPiece||!t){lastPlay=slow=stalls=0;return}
       const dt=t-lastPlay;
-      if(lastPlay&&dt>=.5){
-        // One tab suspension or pause is not evidence of a slow device.
-        // A sequence of very long frames used to reset the test forever.
-        stalls++;slow=0;
-      }else{
-        stalls=0;
-        slow=lastPlay&&dt>0?Math.max(0,slow+(dt>.028?1:-1)):0;
-      }
+      // Keep mixed stalls on one counter. Frames on either side of the
+      // physics cap (250 ms) used to reset each other's history. Never
+      // lower quality for one missed frame, e.g. on returning from pause.
+      stalls=lastPlay&&dt>=.125?stalls+1:0;
+      slow=lastPlay&&dt>0?Math.max(0,slow+(dt>.028?1:-1)):0;
       lastPlay=t;
       if(slow>=18||stalls>=3)resize(initial>1?1:.8);
     }

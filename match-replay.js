@@ -15,16 +15,22 @@ window.MatchReplay=(()=>{
     let n=0;
     for(const [i,p] of s.players.entries()){
       for(const key of fields)data[n++]=p[key]||0;
-      if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate){
+      if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate||p.parry){
         special[i]={strike:p.kick?p.strike:null,contact:p.contact?{...p.contact}:null,
           feetOnly:p.feetOnly,throwIn:p.throwIn,celebrate:p.celebrate};
+        if(s.eleven&&p.gk){
+          if(p.contact)special[i].touchZ=p.touchZ;
+          if(p.parry)special[i].parry={...p.parry};
+        }
       }
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
     return {at,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
-      flight:f?.kind,team:f?.from?.team,pass:f?.kind==='pass'?{
+      flight:f?.kind,team:f?.from?.team,approach:s.eleven&&f?{
+        vx:f.vx,vy:f.vy,vz:f.vz||0,feet:s.players.indexOf(f.noHandsFor)}:null,
+      pass:f?.kind==='pass'?{
         receiver:s.players.indexOf(f.receiver),elapsed:f.elapsed,duration:f.duration,
         vx:f.vx,vy:f.vy,loft:f.loft}:null};
   }
@@ -104,7 +110,10 @@ window.MatchReplay=(()=>{
     const path=framing(clip),paint=window.makeFiveField(canvas,kid);
     function draw(seconds,reduced=false){
       const t=clamp(seconds,0,duration);
-      const at=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
+      const tick=clamp(first+(Math.min(t,normal)+Math.max(0,t-normal)*.5)*hz,first,last);
+      // An exact seek can be a few ulps below the sample on which the
+      // gloves made contact. Use that sample's discrete catch/parry data.
+      const at=eleven&&Math.abs(Math.round(tick)-tick)<1e-9?Math.round(tick):tick;
       let i=0;
       while(i+1<frames.length&&frames[i+1].at<=at)i++;
       const a=frames[i],b=frames[i+1]||a;
@@ -112,6 +121,7 @@ window.MatchReplay=(()=>{
       const blend=(x,y)=>lerp(x,y,k);
       const players=squad.map((p,j)=>{
         const q={...p,...a.special[j]};
+        if(q.parry)q.parry={...q.parry,age:q.parry.age+(at-a.at)/hz};
         const contact=b.special[j]?.contact;
         if(q.contact&&contact){
           q.contact={x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
@@ -141,6 +151,11 @@ window.MatchReplay=(()=>{
       const flight=a.flight?{kind:a.flight,from:{team:a.team}}:null;
       if(a.pass)Object.assign(flight,a.pass,{receiver:players[a.pass.receiver],
         elapsed:a.pass.elapsed+(at-a.at)/hz});
+      if(flight&&a.approach){
+        flight.noHandsFor=players[a.approach.feet];
+        for(const key of ['vx','vy','vz'])flight[key]=b.approach&&a.flight===b.flight?
+          blend(a.approach[key],b.approach[key]):a.approach[key];
+      }
       const scene={eleven,kid,radius,players,replay,ball,phase:goal?'goal':'replay',
         phaseTime:Math.max(0,at-line)/hz,scorer:team,net:{ripple:blend(a.ripple,b.ripple),waves},
         owner:players[a.owner],flight,user:a.load?players[a.owner]:null,

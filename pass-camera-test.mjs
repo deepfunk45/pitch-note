@@ -124,4 +124,30 @@ for(const small of [false,true]){
   assert(Math.hypot(a.x-b.x,a.y-b.y)<1&&Math.abs(Math.log(a.k/b.k))<.002,
     'Idle frame time leaked into the first '+(small?'5v5':'XI')+' pass');
 }
-console.log('✓ Smooth pass camera for '+report.length+' standard and landscape touch scenarios');
+// A deflection carrying the ball to the wing can put both posts far
+// behind play. Keep the ball and chasing defender large on short screens.
+for(const end of [0,1])for(const side of [-1,1]){
+  const s=Five.make(false,0,30,Object.values(Squad.lineup(false)),17);
+  Five.start(s);
+  const g=PitchScale,camera=Broadcast.makeLens(true,false);
+  camera.viewport(1080,393);
+  s.kickoffTaker=s.owner=null;s.possession=end;
+  const gk=s.teams[1-end][0];
+  s.flight={kind:'loose',parriedBy:gk,from:gk,vx:0,vy:side*11*g.unit};
+  const x=(end?g.left:g.right)+(end?1:-1)*6*g.unit;
+  let previous;
+  for(let i=0;i<=120;i++){
+    const y=g.mid+side*(2+11*i/60)*g.unit;
+    Object.assign(s.ball,{x,y,z:0});
+    Object.assign(s.user,{x:x+4*g.unit,y:y-side*3*g.unit});
+    camera.move(s,1+i/60,false);
+    for(const p of [s.ball,s.user]){
+      const a=camera.point(p);
+      assert(a.x>12&&a.x<988&&a.y>12&&a.y<381);
+    }
+    if(previous)assert(Math.abs(camera.zoom-previous)<.04,'no sudden pullback on a parry');
+    assert(camera.zoom>1.88,'keep a close view of a wide rebound');
+    previous=camera.zoom;
+  }
+}
+console.log('✓ Smooth pass camera for '+report.length+' standard and landscape touch scenarios, plus wide rebounds');

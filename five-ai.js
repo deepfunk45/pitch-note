@@ -620,11 +620,53 @@ window.FiveAI=(()=>{
     const lead=outside?Math.min(x,b.x-1.5*m):x;
     return {wing,runner:back,target:move(back,lead,y,rateFor(keep?6.65:counter?7.65:7.2))};
   }
+  // After a parry each team sends one outfielder across the ball's path.
+  // Reassess after each bounce rather than assuming where it will go next.
+  function chaseParry(s,last){
+    const f=s.flight,b=s.ball,m=pitch.unit;
+    if(!s.eleven||s.drill||s.owner||f?.kind!=='loose'||!f.parriedBy)return null;
+    const same=last?.flight===f&&last.bounces===f.bounces;
+    if(same&&last.next>s.motionTime)return last;
+    const manual=s.level===2||s.target||s.input.x||s.input.y||s.press||s.contain;
+    // A keeper's deflection does not put an offside attacker back onside.
+    // Leave a manually controlled player free and send a teammate instead.
+    const candidates=s.teams.map(team=>team.filter(q=>!q.gk&&q.recover<=0&&
+      !(manual&&q===s.user)&&!s.offside?.[q.team]?.includes(q)));
+    const runners=[],targets=[],speed=[7.15,[s.kid?3.85:4.4,5.85,6.8][level(s)]];
+    const vz=f.vz||0,air=b.z>0||vz;
+    const fall=air?(vz+Math.sqrt(vz*vz+19.62*m*b.z))/(9.81*m):0;
+    let ahead=b;
+    for(let t=.1;t<1.11;t+=.1){
+      const at=air?window.BallPhysics.sample(b,f,Math.min(t,fall)):window.BallPhysics.ground(b,f,t);
+      if(at.x<pitch.left||at.x>pitch.right||at.y<pitch.top||at.y>pitch.bottom)break;
+      ahead=at;
+      if(at.z>1.7*m)continue;
+      for(let team=0;team<2;team++){
+        if(!targets[team]&&candidates[team].some(q=>canArrive(q,at,t,speed[team],6.8)))
+          targets[team]=at;
+      }
+      if((air&&t>=fall)||(targets[0]&&targets[1]))break;
+    }
+    for(let team=0;team<2;team++){
+      const at=targets[team]||ahead;
+      let best=Infinity;
+      for(const q of candidates[team]){
+        // Allow for momentum and keep the same runner in a close race.
+        const cost=Math.hypot(q.x+q.vx*.28-at.x,q.y+q.vy*.28-at.y)/m-
+          (same&&q===last.runners[team]?1.2:0);
+        if(cost<best){best=cost;runners[team]=q}
+      }
+      const p=runners[team];
+      if(p)targets[team]=move(p,local(p,at.x),at.y,rateFor(speed[team]));
+    }
+    return {flight:f,bounces:f.bounces,runners,targets,next:s.motionTime+.09};
+  }
   function mark(s){
     const f=s.flight;
     if(f?.restart==='corner'&&f.loft&&f.kind==='pass'&&!f.bounces&&
       !f.contest&&f.elapsed>.22)readCorner(s,f);
-    s.challengers=s.teams.map(team=>closest(s,team[0],s.ball));
+    s.rebound=chaseParry(s,s.rebound);
+    s.challengers=s.rebound?.runners||s.teams.map(team=>closest(s,team[0],s.ball));
     s.wideRuns=wideRuns(s,s.wideRuns);
     s.overlap=overlap(s,s.overlap);
     // Track completed passes only. Keep the pair during the flight,
@@ -713,7 +755,9 @@ window.FiveAI=(()=>{
     const skill=p.team?level(s):1;
     const rate=p.team?(s.kid?[72,102,140]:[88,114,170])[skill]:s.eleven?(s.kid?130:141):s.kid?145:158;
     const press=s.eleven?s.challengers?.[p.team]:null;
-    if(!s.owner&&(!f||f.kind==='loose')&&(press??closest(s,p,b))===p){
+    if(s.rebound&&s.rebound.flight===f){
+      if(press===p)return s.rebound.targets[p.team];
+    }else if(!s.owner&&(!f||f.kind==='loose')&&(press??closest(s,p,b))===p){
       return move(p,local(p,b.x+(f?.vx||0)*.11),b.y+(f?.vy||0)*.11,rate*1.18);
     }
     if(s.eleven&&f?.restart==='corner'&&f.loft&&f.kind==='pass'&&p.team!==f.from.team&&

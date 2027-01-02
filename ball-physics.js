@@ -96,6 +96,27 @@ window.BallPhysics=(()=>{
     s.owner=s.aim=s.target=null;
     sync(s.ball,f);
   }
+  // The rounded glove reach is a contact envelope. On a clean parry the
+  // keeper presents a flatter palm, absorbing pace and turning it outwards.
+  function gloveImpulse(s,v,h,q,ux,uy,speed,sine){
+    // A reflex save or a fingertip graze leaves no time or leverage to
+    // turn the hand. Keep the existing set-piece and drill trajectories.
+    const stretch=Math.abs(sine);
+    const ready=clamp((v.elapsed-.09)/.19,0,1);
+    const control=ready*clamp((.92-stretch)/.22,0,1);
+    if(!control||s.drill||v.restart)return impulse(v,h,.46,.34,q);
+    // Resolve the keeper's motion along the side of the incoming shot.
+    // A dive across the ball gives the leading glove a stronger sweep.
+    const side=Math.sign(sine);
+    const sweep=clamp(side*(q.vy*ux-q.vx*uy)/(4*m),-1,1);
+    const across=.23+.24*stretch+.09*sweep;
+    const nx=h.nx*(1-control)-control*(ux+side*uy*across);
+    const ny=h.ny*(1-control)-control*(uy-side*ux*across);
+    const nz=h.nz*(1-.98*control)+.06*control;
+    const length=Math.hypot(nx,ny,nz);
+    const cushion=.24+.08*clamp((30-speed/m)/10,0,1);
+    impulse(v,{nx:nx/length,ny:ny/length,nz:nz/length},.46-cushion*control,.34+.07*control,q);
+  }
   function contact(s,h,fraction,hooks){
     const b=s.ball,f=s.flight,v=f||b;
     if(h.kind==='side'||h.kind==='end'){
@@ -112,7 +133,7 @@ window.BallPhysics=(()=>{
       const x=b.x-q.x+(1-fraction)*(q.x-(q.ox??q.x));
       const y=b.y-q.y+(1-fraction)*(q.y-(q.oy??q.y));
       const dx=v.vx-q.vx,dy=v.vy-q.vy,speed=Math.hypot(dx,dy);
-      const miss=Math.abs(x*dy-y*dx)/(speed||1);
+      const offset=(y*dx-x*dy)/(speed||1),miss=Math.abs(offset);
       const shot=f?.kind==='shot';
       const parry=shot&&glove&&speed>15*m&&miss>(.94-.012*clamp(speed/m,15,32))*m;
       const block=shot&&!glove&&speed>10*m;
@@ -120,11 +141,14 @@ window.BallPhysics=(()=>{
         miss>(h.part==='foot'?.72:.38)*m;
       if(!parry&&!block&&!glance){hooks.acquire(s,q,false,h.part);return}
       window.Referee.snapshot(s,q,'deflection');
-      impulse(v,h,parry?.46:.36,parry?.34:.27,q);
+      if(parry)gloveImpulse(s,v,h,q,dx/speed,dy/speed,speed,offset/Math.hypot(x,y));
+      else impulse(v,h,.36,.27,q);
       s.lastTouch=q;
       if(parry){
         v.parriedBy=q;
         q.dive=Math.max(q.dive,Math.min(1,miss/(1.34*m)));
+        // Visual anchor at the instant the gloves changed the ball's path.
+        q.parry={x,y,z:b.z,dive:q.dive,age:0};
         s.stats[q.team].saves++;s.stats[q.team].parries++;
         hooks.message(s,'parry');
       }else if(glance||q.team===f.from.team){
@@ -197,8 +221,19 @@ window.BallPhysics=(()=>{
     }
     if(f.kind==='loose'){
       if(f.shotBy&&f.elapsed>1.5)f.shotBy=null;
-      if(f.elapsed>.85)hooks.select(s,hooks.nearest(s,b));
-      if(f.elapsed>1.6&&!s.target&&!s.input.x&&!s.input.y)hooks.run(s,b.x,b.y);
+      if(f.parriedBy&&s.rebound?.flight===f){
+        // Follow a moving rebound via the live interception target. Select
+        // once at most and never replace the user's stick or tap command.
+        if(f.elapsed>.85&&!f.switched){
+          f.switched=true;
+          const runner=s.rebound.runners[0];
+          if(runner&&s.level!==2&&!s.target&&!s.input.x&&!s.input.y&&!s.press&&!s.contain)
+            hooks.select(s,runner);
+        }
+      }else{
+        if(f.elapsed>.85)hooks.select(s,hooks.nearest(s,b));
+        if(f.elapsed>1.6&&!s.target&&!s.input.x&&!s.input.y)hooks.run(s,b.x,b.y);
+      }
     }
   }
   return {launch,sample,groundSpeed,ground,impulse,step};

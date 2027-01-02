@@ -80,6 +80,7 @@ body.match-focus :is(header.top,footer){display:none}
 .five-call{pointer-events:none;position:absolute;left:50%;top:2%;translate:-50% 0;background:#081930d9;padding:4px 13px;border-radius:7px;font-size:clamp(12px,2vw,17px);font-weight:750;white-space:nowrap}
 .five-call.major{top:50%;translate:-50% -50%;font-size:clamp(15px,2.8vw,30px);padding:8px 16px}
 .five-panel{width:min(420px,94vw);max-height:94dvh;padding:0}
+.five-perf{position:absolute;top:2px;left:2px;z-index:3;pointer-events:none;padding:3px 5px;background:#081931ed;color:#d9fff1;font:11px/1.4 monospace}
 .five-panel::backdrop{background:#04132dcc}
 .five-report{padding:18px 22px 10px}
 .five-report h2{text-align:center;font-size:23px}

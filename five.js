@@ -103,6 +103,7 @@ window.Five=(()=>{
     [446,131,'lw',11],[398,344,'cf',9],[446,557,'rw',7]
   ];
   function resetPose(p){
+    if(p.eleven&&p.gk)p.parry=null;
     p.tackle=p.cooldown=p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
     if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
     p.throwIn=p.feetOnly=false;p.throwTime=0;
@@ -208,6 +209,8 @@ window.Five=(()=>{
   function choose(s,p){
     const from=s.user;
     select(s,p);
+    // A manual switch after a save takes priority even with a neutral stick.
+    if(s.eleven&&p===s.user&&p!==from&&s.flight?.parriedBy)s.flight.switched=true;
     if(!p||p!==s.user||!s.eleven||s.possession!==1)return;
     s.switchChoice={from,at:s.motionTime,before:!!s.owner};
     if(s.flight?.kind==='pass')s.flight.markedBy=p;
@@ -237,6 +240,7 @@ window.Five=(()=>{
       s.followThrough={offender:p,victim:s.owner,until:s.motionTime+.18};
     s.restartTouch=s.offside=null;s.penaltyFlight=false;
     p.feetOnly=!!(s.eleven&&p.gk&&!restart&&part!=='glove');
+    if(s.eleven&&p.gk)p.parry=null;
     if(restart)s.ball.z=s.ball.oz=0;
     if(restart||old!==p.team)s.passComplete=false;
     // A dispossessed player needs a step to regain balance before tackling.
@@ -895,7 +899,9 @@ window.Five=(()=>{
     if(s.level<2&&!d&&!s.target&&!s.press&&!s.contain&&
         (s.possession===1||s.flight?.kind==='loose')){
       const t=window.FiveAI.target(s,p);
-      move(p,t.x,t.y,t.speed*(s.level===0?.62:.48),dt);return;
+      // Selecting the runner after a save must not halve his stride.
+      const chasing=s.rebound&&s.rebound.flight===s.flight&&s.rebound.runners[0]===p;
+      move(p,t.x,t.y,t.speed*(chasing?1:s.level===0?.62:.48),dt);return;
     }
     if(s.target){
       x=s.target.x;y=s.target.y;speed=base*(s.dash?1.4:1);
@@ -957,6 +963,7 @@ window.Five=(()=>{
   function moveAll(s,dt){
     if(s.eleven)window.FiveAI.mark(s);
     for(const p of s.players){
+      if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       p.ox=p.x;p.oy=p.y;p.kick=Math.max(0,p.kick-4*dt);
       p.trap=Math.max(0,p.trap-dt/.22);
       p.throwTime=Math.max(0,p.throwTime-dt);
@@ -1251,6 +1258,7 @@ window.Five=(()=>{
         p.kick=Math.max(0,p.kick-4*dt);p.trap=Math.max(0,p.trap-dt/.22);
         p.tackle=Math.max(0,p.tackle-dt);p.recover=Math.max(0,p.recover-dt);
         if(s.phaseTime>.23)p.dive=Math.max(0,p.dive-2.1*dt);
+        if(p.parry&&(p.parry.age+=dt)>.55)p.parry=null;
       }
       return window.NetPhysics.step(s,dt);
     }

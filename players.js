@@ -344,7 +344,7 @@
   function divePose(x,y,height,p,home,pose){
     const depth=pose.depth||.9,skew=pose.skew||0;
     const lateral=(y+height)/depth,forward=(x-lateral*skew)*home;
-    const land=Math.max(smooth((25-forward)/65),pose.landing||0);
+    const land=Math.max(smooth((25-forward)/110),pose.landing||0);
     const read=clamp((p.vy||0)*.73,-20,20)*smooth((forward-10)/74);
     const aim=clamp((lateral+read)/48,-1,1);
     const reach=home*(.88-.39*Math.abs(aim));
@@ -358,15 +358,49 @@
     const shift=10+7*land,span=Math.sqrt(Math.max(140,22*22-(chest-waist)**2));
     const hip=ground(shift,0,waist),neck=ground(shift+span,0,chest);
     const target=ground(shift+span+29,0,hand);
-    const high=smooth((height-46)/24)*(1-smooth(-forward/40))*(1-smooth((forward-25)/64))*(1-(pose.landing||0));
+    const high=smooth((height-46)/24)*(1-smooth((10-forward)/95))*(1-smooth((forward-25)/64))*(1-(pose.landing||0));
     if(high){
-      const catchPose=savePose(x,y,height);
-      if(high===1)return catchPose;
+      const point=ground(24,0,height);
+      const catchPose=savePose(point.x,point.y,height);
       return {hip:mid(hip,catchPose.hip,high),neck:mid(neck,catchPose.neck,high),high,
         waist:waist+(catchPose.waist-waist)*high,chest:chest+(catchPose.chest-chest)*high,
-        hand:hand+(height-hand)*high,jump:catchPose.jump,ux,uy,land,target:mid(target,{x,y},high)};
+        hand:hand+(height-hand)*high,jump:catchPose.jump,ux,uy,land,target:mid(target,point,high)};
     }
     return {hip,neck,ux,uy,waist,chest,hand,target,land};
+  }
+
+  // Use one reach from the last approach through the actual impact. Work
+  // in a vertical plane through the gloves, then project it. On the way
+  // down follow a held ball, or keep the parry direction as it rebounds.
+  function glovePose(a,pose,home,bx,by,height,p){
+    const g=window.PitchScale,k=1/g.bodyScale;
+    const x=a.x*k,y=a.y*k,d=Math.hypot(x,y);
+    const fx=d?x/d:home,fy=d?y/d:0;
+    const ux=fx+fy*(pose.skew||0),uy=fy*(pose.depth||.93);
+    const point=(r,h)=>({x:ux*r,y:uy*r-h});
+    const age=a.age||0,land=smooth((age-.05)/.22)*(1-(a.follow||0));
+    const h=a.hold?height:4+((a.z+g.ball)*k-4)*(1-land);
+    const rise=smooth((h-5)/61),wide=smooth((d-38)/24);
+    const jump=clamp(h-72,0,18)+wide*rise*14;
+    const waist=7.5+26.5*rise+jump,chest=waist+1.8+19.8*rise;
+    const span=Math.sqrt(22**2-(chest-waist)**2);
+    const slide=clamp(d-18-span,0,24+10*rise)*(1-land*.62);
+    const hip=point(slide,waist),neck=point(slide+span,chest);
+    const target=a.hold?{x:bx,y:by}:point(d+4*land,h);
+    const result={hip,neck,ux,uy,target,waist,chest,hand:h,jump,land,
+      high:rise,grip:a.hold?1-smooth((age-.27)/.17):0,
+      brace:a.hold?0:land*(.5+.5*(a.dive||1))};
+    // A shot just outside the gloves can turn into a miss. Carry the
+    // original dive through the boundary instead of changing poses there.
+    if(a.age==null&&a.weight<1&&pose.dive){
+      const other=divePose(bx,by,height,p,home,pose);
+      const mix=a.weight/Math.max(a.weight,pose.dive);
+      for(const key of ['hip','neck','target'])result[key]=mid(other[key],result[key],mix);
+      for(const key of ['ux','uy','waist','chest','hand','jump','land','high'])
+        result[key]=result[key]*mix+(other[key]||0)*(1-mix);
+      result.brace=(.25+.75*other.land)*(1-(other.high||0))*(1-mix);
+    }
+    return result;
   }
 
   // The ball controller touches on alternate half-turns of p.step. During
@@ -475,7 +509,9 @@
     const load=contact||cheer||tossing?0:clamp(pose.load||0);
     const tackle=clamp((p.tackle||0)/.34);
     const lunge=Math.sin(tackle*Math.PI)**2;
-    const dive=gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
+    const gloves=eleven&&gk&&!p.feetOnly&&pose.gloves;
+    const dive=gloves?(gloves.age!=null?gloves.weight:Math.max(pose.dive||0,gloves.weight)):
+      gk&&ball&&!p.feetOnly?(contact?clamp((.48-(p.saveAge||0))/.26):clamp(pose.dive||0)):0;
     // Show the short adjustment steps too. Keep phase tied to ground
     // travel and settle into the same low stance used for the first touch.
     const meet=gk?0:Math.max(trap,smooth(pose.receive||0)*(1-.65*speed));
@@ -562,7 +598,7 @@
     // Preserve its real offset including balls that pass at knee height.
     const diveSide=bx<0?-1:bx>0?1:home;
     const settle=contact&&t?Math.sin(Math.PI*clamp((pose.age||0)/.26)):0;
-    const save=eleven&&dive&&ball?
+    const save=gloves&&dive?glovePose(gloves,pose,home,bx,by,height,p):eleven&&dive&&ball?
       contact?savePose(bx,by,height):divePose(bx,by,height,p,home,pose):null;
     if(save){
       const reach=save.target;
@@ -571,7 +607,11 @@
         // Interpolating the two endpoints alone collapses the torso when
         // it turns from upright to facing down the screen.
         const tilt=Math.atan2(neck.x-hip.x,hip.y-neck.y);
-        const x=save.neck.x-save.hip.x,y=save.hip.y-save.neck.y;
+        const y=save.hip.y-save.neck.y;
+        // When diving down-screen from a high catch the shoulders pass
+        // directly over the hips in projection. Keep the chest on the
+        // pitch side instead of flipping the torso through a half-turn.
+        const x=home*Math.max(home*(save.neck.x-save.hip.x),11*smooth((20-y)/15));
         const angle=Math.atan2(x,y)-tilt;
         const twist=tilt+dive*Math.atan2(Math.sin(angle),Math.cos(angle));
         const span=22+(clamp(Math.hypot(x,y),16,24)-22)*dive;
@@ -695,7 +735,7 @@
         const bend=back?4:9;
         knee=offset(mid(ha,ankle),-(1-dive)*dx*3-save.uy*side*bend*dive,
           -2+save.ux*side*bend*dive);
-      }else if(dive&&ball){
+      }else if(dive&&(ball||save)){
         heelHeight=lift*(1-dive)+dive*(save?.jump||3);
         const back=side*dx<0;
         const legDir=back?-diveSide:diveSide;
@@ -818,7 +858,7 @@
         const forearm=project(16*Math.sin(angle),side*6,55+16*Math.cos(angle));
         const joint=project(8*Math.sin(angle)+4,side*11,53+9*Math.cos(angle));
         elbow=mid(joint,elbow,drop);wrist=mid(forearm,wrist,drop);fist=mid(target,fist,drop);
-      }else if(dive&&ball){
+      }else if(dive&&(ball||save)){
         const from={x:shoulder.x,y:shoulder.y};
         const x=save?.target?.x??bx,y=save?.target?.y??by;
         const dist=Math.hypot(x-from.x,y-from.y)||1;
@@ -832,9 +872,9 @@
         // the arms to where a fast shot was several frames ago.
         const planted=save?.target?offset(from,ax*7-ay*side*8,ay*7+ax*side*8+3):offset(from,-2,17);
         const stretch=mid(from,touch,Math.min(1,24/(reach||1)));
-        const end=brace?mid(stretch,planted,save?.target ? (.25+.75*save.land)*(1-(save.high||0)) : 1):
+        const end=brace?mid(stretch,planted,save?.brace??(save?.target ? (.25+.75*save.land)*(1-(save.high||0)) : 1)):
           contact&&!eleven?touch:stretch;
-        fist=mid(fist,end,dive);
+        fist=mid(fist,end,Math.max(dive,save?.grip||0));
         wrist=mid(fist,from,clamp(3.7/(Math.hypot(fist.x-from.x,fist.y-from.y)||1)));
         if(save){
           const x=wrist.x-from.x,y=wrist.y-from.y,len=Math.hypot(x,y)||1;
