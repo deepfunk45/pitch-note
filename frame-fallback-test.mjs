@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 globalThis.window=globalThis;
 Math.random=()=>.371;
-globalThis.localStorage={getItem:()=>null,setItem(){}};
+const store=new Map();
+globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 for(const n of ['soccer','squad','match-roles','match-board','five-ai','referee','ball-physics','impact',
   'ball-control','body-physics','net-physics','five','match','five-screen'])await import('./'+n+'.js');
 class Element{
@@ -30,7 +31,7 @@ Object.assign(globalThis,{
   cancelAnimationFrame(i){if(i===raf?.id)raf=null},
   setTimeout(f,ms){assert(!timer,'only one timer');timer={f,due:now+ms,id:++id};return id},
   clearTimeout(i){if(i===timer?.id)timer=null},
-  matchMedia:()=>({matches:false,addEventListener(){}}),practice:{isKid:()=>false},
+  matchMedia:()=>({matches:false,addEventListener(){}}),practice:{isKid:()=>false,today:()=>20820},
   Playbook:{read:()=>({sound:false}),drills:Array(10).fill({title:['test']})},PlayPad:{label:()=>''},
   Broadcast:{bind(){},options:()=>'',view:()=>'follow'},
   MatchReplay:{recorder:()=>({tick(){steps++}})},FullTime:{stats:()=>[],start(){ends++;return {}}},
@@ -131,4 +132,7 @@ root.querySelector('dialog').click({target:{closest(){return this},dataset:{five
 render(16);near(sum(),half);wait(500);assert(timer);
 start('small');wait(300);phase='end';wait(200);
 assert.equal(ends,1);assert(!timer&&!raf);dispose();
+const result=FiveScreen.settings(false);
+assert.equal(result.history.length,1);assert.equal(result.history[0].day,20820);
+assert.equal(result.history[0].size,5);assert.equal(result.record.reduce((n,x)=>n+x,0),1);
 console.log('✓ Foreground match fallback, 1 Hz delivery, recovery, stale stamps, heavy work, pause, blur and cleanup');

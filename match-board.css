@@ -64,7 +64,7 @@
 .xi-match .five-strip strong,.xi-match .five-strip span{white-space:nowrap}
 .xi-match .five-strip span{grid-area:1/4;justify-self:end}
 .xi-cue{font-style:normal;color:#bed6f5;font-weight:600;justify-self:center}
-.xi-match [data-board]{grid-area:1/5;gap:5px;border-radius:8px;border:1px solid #ccdcfa56;background:#274269;padding:0 10px;min-height:34px;color:white;white-space:nowrap}
+.xi-match :where(.five-strip)>[data-board]{grid-area:1/5;gap:5px;border-radius:8px;border:1px solid #ccdcfa56;background:#274269;padding:0 10px;min-height:34px;color:white;white-space:nowrap}
 .xi-match .five-strip :is(.xi-active,strong,span,.xi-cue){min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .xi-modal{width:min(92vw,550px);color:#102044}
 .xi-inspect{padding:14px 18px 10px}
@@ -109,14 +109,14 @@
   .five-lineup .xi-detail p{font-size:13px}
   .xi-match .five-strip{font-size:12px;gap:6px}
   .xi-match .five-strip .xi-cue{display:none}
-  .xi-match [data-board]{min-height:31px;padding:0 6px}
+  .xi-match :where(.five-strip)>[data-board]{min-height:31px;padding:0 6px}
   .xi-tally{order:3;width:100%;text-align:center}
 }
 @media(max-width:539px){
   .xi-match .five-strip{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 6px;padding-inline:0}
   .xi-match .five-strip span{grid-area:2/2;justify-self:end}
   .xi-match .five-strip .xi-cue{grid-area:2/1/3/3;display:block;justify-self:start;max-width:58%}
-  .xi-match [data-board]{grid-area:1/3/3/4;min-height:40px}
+  .xi-match :where(.five-strip)>[data-board]{grid-area:1/3/3/4;min-height:40px}
   .xi-match .five-strip strong{max-width:27vw}
   .xi-match .five-strip span{max-width:32vw}
   .xi-match .five-strip .xi-active{font-size:clamp(11px,3.25vw,14px)}
@@ -125,7 +125,7 @@
 @media(max-width:370px){
   .xi-switch button{font-size:12px;padding-inline:8px}
   .xi-field{padding-inline:8px}
-  .xi-match [data-board] svg{display:none}
+  .xi-match :where(.five-strip)>[data-board] svg{display:none}
   .xi-views{font-size:11px}
 }
 @media (min-width:650px) and (orientation:landscape){
@@ -135,7 +135,7 @@
 }
 @media(max-height:500px) and (orientation:landscape){
   .xi-match .five-strip{font-size:12px;line-height:1.2}
-  .xi-match [data-board]{min-height:26px}
+  .xi-match :where(.five-strip)>[data-board]{min-height:26px}
   .xi-inspect-head button{min-height:34px}
   .xi-inspect{padding:8px 12px}
   .xi-views{margin-block:4px}

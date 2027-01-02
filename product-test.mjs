@@ -19,7 +19,7 @@ function hub(view,c,profile=state){
   const html=main.innerHTML;
   assert(!html.includes('undefined'),view+' '+c);
   if(kid)assert.doesNotMatch(html,/\p{Script=Han}/u);
-  if(view==='home')assert.deepEqual(links(html),['#match/'+c+'/quick','#match/'+c,'#study/'+c,'#games/'+c]);
+  if(view==='home')assert.deepEqual(links(html),['#match/'+c+'/quick','#match/'+c,'#games/'+c,'#study/'+c]);
   if(view==='study')assert.doesNotMatch(html,/#(games|play|match)\/|data-act="shirts"/);
   if(view==='games')assert.doesNotMatch(html,/#(study|learn|quiz|terms|saved)\//);
   return html;
@@ -186,7 +186,7 @@ assert.equal(B.lessonFor('advanced',7),'intro/3');
       location.hash='#'+route;
       handlers.hashchange();
       const nav=querySelector('#nav').innerHTML;
-      assert.deepEqual(links(nav),['#home/'+c,'#study/'+c,'#games/'+c]);
+      assert.deepEqual(links(nav),['#home/'+c,'#games/'+c,'#study/'+c,'#records/'+c]);
       assert.deepEqual(current(nav),['#'+section+'/'+c]);
       if(section==='study')assert(links(querySelector('#main').innerHTML).includes('#learn/'+c+'/'+frame));
     }

@@ -15,7 +15,13 @@ window.Shirts=(()=>{
     cf:['ゴール前で味方のパスに合わせる。','ゴールの まえで シュート！'],
     rw:['右からゴール前へパスを送る。','みぎから パスを おくろう。']
   };
-  const uniform='<svg viewBox="0 0 48 44" aria-hidden="true"><path d="M16 3Q24 9 32 3L41 7 47 18 39 23 36 19V41H12V19L9 23 1 18 7 7Z" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path fill="#fff" d="M15 4Q24 8 33 4Q24 17 15 4ZM13 36H35V40H13Z"/><path fill="#ff4054" d="M13 36H35V38H13ZM3 16 5 13 12 17 10 20ZM45 16 43 13 36 17 38 20Z"/></svg>';
+  const uniform=`<svg viewBox="0 0 60 54" aria-hidden="true">
+    <path d="M20 3Q30 9 40 3L51 7 59 20 48 27 45 23 46 51Q30 53 14 51L15 23 12 27 1 20 9 7Z" fill="currentColor" stroke="#e7faff" stroke-width="1.4" stroke-linejoin="round"/>
+    <path fill="#001354" opacity=".24" d="M14 13L17 27 20 38 16 49H43L33 47 46 40 46 51H14L15 23 10 24ZM43 12L50 16 45 23 42 39Z"/>
+    <path fill="#85efff" opacity=".44" d="M9 8L20 4 25 11 15 8 4 18ZM42 4L50 8 57 19 47 10 37 8ZM16 26L18 44 24 42 17 47Z"/>
+    <path fill="#ff334e" d="M18 4Q30 10 42 4L39 8Q30 15 21 8ZM3 16L14 23 12 26 1 19ZM46 23L57 16 59 19 48 26Z"/>
+    <path fill="#fff" d="M19 3Q30 8 41 3L39 6Q30 11 21 6ZM2 18L13 25 12 27 1 20ZM47 25L58 18 59 20 48 27ZM15 48Q30 50 45 48V50Q30 52 15 50Z"/>
+  </svg>`;
   const grass='<svg viewBox="0 0 500 320" preserveAspectRatio="none" aria-hidden="true"><g stroke="#ffffff96" fill="none" stroke-width="2"><path d="M19 10H481V310H19ZM250 10V310M19 72H92V248H19M481 72H408V248H481M19 122H48V198H19M481 122H452V198H481M19 133H5V187H19M481 133H495V187H481"/><circle cx="250" cy="160" r="44"/><circle cx="250" cy="160" r="3" fill="#fff"/><path d="M92 124Q132 160 92 196M408 124Q368 160 408 196"/></g></svg>';
   const swap='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7H21L16 2M21 17H3L8 22"/></svg>';
   const play='<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1v14l12-7Z"/></svg>';
@@ -133,5 +139,5 @@ window.Shirts=(()=>{
     dialog.showModal();
     dialog.scrollTop=0;
   }
-  return {open};
+  return {open,uniform};
 })();

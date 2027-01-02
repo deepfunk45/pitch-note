@@ -8,7 +8,7 @@ for(const n of ['soccer','squad','five-ai','referee','ball-physics','impact','ba
 const F=Five,members=Object.values(Squad.lineup(false)),count=48;
 const spread=process.argv.includes('--spread');
 const level=process.argv.includes('--hard')?2:1;
-const totals={level,matches:count,shooters:{},firstTouches:{},parryResults:{},withShot:0,goals:0,conceded:0};
+const totals={level,matches:count,shooters:{},lastPasses:{},firstTouches:{},parryResults:{},withShot:0,goals:0,conceded:0};
 function add(map,key){map[key]=(map[key]||0)+1}
 for(let i=0;i<count;i++){
   const wait=.75+(spread?((i*17)%count)*.575/(count-1):(i%6)*.115);
@@ -27,6 +27,7 @@ for(let i=0;i<count;i++){
         if(F.kick(s,hint?.kind||'pass',0)&&s.half===1&&!first&&s.flight?.kind==='shot'){
           first=true;
           add(totals.shooters,player.num);
+          add(totals.lastPasses,(s.previousPass?.num??'none')+' → '+player.num);
           // Follow the same initial shot without consuming a random
           // number or moving the live match. Record its first contact.
           const test=structuredClone({...s,random:null});
@@ -51,4 +52,9 @@ for(let i=0;i<count;i++){
   totals.withShot+=+(s.stats[0].shots>0);
   totals.goals+=s.score[0];totals.conceded+=s.score[1];
 }
+const sum=map=>Object.values(map).reduce((n,v)=>n+v,0);
+assert.equal(sum(totals.firstTouches),count);
+assert.equal(sum(totals.shooters)+(totals.firstTouches.noAttempt||0),count);
+assert.equal(sum(totals.lastPasses),sum(totals.shooters));
+assert.equal(sum(totals.parryResults),totals.firstTouches.parry||0);
 console.log(spread?'48 hold timings':'6 hold timings',totals);

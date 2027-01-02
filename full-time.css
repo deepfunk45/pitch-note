@@ -7,7 +7,7 @@ dialog.five-panel.ft-screen{
   color:#fafcff;background:transparent;border:0;border-radius:0;overflow:auto;
   font-variant-numeric:tabular-nums;line-height:1.4;isolation:isolate
 }
-dialog.ft-screen.ft-win{--accent:#cdff47}
+dialog.ft-screen.ft-win{--accent:#66ffd4}
 dialog.ft-screen.ft-loss{--accent:#ffc6a2}
 dialog.ft-screen::backdrop{background:transparent}
 .ft-screen [hidden]{display:none!important}
@@ -171,7 +171,10 @@ dialog.ft-screen::backdrop{background:transparent}
 .ft-stats u{background:var(--home);width:var(--share);animation:ft-fill .65s .36s both;transform-origin:right}
 .ft-stats i:last-of-type u{background:var(--away);transform-origin:left}
 .ft-columns .ft-notes{animation-delay:.24s}
-.ft-notes ol{list-style:none;margin:0;padding:0;max-height:clamp(96px,17dvh,185px);overflow:auto;scrollbar-width:thin}
+.ft-count{border-radius:5px;background:#224777;color:white;font:700 .9em Arial,sans-serif;padding:3px 6px}
+.ft-notes ol{list-style:none;margin:0;padding:0;max-height:138px;overflow:auto;scrollbar-width:thin;scroll-snap-type:y proximity}
+.ft-notes li{scroll-snap-align:start}
+@media(min-height:950px){.ft-notes ol{max-height:184px}}
 .ft-notes li>div,.ft-notes li,.ft-notes>p{display:flex;align-items:center;gap:11px;font-size:14px;line-height:1.9}
 .ft-notes>p,.ft-notes time{color:#c4d5ed}
 .ft-notes time{font-weight:750;white-space:nowrap}
@@ -376,9 +379,9 @@ dialog.ft-half[open]::backdrop{animation:ft-in .45s both}
   .ft-notes h3{justify-content:flex-start}
   .ft-rows>div{min-height:clamp(21px,6.1dvh,31px);font-size:12px;gap:3px}
   .ft-rows span{font-size:11px}
-  .ft-notes ol{max-height:clamp(36px,13dvh,84px)}
+  .ft-notes ol{max-height:76px}
   .ft-notes li,.ft-notes>p{font-size:12px;line-height:1.55}
-  .ft-notes [data-ft-watch]{padding:3px 5px;min-height:34px}
+  .ft-notes [data-ft-watch]{padding:3px 5px;min-height:36px}
   .ft-tip{font-size:12px;margin-top:5px;padding-top:5px;line-height:1.4}
   .ft-tip p{margin-top:2px}
   .ft-tip a{margin-top:0;min-height:31px;font-size:12px}
@@ -391,7 +394,7 @@ dialog.ft-half[open]::backdrop{animation:ft-in .45s both}
 @media(max-height:380px) and (min-width:540px){
   .ft-columns{margin:9px 0 5px}
   .ft-rows>div{min-height:20px}
-  .ft-notes ol{max-height:36px}
+  .ft-notes ol{max-height:76px}
   .ft-tip{font-size:11.5px}
 }
 

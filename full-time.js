@@ -93,7 +93,7 @@ window.FullTime=(()=>{
     }else if(ahead&&!ahead.own){
       note=player(ahead)+txt('のゴールで勝ち越し','が きめて リード！');
     }else note=txt('オウンゴールで勝ち越し','オウンゴールで リード');
-    return {rows,note};
+    return {rows,note,count:items.length};
   }
   function wakeMenu(){
     if(window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('pitch-menu-ready'));
@@ -123,7 +123,8 @@ window.FullTime=(()=>{
       '<div class="ft-columns"><section class="ft-stats"><div class="ft-tabs" role="group" aria-label="'+format+txt('の振り返り','の ふりかえり')+'">'+
       matchView('stats',txt('試合データ','きろく'),'field')+matchView('map',txt('シュート位置','シュートの ばしょ'),'shoot')+
       '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+'</section>'+
-      '<section class="ft-notes"><h3>'+icon('football',18)+txt('ハイライト','みどころ')+'</h3>'+
+      '<section class="ft-notes"><h3>'+icon('football',18)+txt('ハイライト','みどころ')+
+      (story.count?'<span class="ft-count">'+story.count+'</span>':'')+'</h3>'+
       (story.rows?'<ol>'+story.rows+'</ol>':'<p>'+txt('ゴールやセーブの映像はありません','みられる ばめんは なかったよ')+'</p>')+
       '<div class="ft-tip"><b>'+txt('次のプレーに向けて','つぎの ヒント')+'</b><p>'+tip+'</p>'+training+'</div></section></div>'+
       '<div class="ft-actions">'+gamesLink+'<button data-five="lobby">'+txt('編成に戻る','チームへ')+'</button>'+

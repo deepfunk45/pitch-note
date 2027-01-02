@@ -25,6 +25,7 @@ window.PadUI=(()=>{
   let indicator,session;
   function status(info=P.inspect()){
     const connected=!!info.device;
+    document.querySelector('#pad-shortcut')?.classList.toggle('online',connected);
     if(indicator?.isConnected){
       indicator.classList.toggle('online',connected);
       put(indicator.querySelector('small'),stateText(info));
@@ -46,8 +47,8 @@ window.PadUI=(()=>{
   setInterval(()=>{
     if(document.hidden)return;
     const info=P.inspect();
-    if(session||indicator?.isConnected)status(info);
-    if(info.device&&(!session||document.querySelector('dialog[open]'))){
+    status(info);
+    if(info.device&&(!session||document.querySelector('dialog[open],.pause-layer:not([hidden])'))){
       window.dispatchEvent?.(new Event('pitch-menu-ready'));
     }
   },350);
@@ -59,10 +60,68 @@ window.PadUI=(()=>{
     indicator.dataset.padSettings='';
     indicator.innerHTML=icon('controller',21)+'コントローラー<small role="status"></small>';
     if(heading)heading.append(indicator);
-    else main.querySelector('.five-go').before(indicator);
+    else main.querySelector('[data-config-pad]').append(indicator);
     status();
   }
 
+  // The light test uses physical positions. Only mapped browsers guarantee them.
+  function diagram(){
+    const keys=[[198,86],[219,65],[177,65],[198,44],[62,23],[198,23],[68,9],[192,9],[107,58],[153,58],[91,100],[169,100]];
+    return `<div class="pad-visual" aria-hidden="true">
+      <svg viewBox="0 0 260 148" fill="none" stroke="#92b6eb" stroke-width="1.7">
+        <path d="M46 34Q60 25 92 33H168Q201 25 214 34Q237 49 243 114C245 144 226 147 209 127L187 106Q173 124 153 110H107Q87 124 73 106L51 127C34 147 15 144 17 114Q23 49 46 34Z" fill="#123159"/>
+        <path d="M25 100Q42 58 73 100M187 100Q218 58 235 100M114 46H146V70H114Z" opacity=".45"/>
+        <path d="M54 44H70V57H83V73H70V86H54V73H41V57H54Z" stroke-linejoin="round" fill="#071731"/>
+        <circle cx="91" cy="100" r="18" fill="#163b67"/><circle cx="169" cy="100" r="18" fill="#163b67"/>
+        ${keys.map(([x,y],i)=>`<g data-physical="${i}" transform="translate(${x} ${y})">
+          ${i>=4&&i<8?`<rect x="-19" y="-6" width="38" height="12" rx="5"/>`:`<circle r="${i<4?10:i<10?4:13}"/>`}
+          <text y=".34em" stroke="none" text-anchor="middle"></text></g>`).join('')}
+      </svg>
+    </div>`;
+  }
+  // Moving the stick deliberately enters menu navigation. While at rest all
+  // buttons can be tested without changing a binding or closing the dialog.
+  function controls(){
+    let active=false,direction='',repeat=0;
+    const pad=P();
+    const ordinary='select:enabled,summary,[data-hide],.pad-foot button';
+    function targets(){return [...dialog.querySelectorAll(ordinary)].filter(node=>node.getClientRects().length)}
+    function focus(node){
+      node.focus({preventScroll:true});
+      node.scrollIntoView({block:'nearest'});
+    }
+    dialog.onpointerdown=()=>{active=false};
+    return ms=>{
+      const g=pad.poll();
+      if(!g.connected){if(!P.inspect().device)active=false;direction='';return}
+      if(g.down.includes('pause')){dialog.close();return}
+      const dir=Math.abs(g.y)>.6?(g.y<0?'up':'down'):Math.abs(g.x)>.6?(g.x<0?'left':'right'):'';
+      const el=document.activeElement;
+      if(active){
+        if(g.down.includes('loft')){dialog.close();return}
+        if(g.down.includes('pass')&&el?.matches(ordinary)){
+          if(el.tagName==='SELECT'){
+            const list=targets();
+            focus(list[Math.min(list.indexOf(el)+1,list.length-1)]);
+          }else el.click();
+          return;
+        }
+      }
+      if(dir&&(dir!==direction||ms>=repeat)){
+        const list=targets(),index=list.indexOf(el);
+        if(!active||index<0||dir==='up'||dir==='down'){
+          const first=dir==='up'?list.length-1:0;
+          const target=!active||index<0?first:(index+(dir==='up'?-1:1)+list.length)%list.length;
+          active=true;focus(list[target]);
+        }else if(el.tagName==='SELECT'&&dir!==direction){
+          el.selectedIndex=(el.selectedIndex+(dir==='left'?-1:1)+el.length)%el.length;
+          el.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        repeat=ms+(dir===direction?155:410);
+      }
+      direction=dir;
+    };
+  }
   function settings(){
     if(dialog.open)return;
     const $=q=>dialog.querySelector(q);
@@ -70,8 +129,8 @@ window.PadUI=(()=>{
       '<span>'+names[a][+kid()]+'</span><select data-bind="'+a+'"></select></label>';
     dialog.innerHTML='<div class="pad-head"><h2 id="pad-title">'+icon('controller',24)+'コントローラー</h2>'+
       '<button type="button" class="ctl" data-pad-close aria-label="'+txt('閉じる','とじる')+'">'+icon('close')+'</button></div>'+
-      '<div class="pad-body"><div class="pad-status"><b role="status"></b><output></output></div>'+
-      '<p class="pad-note"></p>'+
+      '<div class="pad-body"><div class="pad-device">'+diagram()+'<div class="pad-status"><b role="status"></b><output></output></div>'+
+      '<p class="pad-note"></p></div>'+
       '<label class="pad-pref">'+txt('ボタンの表記','ボタンの なまえ')+'<select data-labels>'+
         '<option value="auto">'+txt('自動','おまかせ')+'</option><option value="ps">PS5</option><option value="switch">Switch 2</option></select></label>'+
       '<div class="pad-maps">'+P.actions.slice(0,6).map(row).join('')+'</div>'+
@@ -84,6 +143,7 @@ window.PadUI=(()=>{
         'Safariで ホームがめんに ついかして、アイコンから ひらこう。よこむきに すると おおきく なるよ。')+'</p></details></div>'+
       '<div class="pad-foot"><button type="button" data-pad-reset>'+txt('初期配置に戻す','もとに もどす')+'</button>'+
       '<span role="status"></span><button type="button" class="primary" data-pad-close>'+txt('完了','おわる')+'</button></div>';
+    const navigate=controls(),face=$('.pad-visual'),keys=[...face.querySelectorAll('[data-physical]')];
     const selectors=[...dialog.querySelectorAll('[data-bind]')];
     const labels=$('[data-labels]'),hide=$('[data-hide]'),output=$('output'),note=$('.pad-note');
     labels.value=P.prefs.labels;hide.checked=P.prefs.autoHide;
@@ -92,7 +152,7 @@ window.PadUI=(()=>{
     function refresh(){
       const info=P.inspect(),{device,type,map}=info;
       const count=type==='standard'?12:Math.min(64,Math.max(10,device.buttons.length));
-      const next=[info.state,info.labels,info.family,type,count].join('/');
+      const next=[info.state,info.labels,info.family,type,count,map.pause].join('/');
       if(next!==signature){
         signature=next;
         $('.pad-status').classList.toggle('online',!!device);
@@ -100,6 +160,13 @@ window.PadUI=(()=>{
         put(note,!device?txt('端末と接続したら、ボタンを一度押して離してください。','つないだら ボタンを おして はなそう。'):
           type!=='standard'?txt('標準外の配置です。実際に押して表示された番号を選んでください。','ボタンを おして でた ばんごうを えらぼう。'):
           txt('ボタンを押すと、割り当てた操作が光ります。','ボタンを おすと ひかるよ。'));
+        face.hidden=type!=='standard';
+        for(const [i,key] of keys.entries()){
+          const label=P.button(i,info);
+          put(key.querySelector('text'),i===8||i===9?'':label.replace(' / ','/'));
+        }
+        if(device)put(note,txt('上下で選び、左右で変更。','うえと したで えらぼう。よこで かえるよ。')+
+          P.label('pause')+txt(' で閉じる。',' で とじるよ。'));
         labels.disabled=type!=='standard';
         const options=Array.from({length:count},(_,i)=>
           '<option value="'+i+'">'+P.button(i,info)+'</option>').join('');
@@ -112,6 +179,7 @@ window.PadUI=(()=>{
       if(device)for(let i=0;i<count;i++){
         if(P.pressed(device,i,.3))active.push(i);
       }
+      if(!face.hidden)for(const [i,key] of keys.entries())key.classList.toggle('key-on',active.includes(i));
       put(output,active.map(i=>P.button(i,info)).join(' + '));
       for(const el of selectors)el.parentNode.classList.toggle('pad-lit',active.includes(+el.value));
     }
@@ -130,9 +198,9 @@ window.PadUI=(()=>{
       if(e.target.closest('[data-pad-close]'))dialog.close();
       else if(e.target.closest('[data-pad-reset]'))update(P.resetLayout(P.inspect().type));
     };
-    function frame(){
+    function frame(ms){
       if(!dialog.open)return;
-      refresh();raf=requestAnimationFrame(frame);
+      navigate(ms);refresh();raf=requestAnimationFrame(frame);
     }
     dialog.onclose=()=>cancelAnimationFrame(raf);
     refresh();dialog.showModal();dialog.scrollTop=0;frame();

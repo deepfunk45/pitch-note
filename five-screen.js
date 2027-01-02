@@ -14,7 +14,9 @@ window.FiveScreen=(()=>{
     const n=data?.nums;
     if(Array.isArray(n)&&n.length===5&&new Set(n).size===5&&n.every((num,i)=>Q.byNum.get(num)?.pos===positions[i]))nums=n;
     const tally=a=>[0,1,2].map(i=>Number.isSafeInteger(a?.[i])&&a[i]>=0?a[i]:0);
-    return {nums,passFirst:mode==='pass'||data?.passFirst===1?1:0,
+    const history=Array.isArray(data?.history)?data.history.filter(row=>row&&[5,11].includes(row.size)&&
+      [0,1,2].includes(row.level)&&['home','away','shots','day'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0&&row[k]<=100000)).slice(0,10):[];
+    return {nums,history,lastSize:data?.lastSize===5?5:11,passFirst:mode==='pass'||data?.passFirst===1?1:0,
       level:mode!=='easy'&&[0,1,2].includes(data?.level)?data.level:0,
       tempo:F.tempos.includes(data?.tempo)?data.tempo:1.25,
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
@@ -51,11 +53,18 @@ window.FiveScreen=(()=>{
         <defs><clipPath id="radar-bounds">${rect}</clipPath></defs>
         <polygon data-camera fill="#ffffff25" stroke="#ffffffbc" stroke-width="6" clip-path="url(#radar-bounds)"/>`;
     }
-    return '<svg class="five-radar" viewBox="30 32 940 624" role="img" aria-label="'+(kid?'みんなの ばしょ':'両チームの位置')+'">'+
-      '<g fill="none" stroke="#c6daed8f" stroke-width="8">'+lines+'</g>'+
-      s.players.map(q=>'<circle r="'+(xi?18:q.gk?23:26)+'" fill="'+(q.team?'#ff8643':'#479aff')+'" stroke="#0b1b32" stroke-width="5" data-player />').join('')+
+    const top=xi?g.goalTop:292,bottom=xi?g.goalBottom:396;
+    const nets=`<path d="M85 ${top}H62V${bottom}H85M915 ${top}H938V${bottom}H915" stroke="#f0faff" stroke-width="9"/>`;
+    return '<svg class="five-radar" viewBox="30 32 940 624" role="img" aria-label="'+
+      (kid?'まるが なかま、しかくが あいて':'両チームの位置。丸が味方、四角が相手')+'">'+
+      '<g fill="none" stroke="#c6daed91" stroke-width="8">'+lines+nets+'</g>'+
+      s.players.map(q=>{
+        const r=xi?19:q.gk?24:26;
+        return q.team?`<rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="6" fill="#ff984d" stroke="#26190f" stroke-width="5" data-player />`:
+          `<circle r="${r}" fill="#419aff" stroke="#b9e6ff" stroke-width="5" data-player />`;
+      }).join('')+
       (xi?'<circle data-next-switch r="30" fill="none" stroke="#91ecff" stroke-width="9" stroke-dasharray="30 17" visibility="hidden"/>':'')+
-      '<circle data-user r="'+(xi?32:42)+'" fill="none" stroke="#ffe656" stroke-width="11"/><circle data-ball r="'+(xi?14:18)+'" fill="white" stroke="#142945" stroke-width="5"/></svg>';
+      '<circle data-user r="'+(xi?32:42)+'" fill="none" stroke="#ffe656" stroke-width="11"/><circle data-ball r="'+(xi?17:20)+'" fill="white" stroke="#142945" stroke-width="5"/></svg>';
   }
   function trackRadar(map,s,lens){
     const camera=map.querySelector('[data-camera]'),next=map.querySelector('[data-next-switch]');
@@ -65,7 +74,11 @@ window.FiveScreen=(()=>{
     return ms=>{
       if(ms-previous<65&&ms>=previous)return;
       previous=ms;
-      dots.forEach((dot,i)=>move(dot,s.players[i]));
+      dots.forEach((dot,i)=>{
+        const q=s.players[i];
+        if(q.team)dot.setAttribute('transform',`translate(${Math.round(q.x)} ${Math.round(q.y)})`);
+        else move(dot,q);
+      });
       move(active,s.user);move(ball,s.ball);
       if(next){
         const q=s.phase==='play'&&!s.setPiece&&F.nextDefender(s);
@@ -136,7 +149,7 @@ window.FiveScreen=(()=>{
     const listeners=new AbortController();
     window.Broadcast.bind(main,kid,listeners.signal);
     const B=window.MatchBoard,R=window.MatchRoles;
-    let matchOff,slot=0,eleven=mode!=='small';
+    let matchOff,slot=0,eleven=mode==='quick'?cfg.lastSize===11:mode!=='small';
     let selected=Q.slots.findIndex(d=>d.id===Q.preferred(kid));
     const format=()=>eleven?txt('11対11','11たい11'):txt('5対5','5たい5');
     const tempo=()=>choice('tempo',txt('試合速度','はやさ'),F.tempos,
@@ -272,18 +285,6 @@ window.FiveScreen=(()=>{
       const suffix=!eleven?'/small':cfg.passFirst?'/pass':mode==='easy'&&!cfg.level?'/easy':'';
       try{history.replaceState(null,'','#match/'+course+suffix)}catch{}
     }
-    // Keep tab and reading order in sync with the single-column layout.
-    // Move only the unfocused panel if the screen rotates during setup.
-    const narrow=window.matchMedia?.('(max-width:830px)');
-    function orderPanels(){
-      const row=main.querySelector?.('.five-lobby .five-lower');
-      if(!row?.children||row.children.length!==2)return;
-      const [first,second]=row.children;
-      if(first.classList.contains('five-config')===!!narrow?.matches)return;
-      if(second.contains(document.activeElement))row.append(first);
-      else row.prepend(second);
-    }
-    narrow?.addEventListener?.('change',orderPanels,{signal:listeners.signal});
     function lobby(){
       matchOff?.();matchOff=null;
       document.body.classList.remove('match-focus');
@@ -291,39 +292,68 @@ window.FiveScreen=(()=>{
       const title=format()+txt('の試合','の しあい');
       document.title=title+' ｜ PITCH NOTE';
       const heading=txt('試合の準備','しあいの じゅんび');
-      main.innerHTML='<div class="five-lobby"><div class="five-title"><h1>'+heading+'</h1>'+
-        '<div class="xi-switch" role="group" aria-label="'+txt('試合形式','にんずう')+'">'+
-        '<button data-size="11" aria-pressed="'+eleven+'">'+txt('11対11','11たい11')+'</button>'+
-        '<button data-size="5" aria-pressed="'+!eleven+'">'+txt('5対5','5たい5')+'</button></div></div>'+
-        '<div class="five-board"><div class="five-pair">'+(window.matchGround?.()||'')+'<div>'+badge(0)+'マリノス</div><em>VS</em><div>'+badge(1)+'ベイシティ'+'</div></div>'+
-        '<div class="five-lower"><section class="five-lineup">'+
-        '<h2>'+icon('field',20)+txt('スターティングメンバー','チーム')+'</h2>'+
-        (eleven?'<div data-diagram>'+B.board(kid,members(),selected)+'</div>'+
-          '<div class="xi-summary" data-role-summary aria-live="polite">'+roleSummary()+'</div>':
-          '<div class="five-pitch"><div class="five-picks">'+selection()+'</div></div>'+
-          '<p>'+txt('選手をタップして変更　·　GKは自動操作','タップで こうたい　キーパーは おまかせ')+'</p>')+'</section>'+
-        '<section class="five-config"><h2>'+icon('football',20)+txt('試合設定','しあいの せってい')+'</h2>'+choice('level',txt('相手の強さ','あいての つよさ'),[0,1,2],levels)+
-        '<div class="five-level-hint" role="status">'+levelHint()+'</div>'+
-        choice('seconds',txt('前半・後半の長さ','じかん'),lengths,lengths.map(n=>n+txt('秒','びょう')+' ×2'))+
-        (eleven?'<details class="set-options"><summary>'+txt('チーム戦術','さくせん')+
-          '<span data-summary="plans">'+planLabel()+'</span>'+icon('down',16)+'</summary>'+tactics()+'</details>':'')+
-        '<details class="set-options"><summary>'+txt('プレーと表示','あそびかたと がめん')+
-        '<span data-summary="play">'+playLabel()+'</span>'+icon('down',16)+'</summary>'+
-        choice('passFirst',txt('シュート条件','シュート'),[0,1],[txt('通常','ふつう'),txt('パス必須','パスしてから')])+
-        tempo()+(eleven?display():'')+'</details>'+window.Broadcast.options(kid,eleven)+
-        '<button class="five-go" data-five="go">'+icon('football',23)+'キックオフ'+icon('arrow',21)+'</button>'+
-        '<p>'+(eleven?'105 × 68 m　'+txt('右に攻撃。オフサイド・接触ファウルあり。','あおが きみ。みぎに せめよう！'):
-          txt('右に攻撃。オフサイド・ファウルなし。','みぎに せめよう！　あおが きみだよ。'))+'</p>'+
-        (eleven?'<div class="xi-try"><strong>'+txt('プレー練習','れんしゅう')+'</strong>'+
-          Object.entries(drills).map(([id,title])=>'<button data-try="'+id+'">'+icon(id==='corner'?'field':id==='loft'?'loft':'shoot',16)+title+'</button>').join('')+'</div>':'')+
-        '</section></div></div>'+
-        '<div class="five-links">'+gamesLink+'<span class="xi-tally">'+format()+'　'+txt(w+'勝 '+d+'分 '+l+'敗',w+'かち '+d+'わけ '+l+'まけ')+'</span><button type="button" data-five="help">'+icon('controller')+txt('試合の遊び方','あそびかた')+'</button></div></div>';
-      if(narrow?.matches)orderPanels();
+      const groups=[['base',txt('基本','きほん')],['team',txt('編成','チーム')]];
+      if(eleven)groups.push(['plans',txt('作戦','さくせん')]);
+      groups.push(['options',txt('操作','そうさ')]);
+      if(eleven)groups.push(['try',txt('練習','れんしゅう')]);
+      const tabs=groups.map(([key,label])=>`<button type="button" data-config="${key}" aria-pressed="${key==='base'}">${label}</button>`).join('');
+      const lineup=eleven?`<div data-diagram>${B.board(kid,members(),selected)}</div>
+          <div class="xi-summary" data-role-summary aria-live="polite">${roleSummary()}</div>`:
+          `<div class="five-pitch"><div class="five-picks">${selection()}</div></div>
+          <p>${txt('選手をタップして変更　·　GKは自動操作','タップで こうたい　キーパーは おまかせ')}</p>`;
+      const drillsPanel=eleven?`<div data-panel="try" class="xi-try"><strong>${txt('プレー練習','れんしゅう')}</strong>
+        ${Object.entries(drills).map(([id,title])=>`<button data-try="${id}">${icon(id==='corner'?'field':id==='loft'?'loft':'shoot',20)}${title}</button>`).join('')}
+        <p>${txt('選んだ場面から何度でも挑戦できます。戦績には残りません。','おすと はじまるよ。なんかいでも やってみよう！')}</p></div>`:'';
+      main.innerHTML=`<div class="five-lobby">
+        <div class="five-title"><h1>${heading}</h1>
+          <div class="xi-switch" role="group" aria-label="${txt('試合形式','にんずう')}">
+            <button data-size="11" aria-pressed="${eleven}">${txt('11対11','11たい11')}</button>
+            <button data-size="5" aria-pressed="${!eleven}">${txt('5対5','5たい5')}</button>
+          </div>
+        </div>
+        <div class="five-board">
+          <div class="five-pair"><div>${badge(0)}マリノス</div><em>VS</em><div>${badge(1)}ベイシティ</div></div>
+          <div class="five-lower" data-config-page="base">
+            <div class="config-nav" role="group" aria-label="${txt('設定メニュー','せってい')}">${tabs}</div>
+            <section class="five-lineup" aria-label="${txt('チーム編成','チーム')}">${lineup}</section>
+            <section class="five-config">
+              <div data-panel="base">
+                ${choice('level',txt('相手の強さ','あいての つよさ'),[0,1,2],levels)}
+                <div class="five-level-hint" role="status">${levelHint()}</div>
+                ${choice('seconds',txt('前半・後半の長さ','じかん'),lengths,lengths.map(n=>n+txt('秒','びょう')+' ×2'))}
+                ${tempo()}
+                <div class="setup-summary">${eleven?`<span data-summary="plans">${planLabel()}</span>`:''}
+                  <span data-summary="play">${playLabel()}</span></div>
+                <p>${eleven?txt('右に攻撃。オフサイド・接触ファウルあり。','あおが きみ。みぎに せめよう！'):
+                  txt('右に攻撃。オフサイド・ファウルなし。','みぎに せめよう！　あおが きみだよ。')}</p>
+              </div>
+              ${eleven?`<div data-panel="plans">${tactics()}</div>`:''}
+              <div data-panel="options">
+                ${window.Broadcast.options(kid,eleven)}${eleven?display():''}
+                ${choice('passFirst',txt('シュート条件','シュート'),[0,1],[txt('通常','ふつう'),txt('パス必須','パスしてから')])}
+                <div data-config-pad></div>
+              </div>
+              ${drillsPanel}
+            </section>
+            <div class="kick-dock">
+              <button class="five-go kick-primary" data-five="go">${icon('football',23)}キックオフ${icon('arrow',21)}</button>
+            </div>
+          </div>
+        </div>
+        <div class="five-links">${gamesLink}<span class="xi-tally">${format()}　${txt(w+'勝 '+d+'分 '+l+'敗',w+'かち '+d+'わけ '+l+'まけ')}</span>
+          <button type="button" data-five="help">${icon('help')}${txt('試合の遊び方','あそびかた')}</button>
+        </div></div>`;
       window.PadUI?.lobby(main,kid);
     }
     main.addEventListener('click',e=>{
       const b=e.target.closest('button');
       if(!b)return;
+      if(b.dataset.config){
+        const area=b.closest('.five-lower');
+        area.dataset.configPage=b.dataset.config;
+        for(const t of area.querySelectorAll('[data-config]'))t.setAttribute('aria-pressed',String(t===b));
+        return;
+      }
       if(b.dataset.size){
         eleven=b.dataset.size==='11';
         updateLobbyLink();
@@ -344,25 +374,23 @@ window.FiveScreen=(()=>{
         if(b.dataset.choice==='gamePlan')main.querySelector('[data-plan-hint]').textContent=planHint();
         if(b.dataset.choice==='defensePlan')main.querySelector('[data-defense-hint]').textContent=defenseHint();
         if(b.dataset.choice==='passFirst'||b.dataset.choice==='level')updateLobbyLink();
-        // Pause controls share the same listener, but have no disclosure.
-        const group=b.closest('.set-options');
-        const label=group?.querySelector?.('[data-summary]');
-        if(label)label.textContent=label.dataset.summary==='plans'?planLabel():playLabel();
+        for(const label of main.querySelectorAll?.('[data-summary]')||[])
+          label.textContent=label.dataset.summary==='plans'?planLabel():playLabel();
         for(const x of b.parentNode.children)x.setAttribute('aria-pressed',String(x===b));
       }
       if(eleven&&trial(b.dataset.try)){play(b.dataset.try);return}
-      if(b.dataset.five==='go'){if(mode==='easy'||mode==='pass')save();play()}
+      if(b.dataset.five==='go'){play()}
       if(b.dataset.five==='lobby'){
         if(trial(location.hash.split('/')[2]))updateLobbyLink();
-        lobby();main.querySelector('[data-five=go]').focus();
+        lobby();main.querySelector('[data-five=go]').focus({preventScroll:true});
       }
     },{signal:listeners.signal});
-    if(mode==='quick'){
-      // Consume the shortcut. A reload or a forward navigation should
-      // land on the team sheet, never start a new match by itself.
-      updateLobbyLink();
-      play();
-    }else if(trial(mode))play(mode);
+    const split=window.matchMedia?.('(min-width:851px), (min-width:560px) and (orientation:landscape) and (max-height:540px)');
+    split?.addEventListener?.('change',()=>{
+      if(split.matches)main.querySelector('[data-config-page="team"] [data-config="base"]')?.click();
+    },{signal:listeners.signal});
+    if(trial(mode))play(mode);
+    else if(mode==='quick'){updateLobbyLink();play()}
     else lobby();
     function play(drill){
       matchOff?.();
@@ -370,6 +398,13 @@ window.FiveScreen=(()=>{
       if(drill){
         document.title=drills[drill]+txt('の練習','の れんしゅう')+' ｜ PITCH NOTE';
         try{history.replaceState(null,'','#match/'+course+'/'+drill)}catch{}
+      }
+      if(!drill){
+        if(cfg.lastSize!==(eleven?11:5)||mode==='easy'||mode==='pass'){
+          cfg.lastSize=eleven?11:5;
+          save();
+        }
+        document.title=format()+txt('の試合','の しあい')+' ｜ PITCH NOTE';
       }
       const s=F.make(kid,cfg.level,drill?12:cfg.seconds,members(),Math.random()*4294967296);
       const replay=drill?null:window.MatchReplay.recorder(s);
@@ -385,8 +420,8 @@ window.FiveScreen=(()=>{
       const waitingForCross=()=>drill==='loft'&&!s.clock&&!s.flight&&!s.target&&!s.input.x&&!s.input.y;
       document.body.classList.add('match-focus');
       main.innerHTML='<div class="game-shell five-shell'+(eleven?' xi-match':'')+'"><div class="five-bar">'+
-        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="'+(bulletin?'off':'polite')+'"><span>'+
-        badge(0)+'マリノス</span><b></b><span>ベイシティ'+badge(1)+'</span></div>'+
+        '<div class="five-clock"><span></span><b></b></div><div class="five-score" aria-live="'+(bulletin?'off':'polite')+'"><span title="マリノス">'+
+        badge(0)+'マリノス</span><b></b><span title="ベイシティ">ベイシティ'+badge(1)+'</span></div>'+
         '<div class="five-tools">'+(eleven?'<button class="game-tool xi-camera" type="button" data-view></button>':'')+
         '<button class="game-tool" data-sound></button><button class="game-tool" data-pause aria-label="'+txt('一時停止','とめる')+'">'+icon('pause')+'</button></div></div>'+
         '<div class="five-strip"><strong></strong>'+
@@ -448,6 +483,7 @@ window.FiveScreen=(()=>{
       const words={lost:txt('ボールロスト','とられた！'),won:txt('奪い返した！','とった！'),save:'セーブ！',post:'ポスト！',
         deflect:txt('こぼれ球！','ボールを とろう！'),parry:txt('GKが弾いた！','キーパーが はじいた！'),block:txt('シュートブロック！','ブロック！'),
         bar:txt('クロスバー！','バー！'),line:eleven?'スローイン':'キックイン',goalKick:'ゴールキック',corner:'コーナーキック'};
+      let identity;
       const points=()=>s.score.join(' – ');
       const calls={
         offside:'オフサイド',doubleTouch:txt('キッカーの二度触り','おなじ こが 2かい さわった'),
@@ -480,7 +516,10 @@ window.FiveScreen=(()=>{
         update(time,added?'+'+clock(Math.floor(s.addedTime+1e-6)):
           clock(Math.ceil(Math.max(0,s.seconds*s.half-s.clock-1e-6))));
         update(half,drill?drills[drill]:s.half===1?txt('前半','ぜんはん'):txt('後半','こうはん'));
-        update(player,'▼ '+tag(s.user.member));
+        if(identity!==s.user){
+          identity=s.user;
+          update(player,tag(s.user.member));
+        }
         const g=window.PitchScale;
         const distance=eleven&&!drill&&s.phase==='play'&&!s.setPiece&&!opening()&&s.owner===s.user&&
           !needPass&&!advantage?Math.round(Math.hypot(g.right-s.ball.x,g.mid-s.ball.y)/g.unit):0;
@@ -488,7 +527,7 @@ window.FiveScreen=(()=>{
         if(eleven){
           const i=s.user.slot;
           update(active,R.code(i)+' '+R.name(i,kid));
-          active.style.color=R.color(i);
+          if(active.dataset.role!==String(i)){active.style.color=R.color(i);active.dataset.role=i}
           const sp=s.setPiece;
           const runner=!s.possession&&s.owner===s.user&&s.overlap?.runner;
           const ahead=runner&&runner!==s.owner&&s.overlap.target.x>runner.x+window.PitchScale.unit&&
@@ -604,6 +643,8 @@ window.FiveScreen=(()=>{
           // away before the last camera shot has finished.
           const result=s.score[0]===s.score[1]?1:s.score[0]>s.score[1]?0:2;
           const fresh=settings(kid);
+          cfg.history=[{size:eleven?11:5,level:cfg.level,home:s.score[0],away:s.score[1],
+            shots:s.stats[0].shots,day:window.practice.today()},...fresh.history.slice(0,9)];
           cfg.record=fresh.record;cfg.recordXI=fresh.recordXI;
           cfg[eleven?'recordXI':'record'][result]++;save();note('match',-1);
           Match.finalCrowd(rec,result);
@@ -612,28 +653,48 @@ window.FiveScreen=(()=>{
           return;
         }
         const title=halfTime?'ハーフタイム':txt('一時停止','おやすみ');
-        const row=([label,h,v])=>'<div><b>'+h+'</b><span>'+label+'</span><b>'+v+'</b></div>';
+        const row=([label,h,v,a,b])=>{
+          const share=a+b?Math.round(a/(a+b)*100):50;
+          return `<div><b>${h}</b><span>${label}</span><b>${v}</b>
+            <i style="--share:${share}%" ${a+b?'':'class="unplayed"'} aria-hidden="true"></i></div>`;
+        };
         const scorer=s.goals.filter(g=>!g.team).map(g=>g.own?'オウンゴール':tag(Q.byNum.get(g.num)));
+        const coaching=opposition(s);
+        const groups=[];
+        if(!drill)groups.push(['stats',txt('戦況','きろく'),`<div class="five-stats">${window.FullTime.stats(s,kid).map(row).join('')}</div>
+          ${scorer.length?'<div class="five-scorers">'+icon('football',16)+[...new Set(scorer)].map(name=>name+(scorer.filter(x=>x===name).length>1?' ×'+scorer.filter(x=>x===name).length:'')).join('　')+'</div>':''}
+          ${halfTime?`<p class="five-lesson">${tip}</p>`:''}`]);
+        if(!drill&&eleven)groups.push(['plan',txt('作戦','さくせん'),coaching+tactics()]);
+        groups.push(['display',txt('設定','せってい'),(drill?'':tempo())+
+          window.Broadcast.options(kid,eleven)+(eleven?display():'')+
+          '<button type="button" class="xi-coach" data-pad-settings>'+icon('controller',18)+txt('コントローラー設定','コントローラーの せってい')+'</button>']);
+        if(paused)groups.push(['help',txt('操作','そうさ'),'<div class="five-how">'+
+            (easy?'<p>'+txt('点線の先にいる味方をタップしてパス。守備は手を離すと自動で補助します。','てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+
+            '<p>'+txt('スティックか矢印キーで移動。長く押すほど強くキックします。','ひだりで うごく。みぎで キック！')+'</p>'+
+            '<p>'+txt('X パス　Z シュート　C スルー','なかまを タップで パス。ゴールを タップで シュート！')+'</p>'+
+            '<p>'+txt('守備は Z で待ち、X で寄せ、C で選手切替。','「ふさぐ」で まって「よせる」で とろう。「かえる」で ちかい こへ。')+'</p>'+
+            '<p>'+(eleven?txt('V で攻撃時は浮き球、守備時はタックル。味方の長押しでも浮き球。','「うかす」で とおくへ パス。タックルは ボールを ねらおう！'):txt('V で浮き球やクロス。','V で ボールを うかそう！'))+'</p>'+
+            (kid?'':'<p>Shift ダッシュ　P 一時停止</p>')+'</div>']);
+        const current=groups[0][0];
         modal.classList.remove('xi-modal');
         modal.classList.toggle('ft-half',halfTime);
-        modal.innerHTML='<div class="five-report"><h2 id="five-status">'+title+'</h2>'+
-          '<div class="five-result"><span>マリノス</span><b>'+points()+'</b><span>ベイシティ</span></div>'+
-          opposition(s)+
-          (!drill&&(paused||halfTime)?(eleven?tactics():'')+tempo():'')+
-          (paused?window.Broadcast.options(kid,eleven)+(eleven?display()+
-            '<button class="xi-coach" data-board>'+icon('field',18)+txt('配置と役割を見る','ならびと しごと')+'</button>':'')+'<div class="five-how">'+
-            '<button type="button" class="xi-coach" data-pad-settings>'+icon('controller',18)+txt('コントローラー設定','コントローラーの せってい')+'</button>'+
-            (easy?'<p>'+txt('相手を引きつけたら、点線の先の味方をタップ。守備は手を離すと自動で補助します。','あいてが きたら てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+
-            '<p>'+txt('左スティックか矢印キーで移動。押し続けると強く、離すとキック。','ひだりで うごく。みぎで キック！')+'</p>'+
-            '<p>'+txt('キーボード　X パス　Z シュート　C スルー','なかまを タップで パス。ゴールを タップで シュート！')+'</p>'+
-            '<p>'+txt('守備　Z 対応で待ち、X プレスで奪う。C で選手切替。','「ふさぐ」で まって「よせる」で とろう。「かえる」で ちかい こへ。')+'</p>'+
-            '<p>'+(eleven?txt('V で攻撃時は浮き球、守備時はタックル。味方の長押しでも浮き球。','「うかす」で とおくへ パス。タックルは ボールを ねらおう！'):txt('V で浮き球やクロス。','V で ボールを うかそう！'))+'</p>'+
-            (kid?'':'<p>Shift ダッシュ　P 一時停止</p>')+'</div>':
-          '<div class="five-stats">'+window.FullTime.stats(s,kid).map(row).join('')+'</div>'+
-          (scorer.length?'<div class="five-scorers">'+icon('football',16)+[...new Set(scorer)].map(name=>name+(scorer.filter(x=>x===name).length>1?' ×'+scorer.filter(x=>x===name).length:'')).join('　')+'</div>':'')+
-          '<p class="five-lesson">'+tip+'</p>')+
-          '<button class="five-go" data-five="continue" autofocus>'+icon('resume')+(halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける'))+'</button>'+
-          '<div class="five-links">'+gamesLink+'<button data-five="lobby">'+(drill?txt('練習をやめて編成へ','やめて チームへ'):txt('試合をやめて編成へ','やめて チームへ'))+'</button></div></div>';
+        modal.innerHTML=`<div class="five-report intermission">
+          <div class="interval-lead">
+            <div class="section-flag">${halfTime?'HALF TIME':'PAUSED'}</div>
+            <h2 id="five-status">${title}</h2>
+            <div class="five-result"><span>${badge(0)}マリノス</span><b>${points()}</b><span>${badge(1)}ベイシティ</span></div>
+            <button class="five-go" data-five="continue" autofocus>${icon('resume')}${halfTime?txt('後半キックオフ','こうはん スタート'):txt(drill?'練習に戻る':'試合に戻る','つづける')}</button>
+            ${eleven&&paused?`<button class="xi-coach" data-board>${icon('field',18)}${txt('配置と役割を見る','ならびと しごと')}</button>`:''}
+            ${halfTime?coaching:''}
+          </div>
+          <div class="interval-data">
+            <div class="config-nav" role="group" aria-label="${title}">
+              ${groups.map(([id,label])=>`<button type="button" data-desk="${id}" aria-pressed="${current===id}">${label}</button>`).join('')}
+            </div>
+            ${groups.map(([id,,html])=>`<div data-desk-page="${id}" ${id===current?'':'hidden'}>${html}</div>`).join('')}
+          </div>
+          <div class="five-links">${gamesLink}<button data-five="lobby">${drill?txt('練習をやめて編成へ','やめて チームへ'):txt('試合をやめて編成へ','やめて チームへ')}</button></div>
+        </div>`;
         if(!modal.open)modal.showModal();
         modal.scrollTop=0;
       }
@@ -670,6 +731,10 @@ window.FiveScreen=(()=>{
       modal.addEventListener('click',e=>{
         const b=e.target.closest('button');
         if(!b)return;
+        if(b.dataset.desk){
+          for(const tab of modal.querySelectorAll('[data-desk]'))tab.setAttribute('aria-pressed',String(tab===b));
+          for(const page of modal.querySelectorAll('[data-desk-page]'))page.hidden=page.dataset.deskPage!==b.dataset.desk;
+        }
         if(b.dataset.five==='continue')resume();
         if(b.hasAttribute('data-board'))openBoard();
         if(b.hasAttribute('data-role-slot')||b.hasAttribute('data-controlled')){
@@ -783,5 +848,5 @@ window.FiveScreen=(()=>{
       F.start(s);if(drill)F.practice(s,drill);paint(0);canvas.focus({preventScroll:true});startClock();raf=requestAnimationFrame(animate);
     }
   }
-  return {start,dispose,settings,key};
+  return {start,dispose,settings,badge,key};
 })();

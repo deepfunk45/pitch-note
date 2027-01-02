@@ -16,9 +16,11 @@
       if(!modal.matches('.ft-complete:not(.ft-reviewing)'))return;
       return modal.querySelector('.ft-report:not([hidden]):not([inert])');
     }
-    if(modal)return modal.matches('#info,.five-panel')?modal:null;
+    if(modal)return modal.matches('#info,.five-panel,#drawer,#zoom')?modal:null;
+    const drill=document.querySelector('.pause-layer:not([hidden]) .pause-panel');
+    if(drill)return drill;
     if(document.body.classList.contains('match-focus'))return;
-    if(['home','games','study','match'].includes(document.body.dataset.page))return document.body;
+    if(['home','games','study','match','records','learn','quiz','saved','terms'].includes(document.body.dataset.page))return document.body;
   }
   function clear(){
     focus?.classList.remove('menu-target');focus=null;
@@ -36,8 +38,11 @@
   }
   function origin(root){
     if(isReport(root))return root.querySelector('[data-five=go]');
-    return root.querySelector('.quick-play,.match-entry,.five-lobby [data-five=go],.next-study,[autofocus],.five-panel [data-five=go]')||
-      root.querySelector(select);
+    const initial=root.querySelector('.quick-play,.mode-xi,.five-lobby [data-five=go],.next-study,.resume-btn,'+
+      '.ft-report [data-five=go],.intermission [data-five=continue],.five-roster [aria-pressed=true],'+
+      '.shirt-field [aria-pressed=true],.pn-fixtures a,.play,.recall button,.answers:not([hidden]) button:not(:disabled)');
+    if(initial?.getClientRects().length)return initial;
+    return Array.from(root.querySelectorAll(select)).find(available);
   }
   const available=el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&
     getComputedStyle(el).visibility!=='hidden';
@@ -95,6 +100,7 @@
     const index=options.indexOf(from);
     if(index<0)return origin(root);
     if(isReport(root))return reportStep(root,from,way,options);
+    if(way==='previous'||way==='next')return options[(index+(way==='next'?1:-1)+options.length)%options.length];
     const vertical=way==='up'||way==='down',sign=way==='up'||way==='left'?-1:1;
     const box=from.getBoundingClientRect();
     let best,score=Infinity;
@@ -113,14 +119,19 @@
     const opened=document.activeElement?.closest('details[open]');
     if(opened&&root.contains(opened)){opened.open=false;highlight(opened.querySelector('summary'));return}
     if(root!==document.body){
-      const close=root.querySelector(isReport(root)?'[data-five=lobby]':'[data-close],[data-five=continue]');
+      const close=root.querySelector(isReport(root)?'[data-five=lobby]' : '[data-close],[data-dismiss],[data-act=close],[data-five=continue],.resume-btn')||
+        root.querySelector('[data-five=lobby]');
       if(close)close.click();
       else if(root.id==='info')root.close();
       return;
     }
     const page=document.body.dataset.page;
     if(page==='home')highlight(origin(root));
-    else document.querySelector(page==='match'?'#nav .nav-games':'#nav .nav-home')?.click();
+    else if(['learn','quiz','terms','saved'].includes(page))document.querySelector('#nav .nav-study')?.click();
+    else if(page==='match'&&document.querySelector('.config-nav [data-config]:not([data-config=base])[aria-pressed=true]')){
+      const base=document.querySelector('[data-config=base]');
+      base.click();highlight(base);
+    }else document.querySelector(page==='match'?'#nav .nav-games':'#nav .nav-home')?.click();
   }
   function poll(ms){
     job=null;
@@ -139,8 +150,13 @@
       g.x>0?'right':'left':g.y>0?'down':'up';
     if(waitForCentre){if(way)return;waitForCentre=false}
     if(g.down.includes('loft')||report&&g.down.includes('cancel')){back(root);return}
+    if(!report&&(g.down.includes('switch')||g.down.includes('cancel'))){
+      highlight(from?step(root,from,g.down.includes('switch')?'previous':'next'):origin(root));
+      return;
+    }
     if(g.down.includes('pass')){
-      if(!from||!available(from))highlight(origin(root));
+      if(!from&&root===document.body&&root.dataset.page==='home')origin(root)?.click();
+      else if(!from||!available(from))highlight(origin(root));
       else if(report&&!inView(from,root.closest('.ft-screen')))highlight(from);
       else from.click();
       return;

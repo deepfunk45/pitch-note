@@ -49,7 +49,8 @@ class Node extends EventTarget{
   showModal(){}
   focus(){focus=this}
 }
-const games=[play(2),play(5),play(1,true)];
+// Keep both original seeds. The new supporting run exchanges their outcomes.
+const games=[play(5),play(2),play(1,true)];
 assert.deepEqual(games[0].s.score,[0,0]);
 assert.equal(games[0].replay.saves.length,2);
 assert(games[1].s.goals.length>0);

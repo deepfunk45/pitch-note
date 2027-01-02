@@ -108,7 +108,7 @@ window.MatchBoard=(()=>{
       const pos=positions[i],name=kid?p.kana:p.short;
       return `<button type="button" class="xi-player" style="--role:${R.color(i)};left:${pos.x}%;top:${pos.y}%" data-role-slot="${i}"
           aria-label="${label(kid,i,p)}" aria-pressed="${i===selected}">
-          <span><b>${R.code(i)}</b><strong>${p.num}</strong></span>${live?'':`<small>${name}</small>`}</button>`;
+          ${live?'':window.Shirts?.uniform||''}<span><b>${R.code(i)}</b><strong>${p.num}</strong></span>${live?'':`<small>${name}</small>`}</button>`;
     }).join('');
     return `<div class="xi-field ${live?'is-snapshot':''}">
         <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):'4-3-3'}</strong>

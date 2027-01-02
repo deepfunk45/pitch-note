@@ -6,8 +6,8 @@
   const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b));
   const mid=(a,b,t=.5)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
   const offset=(p,x,y)=>({x:p.x+x,y:p.y+y});
-  const white=['#919fb6','#e5eefb','#fff'],navy=['#090f23','#1c2943','#47566c'];
-  const blue=['#061970','#0856d6','#409aff'],red=['#911625','#e72a39','#ff655c'];
+  const white=['#919fb6','#f7fcff','#fff'],navy=['#090f23','#1c2943','#47566c'];
+  const blue=['#061970','#0760df','#51aaff'],red=['#911625','#e72a39','#ff655c'];
   const orange=['#a3360b','#ff6815','#ffb235'],yellow=['#b77a00','#ffcd16','#fff871'];
   const green=['#06634f','#41d684','#acff94'];
   const kits=[
@@ -39,7 +39,7 @@
       const tint=(channel(16,.049)<<16)+(channel(8,.049)<<8)+channel(0,.037);
       return '#'+tint.toString(16).padStart(6,'0');
     });
-    return {kits:kits.slice(0,2).map(k=>({...k,shirt:dim(k.shirt),shorts:dim(k.shorts),sock:dim(k.sock)})),
+    return {tone:i,kits:kits.slice(0,2).map(k=>({...k,shirt:dim(k.shirt),shorts:dim(k.shorts),sock:dim(k.sock)})),
       skins:skins.map(dim)};
   });
   const cuts=[0,1,2,0,3,5,1,4,2,1,3,0,2,4,5,1,0];
@@ -62,128 +62,229 @@
     g.addColorStop(.54,colors[1]);g.addColorStop(1,colors[0]);
     return g;
   }
-  // A tapered round section. The brightest side tracks the stadium light,
-  // including when the arm or leg swings past the vertical.
-  function limb(c,a,b,r,s,colors){
+  // All art is drawn here. Cache small, shaded pieces, never poses. A new
+  // draw still solves every joint, including every contact during a replay.
+  // Two 1024² sheets cap the cache at 8 MiB. One pixel of transparent gutter
+  // around a part prevents a bilinear sample from picking up a second kit.
+  const pages=[];
+  const sheetSize=1024,density=3;
+  function part(c,key,left,top,w,h,paint,...args){
+    const doc=c.canvas?.ownerDocument;
+    if(!doc||!c.drawImage){paint(c,...args);return}
+    for(const page of pages){
+      const cell=page.cells.get(key);
+      if(cell){
+        c.drawImage(page.pen.canvas,cell.x,cell.y,w*density,h*density,left,top,w,h);
+        return;
+      }
+    }
+    let page=pages[0];
+    const width=w*density+2,height=h*density+2;
+    if(page&&page.x+width>sheetSize){
+      page.x=0;page.y+=page.row;page.row=0;
+    }
+    if(!page||page.y+height>sheetSize){
+      if(pages.length===2){
+        page=pages.pop();page.cells.clear();page.pen.clearRect(0,0,sheetSize,sheetSize);
+      }else{
+        const canvas=doc.createElement('canvas');
+        if(!canvas){paint(c,...args);return}
+        canvas.width=canvas.height=sheetSize;
+        const pen=canvas.getContext('2d');
+        if(!pen){paint(c,...args);return}
+        pen.lineJoin=pen.lineCap='round';
+        page={pen,cells:new Map()};
+      }
+      page.x=page.y=page.row=0;pages.unshift(page);
+    }
+    const x=page.x+1,y=page.y+1,a=page.pen;
+    page.cells.set(key,{x,y});page.x+=width;page.row=Math.max(page.row,height);
+    a.save();a.translate(x-left*density,y-top*density);a.scale(density,density);
+    paint(a,...args);
+    a.restore();
+    c.drawImage(a.canvas,x,y,width-2,height-2,left,top,w,h);
+  }
+
+  // A limb is attached to the two endpoints of the projected bone. Its
+  // width survives foreshortening even when the runner faces the lens.
+  function bone(c,a,b,length,key,left,top,w,h,paint,...args){
     const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
-    if(d<.25){oval(c,a.x,a.y,r,r,colors[1]);return}
-    const nx=y/d,ny=-x/d,z=(nx+ny<0?1:-1)*(r+s)/2;
-    const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-    c.fillStyle=light(c,mx+nx*z,my+ny*z,mx-nx*z,my-ny*z,colors);
-    c.beginPath();
-    c.moveTo(a.x+nx*r,a.y+ny*r);
-    c.lineTo(b.x+nx*s,b.y+ny*s);
-    c.quadraticCurveTo(b.x-ny*s,b.y+nx*s,b.x-nx*s,b.y-ny*s);
-    c.lineTo(a.x-nx*r,a.y-ny*r);
-    c.quadraticCurveTo(a.x+ny*r,a.y-nx*r,a.x+nx*r,a.y+ny*r);
-    c.fill();
+    const angle=d>.04?Math.atan2(-x,y):0;
+    c.save();c.translate(a.x,a.y);c.rotate(angle);
+    c.scale(1,Math.max(.29,d/length));
+    part(c,key,left,top,w,h,paint,...args);
+    c.restore();
+  }
+  function volume(c,p,x0,x1){
+    const g=c.createLinearGradient(x0,0,x1,0);
+    g.addColorStop(0,p[1]);g.addColorStop(.13,p[2]);g.addColorStop(.43,p[1]);
+    g.addColorStop(.73,p[1]);g.addColorStop(.99,p[0]);
+    return g;
+  }
+
+  function thigh(c,k,skin){
+    // Flat outside of the vastus, lower bulge towards the inside knee.
+    path(c,'M-3.2 7Q-3.9 10-2.44 14L-2.32 16.7Q-2.3 19 .2 19Q2.6 19 2.35 16L2.62 13 3.31 10 3 6Z',volume(c,skin,-3.28,3.28));
+    path(c,'M-3.2 8L3.2 8 2.96 11.84Q2 10.25-3.13 11.2ZM-2.21 17.5Q-.34 18.24 1.92 16.68L2 18Q0 20-2.21 17.5','#261c353d');
+    path(c,'M-2 11Q-1.83 13 .18 15Q-2.51 14.23-2 11M-1.7 16Q0 15 1.4 16L-.52 17Z','#ffe5cd54');
+    path(c,'M-3.88 0Q-3.36-4.2 .36-3.6Q4.4-3.52 4.09 1L3.84 4 4 8.78Q1.7 10.32-4.06 9.23L-3.62 6.84-4 5Z',volume(c,k.shorts,-4,4));
+    path(c,'M-3.9 1L3.79 0 3.65 2.67-.6 6.3 3.6 5 3.8 8.41.12 7.9-3.78 9.12-1.8 7.7-3.52 5 1.37 2.1Z','#10173729');
+    path(c,'M-2.93 2.09L2 4.36-2.39 3.91ZM-2.89 5.4L1.98 7-3.04 6.53Z','#ffffff56');
+    path(c,'M-3.83 1L-2.82 1.51-2.99 6-2.31 9.43-3.63 9.24-3.25 6.59Z',k.trim);
+  }
+  function sock(c,k,skin){
+    path(c,'M-2.21 0Q-1.86-2 0-2Q1.94-2 2.27 0L2.24 4-2.3 4Z',volume(c,skin,-2.3,2.3));
+    path(c,'M-2.41 2L2.56 2Q2.21 4 2.63 5Q3 7.14 1.77 10.1L1.33 14.54 1.58 15.38 1.36 17Q-.12 18.6-1.64 16.73L-1.52 14.43-1.99 9.34Q-2.76 7.14-2.4 4Z',volume(c,k.sock,-2.55,2.55));
+    path(c,'M-2.48 1.84Q-.28 2.51 2.52 1.73L2.48 2.97Q0 3.71-2.51 3.02Z','#f2f6ff');
+    path(c,'M-2.41 3.5Q0 4 2.43 3.38L2.48 3.91Q-.38 4.76-2.43 4.02Z',k.trim);
+    path(c,'M-2.42 4.3Q-1.92 7-1.12 8.8L-.96 12.41Q-2.37 7.6-2.42 4.3M-1.37 13.12L1.44 13.71-1.42 13.76Z','#fffff457');
+    path(c,'M2.43 2L2.39 4Q3.16 6.9 1.71 10.1L1.18 14.84-.07 14.1 1 14.24 1.25 12.03-.84 12.1.9 11.61Q1.7 7.15.81 6.69L1.46 6.73 1.91 2.33Z','#10173944');
+  }
+
+  // Instep and laces sit above a short stud plate. The visible studs rotate
+  // with the boot through push-off, a volley and a keeper's trailing foot.
+  function boot(c,colors,top){
+    if(top){
+      path(c,'M-1.85 1.98Q-2.93-.37-.96-1.66Q.99-2.38 5-.95Q7.42-.52 6.95 1Q5.99 2 2.4 1.49L.51 2.14Z','#12223d');
+      path(c,'M-1.75 1.27Q-2.82-1.06-.76-2.1Q2.58-2.08 6.22-1Q7.54-.24 6.28.76Q4.76 1.54 2 1.43L.47 1.68Z',volume(c,colors,0,7));
+      path(c,'M1.31-1.28L1.85 1.07 2.25 1.12 1.93-1.19ZM2.4-1.35L2.92.96 3.32.99 3.1-1.21ZM3.48-1.27L3.98.95 4.42.85 4.05-1.15Z','#f5fbffcf');
+      return;
+    }
+    path(c,'M-2.18.4L-.55-1.24 4.43.3Q7.94.62 6.83 1.77Q6.51 2.16 6.12 2.16L5.9 2.72 5.24 2.74 5.03 2.14 3.72 2.14 3.47 2.77 2.82 2.78 2.57 2.21Q1.46 1.98.04 2.26L-.15 3-1.01 3.04-1.22 2.4-1.88 2.42Z','#0d1a31');
+    path(c,'M-2.28.81L-2-1.87Q-.7-1.39.85-2.05L1-2.95Q1.62-2.78 2.18-1.92L3.88-.65Q6.84-.4 6.94.89Q6.92 1.87 4.09 1.45Q2.64 1.19 1.6 1.32L-1.13 1.9Q-2.23 2.22-2.28.81Z',light(c,1,-2.4,1,1.91,colors));
+    path(c,'M-2-.04L.47.24 3.5-.79 1.2.99-1.19 1.47ZM1-2.33L3.68-.91 2.44-.34Z','#020e336b');
+    path(c,'M-2-.58L-.48-.26 3.49-1.03.94.11ZM1.56-2.38L1.96-.82 2.49-1.08 2.24-1.98ZM4.61-.13Q6.41 0 6.56 1Q6.07.21 4.61-.13Z','#f8fbffcc');
   }
   function leg(c,l,k,skin){
     const {hip,knee,ankle,toe}=l;
-    // Molded sole, instep, sock, shin and thigh overlap in that order.
-    line(c,offset(ankle,0,1.3),offset(toe,0,.85),3.1,'#111c2b');
-    limb(c,offset(ankle,0,.5),toe,2.2,1.38,l.boot);
-    line(c,offset(mid(ankle,toe,.38),0,.25),offset(mid(ankle,toe,.7),0,-.6),.85,'#eef3f9');
-    const calf=mid(knee,ankle,.35),cuff=mid(knee,ankle,.14);
-    limb(c,calf,ankle,2.35,1.52,k.sock);
-    limb(c,cuff,calf,2.22,2.56,k.sock);
-    limb(c,cuff,mid(knee,ankle,.20),2.36,2.41,white);
-    // Wrap the fabric around the two bones. A single diagonal from the
-    // thigh to the sock cuts the knee away when the heel is lifted.
-    limb(c,knee,cuff,2.32,2.12,skin);
-    limb(c,mid(hip,knee,.43),knee,3.18,2.45,skin);
-    oval(c,knee.x-.45,knee.y,1.7,1.47,'#ffdfb737');
-    limb(c,hip,mid(hip,knee,.56),3.82,3.48,k.shorts);
-    const inv=2.6/(Math.hypot(knee.x-hip.x,knee.y-hip.y)||1);
-    const sx=(knee.y-hip.y)*inv,sy=(hip.x-knee.x)*inv;
-    line(c,offset(mid(hip,knee,.12),sx,sy),offset(mid(hip,knee,.52),sx,sy),.83,k.trim);
+    const key=l.fabric;
+    const x=toe.x-ankle.x,y=toe.y-ankle.y,d=Math.hypot(x,y);
+    const sign=x<0?-1:1,top=Math.abs(x)<.42*d&&Math.abs(l.rock)<.36;
+    // The outsole stays legible on dark turf even when a boot is
+    // foreshortened to a few pixels, edge-on to the camera.
+    line(c,offset(ankle,0,1.18),offset(toe,0,.86),2.16,'#111c2b');
+    c.save();c.translate(ankle.x,ankle.y);c.rotate(Math.atan2(y,x));
+    c.scale(Math.max(.49,d/5.6),sign);
+    part(c,'b'+l.bootId+top,-3,-4,11,8,boot,l.boot,top);
+    c.restore();
+    bone(c,knee,ankle,16.7,'s'+key,-4,-3,8,22,sock,k,skin);
+    bone(c,hip,knee,16.7,'t'+key,-5,-5,10,25,thigh,k,skin);
+  }
+  function sleeve(c,k,skin,gk,band){
+    path(c,'M-2.51 3.3Q-2.63 5.41-2.09 8.2L-1.8 11.3Q.35 14.21 1.87 11Q2.56 6.54 2.67 4.1Z',volume(c,gk?k.shirt:skin,-2.6,2.6));
+    path(c,'M-2.26 6L2.48 5.42 1.84 10.3 1.11 7.5-2.32 6.79Z','#160b2b4d');
+    path(c,'M-3.25-.3Q-3-3.23-.16-3Q2.53-3.21 3.03-.35L2.92 3.1 3.09 5.31Q.02 6.25-3.18 5.44L-2.93 3.17Z',volume(c,k.shirt,-3.13,3.2));
+    path(c,'M-3.15-1.18Q-2.51-3.46.6-2.81L2.26-2-1.77-1.41-2.85.8Z','#ebfcff70');
+    path(c,'M-3 2.51L-.19 4.19 2.93 3 1.72 4.73-3.1 4.13Z','#0d173534');
+    path(c,'M-3.11 4Q.1 4.83 3 4L3.16 5.32Q-.06 6.44-3.2 5.42Z','#f4fcff');
+    path(c,'M-3.1 4.83Q-.2 5.82 3.09 4.89L3.16 5.54Q-.19 6.41-3.2 5.52Z',k.trim);
+    if(band){
+      path(c,'M-3.22.1Q-.08 1.5 3.25.26L3.14 3.36Q.41 4.52-3.13 3.48Z','#ef3045');
+      path(c,'M1.28 1.64Q-.35.84-1.05 1.84Q-1.26 3.57 1.29 3.07L1.27 2.49Q-.33 3.08-.3 2.04Q-.2 1.42 1.27 2.11Z','#fff');
+    }
+  }
+  function forearm(c,k,skin,gk){
+    path(c,'M-1.87-1Q.53-2.47 1.86-.48Q2.4 1.5 1.72 5L1.22 8.76 1.37 10Q.3 11.9-1.49 10L-1.57 7.1Q-2.81 1.83-1.87-1Z',volume(c,gk?k.shirt:skin,-2.19,2.19));
+    path(c,'M-1.5.01Q-1.88 3.52-.71 6.61L-.91.68Z','#fff9df46');
+    if(gk)path(c,'M-1.67 6L1.7 6.19 1.64 10.31-1.81 10.1Z','#132745');
+  }
+  function hand(c,skin,gk){
+    if(gk){
+      path(c,'M-1.87-1L1.73-.99 2.78 1.96 2.29 5.27Q.2 6.43-2.12 5.32L-2.69 2.42-3.24 3.66Q-4.61 3.41-3.43 1.59Z',volume(c,white,-2.82,2.4));
+      path(c,'M-2.01-1.11L1.89-.92 2.18.31-2.31.51Z M-2.2 2.26L2.22 1.61.91 3.68-2 3.11Z','#152848');
+      path(c,'M-.41 4L-.18 5.52.21 4ZM1.13 3.78L1.37 5.37 1.65 4.1Z','#33416586');
+    }else{
+      path(c,'M-1.18-.38L1.16-.42 1.71 1.36 1.51 3.28Q.39 4.26-1.38 3.32L-1.61 1.72-1.14 1.04Z',volume(c,skin,-1.53,1.63));
+      path(c,'M-1.7.97Q-2.36 2.55-.5 2.49L-.71 2.84Q-2.77 2.92-1.7.97M.38 3.15L1.59 2.81.91 3.37Z',skin[0]);
+      path(c,'M-.74.12L-1.88.86Q-2.12 1.92-1.02 2.21L-.72 1.81-1.25 1.22Z',skin[2]);
+    }
   }
   function arm(c,a,k,skin,gk){
-    const {shoulder,elbow,wrist,fist}=a;
-    const fabric=gk?k.shirt:skin;
-    limb(c,shoulder,elbow,2.54,1.85,fabric);
-    oval(c,elbow.x,elbow.y,1.85,1.85,fabric[1]);
-    limb(c,elbow,wrist,1.98,1.23,fabric);
-    limb(c,shoulder,mid(shoulder,elbow,.55),3.03,2.63,k.shirt);
-    // A straight cuff runs across the upper arm even when foreshortened.
-    const cuff=mid(shoulder,elbow,.53),x=elbow.x-shoulder.x,y=elbow.y-shoulder.y;
-    const edge=2.39/Math.max(4,Math.hypot(x,y));
-    line(c,offset(cuff,-y*edge,x*edge),offset(cuff,y*edge,-x*edge),.91,'#e7f3ff');
-    if(gk){
-      limb(c,mid(elbow,wrist,.73),wrist,1.84,1.99,navy);
-      limb(c,wrist,fist,2.13,2.48,white);
-      line(c,wrist,mid(wrist,fist,.13),2.51,k.trim);
-      oval(c,fist.x-.4,fist.y-.38,1.52,1.46,white[2]);
-    }else{
-      const hand=mid(wrist,fist,.71);
-      oval(c,hand.x,hand.y,1.42,1.46,skin[1]);
-      limb(c,wrist,fist,1.18,1.46,skin);
-      line(c,offset(wrist,-.58,-.28),offset(hand,-.97,-.7),.86,skin[2]);
-    }
+    const {shoulder,elbow,wrist,fist,band,fabric}=a;
+    // On a head-on run an upper arm can point directly away. Retain
+    // the deltoid and wrist silhouettes as the projected bones shorten.
+    if(Math.hypot(shoulder.x-elbow.x,shoulder.y-elbow.y)<5)
+      oval(c,shoulder.x,shoulder.y,2.95,2.94,k.shirt[1]);
+    if(Math.hypot(wrist.x-fist.x,wrist.y-fist.y)<1.45)
+      oval(c,fist.x,fist.y,gk?2.54:1.49,gk?2.5:1.56,gk?white[1]:skin[1]);
+    bone(c,shoulder,elbow,11,'a'+fabric+band,-4,-4,8,18,sleeve,k,skin,gk,band);
+    bone(c,elbow,wrist,10,'w'+fabric,-3,-3,6,15,forearm,k,skin,gk);
+    bone(c,wrist,fist,gk?3.7:2.7,'h'+fabric,-5,-2,9,9,hand,skin,gk);
+  }
+  // Wrapping side panels stay on the torso as the shoulders turn. The
+  // shirts carry the game's own shield, weave and contrast sleeve bands.
+  function jersey(c,k,back){
+    path(c,'M-6.48-3L6.45-3Q7.06-.17 6.14 2.73Q3.4 4.99-.21 4.01Q-5.26 4.38-6.7 1.65Z',volume(c,k.shorts,-6.4,6.6));
+    path(c,'M-7-1Q-6-4-6.6-7L-8.1-18.5Q-7-21-2-22L3-22Q7-21 8.1-18.5L6.2-8L6.9-4L6.5-1Q0 .37-7-1Z',
+      light(c,-9,-17,8,-8,k.shirt));
+    path(c,'M-7.99-18.62L-5.1-18-4.95-13.48-3.68-10.21-5.43-5.24-4.81-1.2-6.71-.94-6.17-5.81Z M7.94-18.24L5.3-18.3 5.32-13.28 3.61-8.24 5.1-4.26 4.84-1.36 6.36-.93 6.56-4.47 6.08-8.52Z','#09173552');
+    path(c,'M-7.73-18.22L-6.24-18.91-5.53-14.29-6.19-13.49ZM-6.41-13L-5.12-12.49-4.46-10.81-5.7-11.33ZM4.73-11.59L6.98-12.67 6.49-11.31 4.18-10.23Z','#fff6e644');
+    if(!back)path(c,'M-5.53-16.7L1.93-13.69 5.87-15.5 2.26-12.88ZM-5.36-14.46L.7-11.98 5.61-13.68 1.02-11.19ZM-4.99-12.87L-.71-10.58 4.95-11.83-.3-9.69Z M-4.09-11.1L-1.79-9.1 3.08-9.94-1.5-8.34Z','#dceffe2f');
+    path(c,'M-6.51-8.53L-2.17-6.52 4.46-8.61-3.55-5.13 3.95-4.85-6.54-3.74-5.31-5.99Z M6.43-8.59L-.99-6.81 6.01-7.23Z M6.17-3.97L-.51-2.27 4.07-2.21-4.82-.89 6.19-1.61Z','#03163351');
+    path(c,'M-5.89-18.21Q-3.34-16.59-1.51-17.49L-4.24-15.84ZM-4.79-8.68L-.71-7.09-3.17-7.59ZM-5.96-3.2L4.62-4.17 1.87-3.37-5.1-2.63ZM1.01-6L5.64-7.18 3.71-6.33Z','#fffdf43b');
+    path(c,'M-7-2.18Q-1-.61 6.8-2.21L6.41-.82Q0 .56-6.96-.87Z',k.trim);
+    path(c,'M-7-2.54Q-1-.93 6.8-2.58L6.72-2.07Q0-.52-7-2.05Z','#effaff');
+    path(c,'M-8.22-19.31L-3.19-21.86-2.36-20.18-7.36-18.12ZM3.21-21.82L7.91-19.61 7.42-18.11 2.94-20.31Z','#f3f9ff');
+    path(c,'M-3.84-21.58L-.73-22.42 3.86-21.82Q2.48-18.05.3-17.86Q-2.5-18.21-3.84-21.58Z','#0b1b35');
+    path(c,'M-3.56-21.91Q-.01-18.14 3.59-21.91L3.96-21.48Q.62-16.6-3.82-21.21Z',k.trim);
+    path(c,'M-4.01-21.6Q-.12-17.03 3.81-21.6L4.21-21.27Q.29-15.49-4.36-21.28Z','#f5fcff');
+    if(back)path(c,'M-4.82-17.58Q0-16.48 4.83-17.58L4.55-16.39Q0-15.38-4.6-16.39Z','#ffffff9a');
   }
   function shirt(c,hip,neck,k,front,num){
     const x=neck.x-hip.x,y=hip.y-neck.y;
     c.save();c.translate(hip.x,hip.y);c.rotate(Math.atan2(x,y));
-    c.scale(.8+.2*Math.abs(front),Math.hypot(x,y)/22);
-    oval(c,0,.4,6.55,4.35,k.shorts[1]);
-    path(c,'M-7 -1 Q-6 -4 -6.6 -7 L-8.1 -18.5 Q-7 -21 -2 -22 L3 -22 Q7 -21 8.1 -18.5 L6.2 -8 L6.9 -4 L6.5 -1 Q0 .35 -7 -1',
-      light(c,-8,-16,8,-10,k.shirt));
-    path(c,'M-8 -18 L-4 -10 -5 -6 5 -8 -5 -5 4 -3 -7 -1Z M6 -11 L0 -8 6 -9Z','#04164240');
-    path(c,'M-4 -19 Q-1 -17 3 -18 L-3 -16 Z M-4 -5 L4 -6 -4 -4Z M2 -3 L6 -4 4 -3Z','#fff9e223');
-    path(c,'M5 -19 L8 -18 6 -8 7 -1 5 -1 4 -9Z','#03193346');
-    path(c,'M-7 -2.1 Q-1 -.6 6.8 -2.1 L6.6 -1 Q0 1 -7 -1Z',k.trim);
-    path(c,'M-3.6 -22 Q0 -17 3.6 -22 L3.1 -22.7 Q0 -19.4 -3.1 -22.7Z','#f9fbff');
-    path(c,'M-7.8 -19.4 L-4 -21.3 -3.6 -20.6 -7.3 -18.6Z M3.6 -20.6 L4 -21.3 7.6 -19.4 7 -18.6Z','#eaf6ff');
-    c.fillStyle=k.digits;
-    c.textAlign='center';c.textBaseline='middle';
-    c.scale(.3+.7*Math.abs(front),1);
-    if(front<-.12){
-      c.font='bold 10px Arial,sans-serif';
-      c.fillText(String(num),0,-12,11);
-    }else{
-      c.font='bold 5px Arial,sans-serif';
-      c.fillText(String(num),0,-11,7.5);
-      oval(c,3.6,-17,1.15,1.3,'#fbfcff');
-      oval(c,3.6,-17,.66,.8,k.trim);
+    c.scale(.74+.26*Math.abs(front),Math.hypot(x,y)/22);
+    const back=front<0;
+    part(c,'j'+kits.indexOf(k)+back,-10,-24,20,30,jersey,k,back);
+    const face=Math.abs(front);
+    if(face>.1){
+      c.scale(Math.min(1,face*1.28),1);
+      c.fillStyle=k.digits;c.textAlign='center';c.textBaseline='middle';
+      c.font=back?'900 11px Arial,sans-serif':'bold 5px Arial,sans-serif';
+      c.fillText(String(num),0,back?-10.3:-10.9,back?11.6:7.5);
+      if(!back){
+        path(c,'M1.8-17.58Q3.38-18.4 5.1-17.58L4.97-15.46 3.4-14.28 1.98-15.46Z','#f6fbff');
+        path(c,'M2.38-17.03L4.61-17.41 4.54-15.78 3.38-14.99 2.39-15.87Z',k.trim);
+      }
     }
     c.restore();
   }
-  // Anonymous heads turned toward play. The back of the skull occludes
-  // more of the jaw as the player faces the far touchline.
-  function head(c,neck,skull,dx,dy,skin,cut){
-    limb(c,offset(neck,0,.4),offset(skull,0,2),2.03,2.31,skin);
-    c.save();c.translate(skull.x,skull.y);
-    const side=dx<0?-1:1,prof=Math.abs(dx);
-    c.scale(side,1);
-    const shade=light(c,-4*side,-3,3*side,3,skin);
-    path(c,'M-3.85 0 Q-4.6 -5.2 0 -5.2 Q4 -5 3.8 -.3 L3.28 3.18 Q2.4 4.93 .5 4.76 Q-2.8 3.6 -3.85 0Z',shade);
-    if(dy>-.63){
-      const profile=prof>.69;
-      if(profile)path(c,'M3.4 -.5 L4.66 1.51 3.4 1.98Z',skin[1]);
-      // Narrow brow, bridge and jaw planes keep the face readable on a turn.
-      const x=profile?3.02:prof*2.3;
-      for(const eye of profile?[x]:[x-1.48,x+1.48]){
-        line(c,{x:eye-.71,y:-.38},{x:eye+.6,y:-.47},.45,'#382225bc');
-        oval(c,eye,.2,.41,.26,'#291b24');
+
+  // Generic, original faces. Three-quarter views reveal a cheek, ear and
+  // brow; only the back of the head remains when watching the far stand.
+  function face(c,skin,cut,angle){
+    const prof=Math.sin(angle),look=Math.cos(angle);
+    const shade=light(c,-4.5,-3,3.21,3,skin);
+    const hair=light(c,-4,-4,3,1.5,hairColors[cut]);
+    path(c,'M-3.7.34Q-4.37-5.27-.21-5.42Q4.13-5.31 3.76-.4L3.51.64 3.54 2.25 2.54 4.11 1.3 4.69-.59 4.56-2.93 2.95Z',shade);
+    if(look>-.42){
+      const profile=prof>.7,eye=profile?2.77:prof*2.32;
+      if(profile)path(c,'M3.47-.87L4.68 1.35 3.32 1.89Z',skin[1]);
+      // Eyebrow above an orbital shadow. Simplify at side angles so the
+      // far eye disappears behind the bridge rather than crossing the jaw.
+      for(const x of profile?[eye]:[eye-1.39,eye+1.39]){
+        line(c,{x:x-.79,y:-.54},{x:x+.74,y:-.51},.45,'#382225cd');
+        line(c,{x:x-.67,y:-.03},{x:x+.59,y:.07},.83,'#471a2138');
+        oval(c,x+.07,.08,.36,.23,'#2a1a1f');
       }
-      line(c,{x:x+.3,y:1.5},{x:x+.79,y:1.68},.46,'#4118277d');
-      line(c,{x:x-.66,y:2.81},{x:x+.56,y:2.7},.44,'#532129a8');
-      path(c,'M-3.7 .5 Q-2 4 3.3 3 L2 4.4 Q-.6 5.4 -2.7 2.7Z','#351b233b');
+      line(c,{x:eye+.06,y:1.41},{x:eye+.75,y:1.71},.44,'#451d2386');
+      line(c,{x:eye-.82,y:2.69},{x:eye+.53,y:2.58},.43,'#471624ba');
+      path(c,'M-2.08 1.18L-.42 1.49-1.34 2.03ZM2 .91L3.21.84 2.23 1.28Z','#ffe2c53b');
+      path(c,'M-3.53-.56L-1.78 1.38-1.07 2.9 1.29 3.62 3.41 2.25 2.52 4.06.83 4.63-2.81 2.87Z',cut===2||cut===5?'#33162072':'#35172136');
     }
-    const hair=light(c,-4*side,-4,3*side,1,hairColors[cut]);
-    const fall=clamp(.16-.86*dy+(cut===1?-.1:0),.05,1);
-    c.beginPath();c.moveTo(-4.1,.1);
+    const fall=clamp(.27-.82*look-(cut===1?.14:0),.04,1);
+    c.beginPath();c.moveTo(-3.99,.26);
     if(cut===3){
-      c.bezierCurveTo(-6,-1.2,-5.3,-4,-3.9,-4.2);
+      c.bezierCurveTo(-5.69,-1.61,-5.37,-4.17,-4.03,-4.25);
       c.quadraticCurveTo(-4.1,-6.3,-1.3,-6.1);
-      c.quadraticCurveTo(.4,-7.9,2.47,-6);
-      c.quadraticCurveTo(5.7,-6.1,4.21,-2.5);
+      c.quadraticCurveTo(.4,-7.91,2.47,-6);
+      c.quadraticCurveTo(5.53,-6.17,4.21,-2.5);
     }else if(cut===4){
-      c.quadraticCurveTo(-3.9,-5.3,.4,-5.4);
+      c.quadraticCurveTo(-4.04,-5.31,.45,-5.41);
       c.lineTo(3.8,-6);c.quadraticCurveTo(5.2,-4.6,4.02,-2.7);
     }else if(cut===0){
       c.quadraticCurveTo(-4.8,-3.5,-2.2,-4.45);
-      c.lineTo(-2.8,-5.31);c.quadraticCurveTo(.17,-5.1,2,-6.23);
+      c.lineTo(-2.93,-5.51);c.quadraticCurveTo(.17,-5.1,2,-6.23);
       c.lineTo(1.64,-5.3);c.quadraticCurveTo(5,-6,4.1,-2.4);
     }else if(cut===2){
       c.bezierCurveTo(-5,-3.5,-2.9,-6.7,.8,-5.98);
@@ -194,59 +295,72 @@
     }
     c.lineTo(3.56,-2.94+fall*4.8);
     c.quadraticCurveTo(.78,-2.6+fall*7,-.44,-2.2+fall*6);
-    c.lineTo(-1.7+dy,1.22);c.lineTo(-3.3,1.74+fall*.89);
+    c.lineTo(-1.1-prof*.53,-1.74+fall*4.81);
+    c.lineTo(-2.1-prof*.24,.29+fall*2.61);c.lineTo(-3.49,1.74+fall*.89);
     c.closePath();c.fillStyle=hair;c.fill();
     if(cut===5)oval(c,-3.9*prof,-3.75,2.22,2.06,hair);
-    if(cut===4||cut===2)path(c,'M-2.2 -4.1 Q1 -5.35 3.4 -4.3 L.6 -4.6Z',hairColors[cut][2]);
-    if(prof>.18)oval(c,-3.6+prof*2.64+Math.min(0,dy)*2.84,.39,.79,1.13,skin[1]);
+    if(cut!==1)path(c,'M-3.03-3.82Q-.83-5.51 2.99-4.73L-.11-4.38 1.68-4.05Z M-2.33-2.56L-.29-3.61 1.21-3.27Z','#fdfcff25');
+    const ex=Math.max(-3.66,-3.56+prof*2.65+Math.min(0,look)*2.62);
+    oval(c,ex,.34,.73,1.05,skin[1]);oval(c,ex+.1,.4,.33,.52,skin[0]);
+    if(look<-.94)oval(c,3.47,.35,.49,1.03,skin[1]);
+  }
+  function head(c,neck,skull,dx,dy,skin,cut,tilt){
+    const x=skull.x-neck.x,y=skull.y-neck.y;
+    line(c,offset(neck,0,.56),offset(skull,-x*.36,-y*.36),4.31,skin[0]);
+    line(c,offset(neck,-.57,.43),offset(skull,-x*.23-.32,-y*.23),3.08,skin[1]);
+    c.save();c.translate(skull.x,skull.y);c.rotate(tilt);
+    const angle=Math.round(Math.acos(clamp(dy,-1,1))*12/Math.PI);
+    c.scale(dx<0&&angle!==0&&angle!==12?-1:1,1);
+    part(c,'f'+skins.indexOf(skin)+cut+'-'+angle,-7,-8,14,14,face,skin,cut,angle*Math.PI/12);
     c.restore();
   }
-  function shadow(c,hip,neck,skull,legs,arms,dive,save,shade,sun){
-    // A lateral dive can carry the keeper well beyond the planted foot.
-    // Project each joint down from its own height instead of flattening the
-    // whole silhouette at the old standing position.
-    const cast=(pt,h)=>offset(pt,h*.41,h*1.205);
-    const level=(pt,h)=>save?(1-dive)*Math.max(0,-pt.y)+dive*h:Math.max(0,-pt.y);
-    // The same sunlight reaches the heel, knee, shoulder and hand.
-    // Blend out of the running skeleton as the pose changes into a save,
-    // tackle or celebration with its own contact targets.
-    const high=(pt,h)=>Math.max(0,-pt.y+sun.weight*(h+pt.y));
-    const waist=sun?high(hip,sun.waist):level(hip,save?.waist??8);
-    const chest=sun?high(neck,sun.chest):level(neck,save?.chest??10);
+
+  function shadow(c,hip,neck,skull,legs,arms,dive,save,shade){
+    // Project the solved vertical height, including a keeper's dive.
+    // Screen Y also includes travel towards the far touchline.
+    const cast=(pt,h)=>offset(pt,h*.38,h*1.19);
+    const level=(pt,h)=>{
+      const z=Math.max(0,pt.z??-pt.y);
+      return save?z+(h-z)*dive:z;
+    };
+    const waist=level(hip,save?.waist??8),chest=level(neck,save?.chest??10);
     const base=cast(hip,waist),collar=cast(neck,chest);
-    const crown=cast(skull,chest+Math.max(0,neck.y-skull.y));
-    if(!save&&legs.some(l=>l.lift<2))oval(c,0,.9,8,2.6,'#071e2834');
+    const crown=cast(skull,level(skull,chest+Math.max(0,neck.y-skull.y)));
+    if(!save&&legs.every(l=>l.lift<2))oval(c,0,.9,7.74,2.8,'#071e282a');
     else if(waist<12)oval(c,base.x,base.y,8.6,4.4,'#071e283a');
     for(const l of legs){
-      if(l.heel<7.35)oval(c,l.ankle.x,l.ankle.y+l.heel,4.8,1.68,'#06182667');
-      else if(sun&&l.lift<1.5)oval(c,l.toe.x,l.toe.y+1.7,3,1.2,'#06182667');
+      // Peel the occlusion patch off at the heel first. Once airborne
+      // the foot only contributes to the cast silhouette below.
+      if(l.lift<4.5){
+        const from=mid(l.ankle,l.toe,.08+.61*l.rock);
+        const y=l.ankle.y+l.ankle.z,toe=l.toe.y+l.toe.z;
+        line(c,{x:from.x,y:y+(toe-y)*(.08+.61*l.rock)},
+          {x:l.toe.x,y:toe},4.34-l.lift*.49,l.lift>1?'#02172845':'#00111e87');
+      }
     }
     // Sun high to the left. A single filled silhouette avoids overprinting
     // at the overlapping shoulder, elbow and knee joints.
     c.beginPath();
-    function part(a,b,r){
+    function castBone(a,b,r){
       const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
-      const size=save ? .78 : .56;
+      const size=save ? .78 : .74;
       const x=dy*r/d*size,y=-dx*r/d*size;
       c.moveTo(a.x+x,a.y+y);c.lineTo(b.x+x,b.y+y);
       c.quadraticCurveTo(b.x-y*1.4,b.y+x*1.4,b.x-x,b.y-y);
       c.lineTo(a.x-x,a.y-y);
       c.quadraticCurveTo(a.x+y*1.4,a.y-x*1.4,a.x+x,a.y+y);c.closePath();
     }
-    part(base,collar,7);part(collar,crown,3);
-    c.moveTo(crown.x+3.1,crown.y);c.arc(crown.x,crown.y,3.1,0,tau);
+    castBone(base,collar,7);castBone(collar,crown,3);
+    c.moveTo(crown.x+3.47,crown.y);c.arc(crown.x,crown.y,3.47,0,tau);
     for(const l of legs){
-      const knee=cast(l.knee,sun?high(l.knee,l.kneeHeight):level(l.knee,6));
-      const heel=cast(l.ankle,l.heel);
-      part(cast(l.hip,waist),knee,3.6);part(knee,heel,2.5);
-      part(heel,cast(l.toe,1.6+l.lift),2.1);
+      const knee=cast(l.knee,level(l.knee,6)),heel=cast(l.ankle,l.ankle.z);
+      castBone(cast(l.hip,waist),knee,3.6);castBone(knee,heel,2.5);
+      castBone(heel,cast(l.toe,l.toe.z),2.1);
     }
     for(const a of arms){
-      const elbow=cast(a.elbow,sun?high(a.elbow,a.elbowHeight):level(a.elbow,chest*.72));
-      const root=cast(a.shoulder,chest-(sun?3.2*sun.weight:0));
-      const hand=sun?high(a.fist,a.handHeight):level(a.fist,save?.hand??5);
-      part(collar,root,3.4);part(root,elbow,2.8);
-      part(elbow,cast(a.fist,hand),2.1);
+      const elbow=cast(a.elbow,level(a.elbow,chest*.72)),root=cast(a.shoulder,level(a.shoulder,chest));
+      castBone(collar,root,3.4);castBone(root,elbow,2.8);
+      castBone(elbow,cast(a.fist,level(a.fist,save?.hand??5)),2.1);
     }
     if(shade){c.save();c.globalAlpha*=1-shade*.82}
     c.fillStyle=save?'#0719256a':'#07192552';c.fill();
@@ -256,11 +370,11 @@
   // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
   // animated joints and silhouette there, but skip subpixel gradients, fabric
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
-  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,save,shade,sun){
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,save,shade){
     const tiny=pixels<13;
     const shirtColor=gk?kit.shirt[2]:kit.shirt===blue?'#0053fa':'#ff6c0f';
     const boots='#0c1830';
-    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade,sun);
+    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     else{
       oval(c,0,1,11,3.6,'#03142190');
       if(shade){c.save();c.globalAlpha*=1-shade*.82}
@@ -280,7 +394,15 @@
         line(c,wrist,fist,2.6,fabric[2]);
       }
       line(c,shoulder,mid(shoulder,elbow,.52),tiny?6.8:5.84,a.kit?a.kit.shirt[1]:shirtColor);
-      if(!tiny)line(c,offset(shoulder,-.68,-.5),offset(mid(shoulder,elbow,.45),-.68,-.5),2.1,kit.shirt[2]);
+      if(!tiny){
+        line(c,offset(shoulder,-.68,-.5),offset(mid(shoulder,elbow,.45),-.68,-.5),2.32,kit.shirt[2]);
+        if(a.band)line(c,mid(shoulder,elbow,.17),mid(shoulder,elbow,.33),5.11,'#fa2e43');
+        if(pixels>=19){
+          const axis=mid(shoulder,elbow,.54);
+          const x=elbow.y-shoulder.y,y=shoulder.x-elbow.x,k=2/(Math.hypot(x,y)||1);
+          line(c,offset(axis,-x*k,-y*k),offset(axis,x*k,y*k),1.68,'#f5faff');
+        }
+      }
       if(gk)oval(c,fist.x,fist.y,2.7,3,'#fafaff');
     }
     if(!dive)sleeve(arms[0]);
@@ -312,12 +434,15 @@
       path(c,'M-7.2 -1 L-8 -19 Q-.1 -24 6 -19 L3 -5 -3 -2Z',shirtColor);
       path(c,'M-8 -19 L-1 -21 -4 -17 -4 -6 -6 -5Z',kit.shirt[2]);
       path(c,'M-7 -2.7 Q1 -1.2 6 -2.7 L6.4 -1 Q-1 .5 -7 -1Z',kit.trim);
+      path(c,'M-7.5-19L-2.9-21.6 0-19.92 3-21.6 7.6-19 7.18-17.5 3.32-19.4 0-17.43-3.5-19.41-7.06-17.62Z','#f8ffff');
       if(pixels>=22){
-        path(c,'M-6 -19 L0 -21 6 -19 5 -18 0 -19 -5 -18Z','#f8ffffbd');
         if(front<-.38){
           c.scale(Math.max(.62,-front),1);
           c.fillStyle=kit.digits;c.font='bold 10px Arial,sans-serif';
           c.textAlign='center';c.textBaseline='middle';c.fillText(String(num),0,-11,10.8);
+        }else if(front>.32){
+          path(c,'M1.57-16.6Q3.21-17.62 5-16.6L4.7-14.2 3.28-13.07 1.9-14.2Z','#fbffff');
+          path(c,'M2.33-16L4.4-16 4.12-14.64 3.28-14.09 2.55-14.64Z',kit.trim);
         }
       }
       c.restore();
@@ -446,7 +571,10 @@
     }
     // Roll over the toe before the heel recovers under the pelvis.
     const rock=smooth((cycle/stance-.57)/.43)*(1-smooth(swing/.52));
-    const lift=arc*(6+13*speed)*(1.21-.69*swing);
+    // Recover high behind the runner, lower the ankle *before* it
+    // crosses back under the hip. With a high, symmetric pendulum the
+    // knee would flick through almost a right angle in two frames.
+    const lift=arc*(6+13*speed)*(1.21-.69*swing)*(1-.23*speed*smooth((swing-.28)/.39));
     return {cycle,lead,travel,rock,lift,curl:arc*(1-swing)};
   }
 
@@ -501,16 +629,52 @@
     const scale=eleven?1/window.PitchScale.bodyScale:1;
     const ox=((a.ox??actor.x)-actor.x)*scale,oy=((a.oy??actor.y)-actor.y)*scale;
     const hold=Math.min(1,15/(Math.hypot(ox,oy)||1));
-    return {side,weight,arc,header,pass,
+    return {side,weight,arc,header:header?{x,y}:null,pass,
       shiftF:clamp((reach+5)*.5,-12,12)*shift,shiftS:clamp((across-side*5)*.5,-12,12)*shift,
       dip:shift*(3.8-7*smooth((z-12)/20)),
       drive:through?.68:pass?.5:lob?.85:.8+.2*force,
       lean:header?6+6*arc:lob?-5:pass?2:3-5*arc,
-      rise:header?clamp((a.height+.11)*unit-56,-6,13):0,
+      rise:header?clamp((a.height+.11)*unit-56,-6,18):0,
       forward:reach+(extension-reach)*arc,
       across:across*(1-arc)-side*(pass?2:5)*arc,
       lift:z*(1-arc)+Math.max(lift,z*.82)*arc,
       plant:5+(ox*dx+oy*dy)*hold,brace:(oy*dx-ox*dy)*hold};
+  }
+
+  // Set the receiving foot just before impact. Reconstruct the ball's
+  // ground position from the camera derivatives, keeping its height
+  // separate. This lets the boot ride back with the actual cushioned
+  // ball, including when a replay stops or runs backwards.
+  function firstTouch(p,pose,dx,dy,bx,by,height,r,trap,speed){
+    const reach=1.01*67/1.78;
+    const y=pose.ball?(by+height)/(pose.depth||.56):Math.sin(pose.watch)*reach;
+    const x=pose.ball?bx-y*(pose.skew||0):Math.cos(pose.watch)*reach;
+    const distance=Math.hypot(x,y);
+    if(distance<1||distance>reach+5)return;
+    // Leave the near boot by a settled ball instead of snapping back
+    // to a square standing pose at the end of the touch.
+    const wait=smooth((.22-speed)/.16)*smooth((32-distance)/8);
+    const weight=pose.ball?Math.max(smooth(trap/.66),wait):.87*smooth((pose.receive-.52)/.48);
+    const f=(x*dx+y*dy)/distance,s=(y*dx-x*dy)/distance;
+    // Choose the foot in pitch coordinates, from the recorded approach.
+    // Facing can change very quickly on the half-turn. Using the current
+    // shoulder angle here would swap legs midway through cushioning.
+    // Prefer the staggered front foot on a straight pass.
+    const fixed=pose.ball&&(p.touchX||p.touchY);
+    const incomingX=fixed?p.touchX||0:x,incomingY=fixed?p.touchY||0:y;
+    const side=(p.team?-incomingY:incomingY)<.2*incomingX?-1:1;
+    const extend=weight*(1-smooth((height-15)/8));
+    if(!extend)return;
+    const toBall=clamp(distance-r-1.5,0,33);
+    // Open the instep on a square pass. For a ball coming from behind
+    // use the heel, instead of turning the ankle through a half circle.
+    const back=smooth((-f+.08)/.62);
+    const angle=clamp(1.3*s,-1.04,1.04)*(1-.8*back);
+    const toeF=5.6*Math.cos(angle),toeS=5.6*Math.sin(angle);
+    const forward=f*toBall-toeF*(1-back),across=s*toBall-toeS*(1-back);
+    const shift=extend*smooth((toBall-8)/23);
+    return {side,extend,forward,across,toeF,toeS,lift:clamp(height-2.4,1.6,16)*(1-wait*(1-trap)),
+      shiftF:shift*forward*.29,shiftS:shift*across*.29,dip:shift*5.2};
   }
 
   // Project a local skeleton: forward, across the shoulders, height.
@@ -524,6 +688,7 @@
     const skinIndex=(id*5+Math.floor(id/6))%skins.length;
     const skin=skins[skinIndex];
     const cut=cuts[id%cuts.length],boot=boots[(id+Math.floor(id/7))%boots.length];
+    const fabric=(team+(gk?2:0))*skins.length+skinIndex;
     const cheer=!!p.celebrate&&!contact;
     const ball=contact||pose.ball;
     const r=(pose.ballRadius||12.5)/scale;
@@ -575,6 +740,9 @@
     const stance=gk ? (.32+ready*.68)*(1-reaction) : load*.36+meet*.3;
     const strideSpeed=pose.receive!=null ? .18 : .29-.11*meet-.17*mark;
     const action=kick&&p.strike?strikePose(p,kick,eleven,dx,dy):null;
+    const intake=eleven&&!gk&&!contact&&!kick&&!tossing&&!tackle&&!cheer&&!prep&&
+      (ball&&(trap||speed<.22)||pose.receive>.52&&pose.watch!=null)?
+      firstTouch(p,pose,dx,dy,bx,by,height,r,trap,speed):null;
     const footSide=action?.side||prep?.side||1;
     const strike=action?.weight??kick;
     const run=cheer||contact?0:smooth(speed/strideSpeed)*(1-stance*.49)*(1-strike)*(1-overhead)*(1-lunge)*(1-leap);
@@ -603,6 +771,7 @@
     // Carry the pelvis over the support leg and drop the opposite hip.
     // The shoulder on that side lifts as the arm comes forward.
     const support=gait*Math.sin(phase-.66);
+    const settleStep=gait*Math.cos(phase+.16);
     const stumble=cheer||contact||tossing||!p.recover?0:(1-reaction)*Math.sin(Math.PI*clamp(p.recover/.38))**2;
     const stride=Math.sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
     const windup=load*(1-kick);
@@ -613,6 +782,7 @@
     // The impact height distinguishes a stooping header from a jumping
     // one. Fold the knees for a low ball and land both feet after a rise.
     const rise=action?nod*action.rise:0;
+    const aerial=nod*smooth((rise-5)/9);
     const jump=cheer&&t?Math.max(0,Math.sin(t*8+num))*7:Math.max(0,rise)+9.8*leap;
     const breath=t ? .35*Math.sin(t*3+num) : 0;
     const bounce=run*(.8+.65*speed)*((1-quick)*Math.cos(2*phase-1.47)+quick*.56*Math.cos(4*phase-1.47));
@@ -622,26 +792,27 @@
     const rest=still*Math.sin(.84*t+num*1.76+team);
     const hipHeight=34+bounce*(1-.29*jog-.33*stop)+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
       1.7*drive-4.3*stop-1.8*bank*bank-4.4*dip-sink-
-      2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*(3+action.dip):0)-2*nod-3.5*mark;
+      2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*(3+action.dip):0)-2*nod-3.5*mark-(intake?.dip||0);
     const style=(id%5-2)*.5;
     const lean=1.8+rest*1.1+run*(1.8+(3.3+.73*style)*speed)+stance*3+windup*4.5+(action?action.lean*strike:-5*swing)+
       6.3*pitch+1.5*drive-1.95*jog+.35*sprint-.6*support*support+3.4*dip-1.9*leap+
-      overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute-6*brake+7*stumble+mark*(3.1-1.6*run);
+      overhead*(15*smooth(release/.5)-5)+lunge*6.4+12*bow-3*salute-6*brake+7*stumble+mark*(3.1-1.6*run);
     const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing+mark*turn*3.2+.95*quick*run*Math.sin(2*phase)
       +1.65*support+1.45*bank;
     const chestHeight=hipHeight+22+breath-.026*lean*lean-.7*bank*bank;
     let hip=project(0,shift,hipHeight);
-    let neck=project(lean,shift-footSide*1.8*swing+footSide*windup-turn*(4.8-6.6*mark)+5.4*bank-.76*support,
+    let neck=project(lean,shift-footSide*1.8*swing+footSide*windup-turn*(4.8-6.6*mark)+5.4*bank-.76*support-.42*settleStep,
       chestHeight);
-    if(action?.shiftF||action?.shiftS){
-      const move=ground(action.shiftF,action.shiftS,0);
+    const shiftF=intake?.shiftF||action?.shiftF||0,shiftS=intake?.shiftS||action?.shiftS||0;
+    if(shiftF||shiftS){
+      const move=ground(shiftF,shiftS,0);
       hip=offset(hip,move.x,move.y);
       neck=offset(neck,move.x*.7,move.y*.7);
     }
     if(eleven&&!gk){
       // As the leading foot lands towards the camera, carry the pelvis with
       // it. Without this shift the ankle can reach the ball only by stretching.
-      const shift=ball?Math.max(clamp((by-5)*.58,0,9)*trap,8*run*clamp(dy)):
+      const shift=ball?Math.max(clamp((by-5)*.58,0,9)*trap,8*run*clamp(dy))*(1-(intake?.extend||0)):
         gait*clamp(dy*along+dx*cross)*(4-1.8*Math.cos(2*phase));
       hip.y+=shift;neck.y+=shift;
     }
@@ -689,23 +860,46 @@
     const check=scan?run*(1-mark)*smooth((Math.cos(phase*.39+id*1.6)-.05)/.86):0;
     let gaze=heading+(scan?clamp(look,-1.22,1.22)*(1-.16*speed-.63*check)*smooth((Math.PI-Math.abs(look))/.47):
       clamp(look,-.86,.86)*(ball||tossing||cheer?0:gk?.46:.82-.38*speed));
+    if(action?.header){
+      const {x,y}=action.header;
+      const approach=Math.atan2(dx*y-dy*x,dx*x+dy*y);
+      gaze=heading+clamp(approach,-1,1)*nod*(1-action.arc);
+    }
     if(pose.goalLook!=null){
       const angle=pose.goalLook-heading;
       gaze+=reaction*(heading+clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-1.2,1.2)-gaze);
     }
     const gx=Math.cos(gaze),gy=Math.sin(gaze);
     let skull=offset(neck,(neck.x-hip.x)*.17+gx*1.27+dx*bow*3,-6.1+gy*.5+trap*1.3+overhead*.5+bow*3);
-    const span=save?Math.hypot(neck.x-hip.x,neck.y-hip.y)||1:1;
+    if(action?.header){
+      // The incoming cross can be well to one side of the outgoing
+      // strike. Offset the neutral contact pose, leaving the forward
+      // nod intact and the feet beneath the point of take-off.
+      const {x,y}=action.header;
+      const atImpact=project(1.8+6,0,0);
+      const u=x+y*(pose.skew||0)-atImpact.x*1.17-gx*1.27;
+      const v=y*(pose.depth||.56)-atImpact.y-gy*.5+breath-.48;
+      const distance=Math.hypot(u,v),weight=nod/(distance||1);
+      // Carry the pelvis along on a long jumping reach so the torso
+      // cannot bend further as the cross travels over the far shoulder.
+      const reach=clamp(distance-7.6,0,18+8*aerial)*weight;
+      const bend=Math.min(reach,16*weight);
+      hip=offset(hip,u*(reach-.58*bend),v*(reach-.58*bend));
+      neck=offset(neck,u*(reach-.08*bend),v*(reach-.08*bend));
+      skull=offset(skull,u*reach,v*reach);
+    }
+    const span=Math.hypot(neck.x-hip.x,neck.y-hip.y)||1;
     const ax=(neck.x-hip.x)/span,ay=(neck.y-hip.y)/span;
     if(save)skull=mid(skull,offset(neck,ax*6.4+gx,ay*6.4-1.2),dive);
+    hip.z=hipHeight;neck.z=chestHeight;skull.z=chestHeight+6.1-trap*1.3-overhead*.5-bow*3;
     const legs=[],arms=[];
     // Counter-rotation of the shoulders. The shoulders open towards the
     // camera when waiting for a pass, then square up into a sprint.
     const opening=clamp(Math.sin(view)*meet,-1,1);
-    const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)*(1-.76*mark)+.38*stride-.36*windup+
+    const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)*(1-.76*mark)+.34*stride-.36*windup-.26*lunge+
       .53*footSide*swing+.18*turn+.54*opening+stride*(.08*sprint+.14*drive-.12*jog);
-    const pelvis=heading+dx*.34*(1-run)-stride*(.24+.08*sprint+.07*drive)+.3*windup-.35*footSide*swing+.56*turn+.18*opening;
-    const trapSide=(p.touchY||0)*dx-(p.touchX||0)*dy<0?-1:1;
+    const pelvis=heading+dx*.34*(1-run)-stride*(.24+.08*sprint+.07*drive)+.3*windup-.35*footSide*swing+.56*turn+.18*opening+.24*lunge;
+    const trapSide=intake?.side||((p.touchY||0)*dx-(p.touchX||0)*dy<0?-1:1);
     const front=Math.sin(yaw),across=Math.cos(yaw);
     for(const side of [-1,1]){
       const step=side*wave,foot=footfall(phase,side,speed,eleven);
@@ -725,17 +919,18 @@
         foot.curl+=(short.curl*.36-foot.curl)*quick;
       }
       const shuffle=gk&&pose.shuffle;
-      const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1-.78*brake);
+      const hold=side===intake?.side?intake.extend:0;
+      const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1-.78*brake)*(1-hold);
       const hitting=side===footSide;
       // Recover the heel higher under the hips at speed. Lower and widen
       // the recovery step to regain balance when slowing or changing lane.
-      const lift=jump+leap*(side>0?11:3)+run*foot.lift*(shuffle?.24:1-.62*brake)*
+      let lift=jump+leap*(side>0?11:3)+aerial*(hitting?4.7:.9)+run*foot.lift*(shuffle?.24:1-.62*brake)*
         (1-.25*jog+.19*sprint-.28*stop)+(side===trapSide?trap*2:0)+
         (hitting?strikeLift+windup*12+lunge*1.3:0);
       const stagger=(num%5-2)*.5;
       const spread=5.5+stance*4.8-(shuffle?.4:2.6)*run+stagger*.51*(1-run)+overhead*1.1+
         3.25*mark+4.65*sideStep;
-      let travel=run*foot.travel*along+leap*(side>0?9:-7)+side*Math.abs(turn)*5+
+      let travel=run*foot.travel*along+leap*(side>0?9:-7)+aerial*(hitting?1.1:-4.8)+side*Math.abs(turn)*5+
         (hitting?-16*windup+24*lunge:1.7*windup-15*lunge);
       let lateral=side*spread+turn*foot.travel+side*foot.curl*(4*stop+5*Math.abs(bank));
       // On recovery the heel sweeps just outside the line of the
@@ -769,6 +964,11 @@
       }
       // Both heels stay on or behind the touchline through release.
       travel-=overhead*(5.5+side*2.6);
+      if(hold){
+        travel+=hold*(intake.forward-travel);
+        lateral+=hold*(intake.across-lateral);
+        lift+=hold*(intake.lift-lift);
+      }
       // Peel the heel off the turf around the toe, keeping the latter on
       // the original support line. Use the same ankle for the knee solve.
       const rock=clamp(roll);
@@ -782,8 +982,13 @@
       const fold=gait*smooth(lift/14);
       let ankle=ground(forwardFoot,lateral,ankleHeight,fold);
       const open=action?.pass&&hitting&&!action.header?strike:0;
-      let toe=ground(travel+5.6-2.1*open,lateral+side*(1-.75*run+3.4*open),1.7+lift,fold);
-      let knee,heelHeight=lift,kneeHeight;
+      let toeF=5.6-2.1*open,toeS=side*(1-.75*run+3.4*open);
+      if(hold){
+        toeF+=hold*(intake.toeF-toeF);
+        toeS+=hold*(intake.toeS-toeS);
+      }
+      let toe=ground(travel+toeF,lateral+toeS,1.7+lift,fold);
+      let knee,kneeHeight,heelHeight=lift;
       if(save?.target){
         const back=side*home<0,stretch=back?29:21;
         ha=mid(ha,offset(hip,-ay*side*2.8,ax*side*2.8),dive);
@@ -825,18 +1030,26 @@
       }else{
         // The knee is the forward solution for two equal-length bones.
         // Solve before projecting so a lifted heel folds naturally.
-        const h=hipHeight-ankleHeight,w=lateral-side*3.1-shift-(action?.shiftS||0);
-        const relative=forwardFoot-(action?.shiftF||0);
+        // Rotate the hip sockets with the pelvis before solving both
+        // bones. An opened hip draws the knee out on a cut or tackle.
+        const h=hipHeight+.95*support*side-ankleHeight;
+        const w=lateral-side*3.1*Math.cos(pelvis-heading)-shift-shiftS;
+        const relative=forwardFoot+side*3.1*Math.sin(pelvis-heading)-shiftF;
         const distance=Math.hypot(relative,h,w)||1;
-        const bend=Math.sqrt(Math.max(0,16.7*16.7-.25*distance*distance));
+        // Preserve a slight flex at full extension. It removes the snap
+        // at the straight-leg singularity without moving the support toe.
+        const flex=16.7*16.7-.25*distance*distance-2.56;
+        const bend=Math.sqrt(2.56+(flex+Math.sqrt(flex*flex+64))*.5);
         const slope=Math.hypot(h,w)||1;
         const forward=bend*slope/distance,up=bend*relative*h/(distance*slope);
-        const out=side*recover*1.86;
-        knee=offset(mid(ha,ankle),dx*forward-dy*out,.56*(dy*forward+dx*out)-up);
-        // Retain the unprojected height. A knee travelling towards the
-        // camera can sit below the other knee on screen at the same height.
-        if(gait)kneeHeight=(hipHeight+ankleHeight)*.5+up;
-        const touch=Math.max(clamp((step-.68)*3)*run*(1-trap),side===trapSide?trap:0);
+        const outward=-bend*relative*w/(distance*slope);
+        const splay=side*(.58+1.83*stance+1.38*mark+1.06*lunge+recover*1.61);
+        const lateralBend=outward+splay;
+        const depth=dy*forward+dx*lateralBend;
+        knee=offset(mid(ha,ankle),dx*forward-dy*lateralBend+depth*(pose.skew||0)*.5,
+          .59*depth-up);
+        kneeHeight=ankleHeight+.5*h+up;
+        const touch=Math.max(clamp((step-.68)*3)*run*(1-trap),!intake&&side===trapSide?trap:0)*(1-hold);
         if(ball&&(!gk||p.feetOnly)&&!tossing&&touch&&height<21&&Math.hypot(bx,by)<36){
           const norm=Math.hypot(bx,by)||1;
           const near={x:bx-(r+1.8)*bx/norm,y:by-(r+1.8)*by/norm};
@@ -855,29 +1068,39 @@
           toe=delta;
         }
       }
-      legs.push({hip:ha,knee,ankle,toe,lift:heelHeight,depth:side*dx,boot,
-        kneeHeight,heel:gait?ankleHeight:3+heelHeight});
+      knee.z=kneeHeight??hipHeight*.5;
+      ankle.z=3+heelHeight+(ankleHeight-3-lift)*(1-dive);
+      toe.z=1.7+heelHeight;
+      legs.push({hip:ha,knee,ankle,toe,lift:heelHeight,depth:side*dx,boot,bootId:boots.indexOf(boot),rock,fabric});
 
-      let shoulder=offset(neck,-side*front*(6.7+.35*style),3.2+side*(across*3.3+.85*support+1.3*bank));
+      // The shoulder girdle turns with the torso. Anchor each arm on
+      // the tilted seam, including on the drive into a change of pace.
+      const seam=-side*front*(6.7+.35*style);
+      const drop=3.24+side*(.85*support+1.3*bank+.42*settleStep)+seam*ax;
+      let shoulder=offset(neck,-ay*seam-ax*3.24,drop+side*across*2.97);
       if(save?.target)shoulder=mid(shoulder,offset(neck,-ax*3-ay*side*5.2,-ay*3+ax*side*5.2),dive);
       const armStep=side*(-stride*(1-.23*jog+.17*sprint+.37*drive-.37*stop)+.29*quick*run*Math.sin(2*phase+.64));
       const guard=gk ? (.46+.54*ready)*(1-reaction) : 0;
-      const balance=(hitting?lunge:windup+swing)+.48*meet+.64*stumble+.55*nod+.32*brake+
+      const balance=(hitting?lunge:windup+swing)+.48*meet+.64*stumble+.55*nod+.32*brake+aerial*(hitting?.22:.44)+
         mark*(.51+side*turn*.16+.08*side*Math.sin(2*phase)*run)+.45*stop+.32*Math.abs(bank)-.19*side*bank;
       const backswing=hitting?swing+windup:lunge;
-      // Keep the elbow softly bent as the shoulder reverses on a sprint.
-      const shoulderAngle=-.18+armStep*(.94+.08*style-.065*sprint)-run*.29+.075*sprint+
-        side*.17*rest+.48*balance-.7*backswing;
-      // Drive the forearm from the angle of the upper arm, keeping a
-      // relaxed elbow on the backswing and flexing into the lead step.
-      const elbowAngle=shoulderAngle+.65+run*(.68+.22*speed-.49*quick)+armStep*.13+.08*rest+.12*balance+
-        .19*sprint-.23*jog+.15*drive-.32*stop;
-      const upperDrop=10.8*Math.cos(shoulderAngle)-guard*3-balance*5;
-      const lowerDrop=9.5*Math.cos(elbowAngle)-guard*6;
-      const upper=project(Math.sin(shoulderAngle)*11+guard*3,
-        side*(1.6+guard*5.1+balance*6+Math.abs(turn)*3),-upperDrop);
-      const lower=project(Math.sin(elbowAngle)*10+guard*3.9,
-        side*(1+guard*1.8+balance*4-armStep*3.9),-lowerDrop);
+      const shoulderAngle=clamp(-.18+armStep*(.69+.05*style)-run*.11+side*.17*rest+.48*balance-.7*backswing,-1.11,1.13);
+      // The fist continues travelling for part of the recovery. Phase
+      // comes from the stride so a paused frame never acquires inertia.
+      const lag=side*settleStep*along*(.12+.17*sprint);
+      const elbowAngle=shoulderAngle+.65+run*(.61+.19*speed-.46*quick)+armStep*.24+.08*rest+.12*balance+
+        .16*sprint-.13*jog+.15*drive-.32*stop+lag;
+      // Normalise in space before projection. An outstretched arm that
+      // helps the player brake or fend must not have extra reach.
+      const armBone=(length,angle,forward,lateral,raise)=>{
+        const f=length*Math.sin(angle)+forward,h=-length*Math.cos(angle)+raise;
+        const k=length/Math.max(1,Math.hypot(f,lateral,h));
+        const v=project(k*f,k*side*lateral,k*h);
+        v.z=k*h;
+        return v;
+      };
+      const upper=armBone(11,shoulderAngle,guard*3,1.6+guard*5.1+balance*6+Math.abs(turn)*3,guard*3+balance*5);
+      const lower=armBone(10,elbowAngle,guard*3.9,1+guard*1.8+balance*4-armStep*4,guard*6);
       let elbow=offset(shoulder,upper.x,upper.y);
       let wrist=offset(elbow,lower.x,lower.y);
       let fist=offset(wrist,.26*lower.x,.26*lower.y-.74*run);
@@ -958,34 +1181,39 @@
           elbow=offset(mid(from,wrist),-side*y*bend/len,side*x*bend/len);
         }else elbow=offset(mid(from,wrist),-side*2,3+settle*2);
       }
-      const elbowHeight=chestHeight-3.2-upperDrop;
-      arms.push({shoulder,elbow,wrist,fist,depth:side*across,
-        elbowHeight,handHeight:elbowHeight-1.26*lowerDrop+.74*run});
+      if(!cheer&&!tossing&&!reaction){
+        shoulder.z=chestHeight-drop;
+        elbow.z=shoulder.z+upper.z;
+        fist.z=elbow.z+1.26*lower.z+.74*run;
+      }
+      arms.push({shoulder,elbow,wrist,fist,depth:side*across,fabric,band:side===-1&&!gk&&num===8});
     }
     if(legs[0].depth>legs[1].depth)legs.reverse();
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
     const shade=eleven&&p.source&&window.drawStadium?.roof?.shade(p.source);
-    const sun=gait?{weight:gait,waist:hipHeight,chest:chestHeight}:null;
     // The shoulders turn independently of the hips.
-    if(eleven&&!gk&&pixels>=13){
+    if(!gk&&pixels>=13){
       const upper=shadeTable[Math.round(6*Math.abs(across))];
       const lower=shadeTable[Math.round(6*Math.abs(dx))];
       arms[0].kit=upper.kits[team];arms[0].skin=upper.skins[skinIndex];
+      arms[0].fabric+=upper.tone*kits.length*skins.length;
       legs[0].kit=lower.kits[team];legs[0].skin=lower.skins[skinIndex];
+      legs[0].fabric+=lower.tone*kits.length*skins.length;
     }
     if(eleven&&pixels<34){
-      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,save,shade,sun);
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,save,shade);
       c.restore();return;
     }
-    shadow(c,hip,neck,skull,legs,arms,dive,save,shade,sun);
+    shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     if(!dive)arm(c,arms[0],arms[0].kit||kit,arms[0].skin||skin,gk);
     for(const l of legs)leg(c,l,l.kit||kit,l.skin||skin);
     shirt(c,hip,neck,kit,front,num);
-    if(dive)arm(c,arms[0],kit,skin,gk);
+    if(dive)arm(c,arms[0],arms[0].kit||kit,arms[0].skin||skin,gk);
     arm(c,arms[1],kit,skin,gk);
-    head(c,neck,skull,gx,gy,skin,cut);
+    const tilt=clamp(.024*(neck.x-hip.x)+.21*bow*dx+.31*dive*home,-.74,.74);
+    head(c,neck,skull,gx,gy,skin,cut,tilt);
     c.restore();
   };
 

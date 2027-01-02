@@ -5,6 +5,8 @@
   const courses={intro:window.intro,advanced:window.advanced,kids:window.kids,tactics:window.tactics};
   const names=Club.names;
   const icons={
+    tune:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7Zm6 6h4v4h-4Zm-6 6h4v4H7Z',
+    records:'M4 20V10h4v10ZM10 20V4h4v16ZM16 20V8h4v12Z',
     home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
     learn:'M12 6C9 4 6 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2v15',
     quiz:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.01',
@@ -49,14 +51,18 @@
   const btn=(action,inner,css='',label='')=>'<button type="button" class="'+css+'" data-act="'+action+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+inner+'</button>';
   const add=(arr,n)=>{if(!arr.includes(n))arr.push(n)};
   const remove=(arr,n)=>{const i=arr.indexOf(n);if(i>=0)arr.splice(i,1)};
-  const textFor=(p)=>({home:'ホーム',study:phrase('レッスン','まなぶ'),games:phrase('ゲーム','あそぶ'),match:phrase('11対11の試合','11たい11の しあい'),play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存・復習','しおり・おさらい')})[p];
+  const textFor=(p)=>({home:'ホーム',records:phrase('記録','きろく'),study:phrase('レッスン','まなぶ'),games:phrase('ゲーム','あそぶ'),match:phrase('11対11の試合','11たい11の しあい'),play:phrase('プレイ','あそぶ'),learn:phrase('レッスン','まなぶ'),quiz:'クイズ',terms:phrase('用語集','ことば'),saved:phrase('保存・復習','しおり・おさらい')})[p];
   function nav(){
-    const section=['play','match','games'].includes(page)?'games':page==='home'?'home':'study';
+    const section=['play','match','games'].includes(page)?'games':['home','records'].includes(page)?page:'study';
     const profile=kid?state.kidsCourse:state.adultCourse;
     $('.brand').href='#home/'+profile;
-    $('#nav').innerHTML=['home','study','games'].map(p=>
+    $('#nav').innerHTML=['home','games','study','records'].map(p=>
       '<a href="#'+p+'/'+profile+'" class="nav-'+p+'" '+(section===p?'aria-current="page"':'')+'>'+
-      (p==='games'?Match.icon('controller',20):icon(p==='study'?'learn':'home',20))+textFor(p)+'</a>').join('');
+      (p==='games'?Match.icon('controller',20):icon(p==='study'?'learn':p,20))+textFor(p)+'</a>').join('');
+    const pad=$('#pad-shortcut');
+    pad.innerHTML=Match.icon('controller',22);
+    pad.title=phrase('コントローラー設定','コントローラーの せってい');
+    pad.setAttribute('aria-label',pad.title);
     $('#sidebar').setAttribute('aria-label',page==='play'?phrase('練習一覧','れんしゅう'):phrase('学習コース','レッスン'));
     $('#profiles').innerHTML=['adult','kid'].map((v,i)=>'<button type="button" data-act="'+v+'" aria-pressed="'+(i===Number(kid))+'">'+icon(v,17)+(i?'こども':phrase('大人','おとな'))+'</button>').join('');
     $('#open-course').innerHTML=icon('more',21)+phrase('一覧','えらぶ');
@@ -396,7 +402,7 @@
     const [p,c,n,action,seed,rank,pace,teamCode]=location.hash.slice(1).split('/');
     const replay=action==='demo'&&/^\d{1,10}$/.test(seed)&&+seed<=0xffffffff&&/^[0-3]$/.test(rank)&&/^[01]$/.test(pace)
       ?{seed:+seed,rank:+rank,live:pace==='1',teamCode}:null;
-    page=['home','study','games','play','learn','terms','quiz','saved','match'].includes(p)?p:'home';
+    page=['home','study','games','records','play','learn','terms','quiz','saved','match'].includes(p)?p:'home';
     course=Object.hasOwn(courses,c)?c:state.kidsMode?state.kidsCourse:state.adultCourse;
     kid=study.isKid(course);state.kidsMode=kid;
     if(['study','learn','quiz'].includes(page))state[kid?'kidsCourse':'adultCourse']=course;
@@ -410,7 +416,7 @@
     document.body.dataset.course=course;
     document.title=(page==='learn'?lesson.title:textFor(page))+' ｜ PITCH NOTE';
     nav();updateMenu();
-    if(['home','study','games'].includes(page))Club[page](main,kid,state,course,icon);
+    if(['home','study','games','records'].includes(page))Club[page](main,kid,state,course,icon);
     else if(page==='learn')lessonScreen(/^step[012]$/.test(action)?+action[4]:0);
     else if(page==='match')FiveScreen.start(main,course,notice,note,n);
     else if(page==='play'){
@@ -422,19 +428,19 @@
     }
     else ({quiz:quizScreen,terms:termsScreen,saved:savedScreen})[page]();
     $('footer').innerHTML=kid?page==='quiz'?'あおが マリノス。ずを みて えらぼう！':'あおが マリノス。みぎに せめよう！':'マリノスを例にした非公式の学習アプリ。戦術図は架空の場面で、一部の選手を省略しています。<br>学習記録はこのブラウザに保存されます。';
-    if(['home','study','games','saved','terms'].includes(page))$('footer').textContent=phrase('横浜F・マリノスを例にした非公式の学習アプリ。記録はこのブラウザに保存されます。','きろくは この ブラウザに のこるよ。');
+    if(['home','study','games','records','saved','terms'].includes(page))$('footer').textContent=phrase('横浜F・マリノスを例にした非公式の学習アプリ。記録はこのブラウザに保存されます。','きろくは この ブラウザに のこるよ。');
     if(page==='match')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式のミニゲーム。編成と対戦相手はゲーム用です。','あおが マリノス。みぎに せめよう！');
     if(page==='play')$('footer').textContent=phrase('横浜F・マリノスの登録選手を使った非公式の練習ゲーム。配置・対戦相手は練習用です。','きいろの ▼ が きみだよ。');
     if(volatile)$('footer').textContent=phrase('このブラウザでは記録は一時的です。','きろくを ほぞん できないよ。');
     if(!volatile&&['home','games','match'].includes(page))window.PitchUpdate?.($('footer'),kid);
-    if(page!=='play'&&!(page==='match'&&n==='quick'))main.focus({preventScroll:true});
+    if(page!=='play'&&!main.querySelector('.five-shell'))main.focus({preventScroll:true});
     window.scrollTo(0,0);
     if(action==='shirts'&&page==='learn'&&!idx&&!lesson.focus&&course!=='advanced')openShirts();
     if(page==='games'&&n==='shirts')openShirts();
   }
   // Merge updates when family members switch between tabs on the same device.
   window.addEventListener('storage',e=>{
-    if(['home','games'].includes(page)&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)||e.key===Squad.key(kid)||e.key===FiveScreen.key?.(kid)))refreshReview();
+    if(['home','games','records'].includes(page)&&(e.key===Journey.key(kid)||e.key===Playbook.key(kid)||e.key===Squad.key(kid)||e.key===FiveScreen.key?.(kid)))refreshReview();
     if(e.key!==storeKey||!e.newValue)return;
     try {
       const next=loadState(JSON.parse(e.newValue));
@@ -444,7 +450,7 @@
   });
   // Refresh calendar-day prompts when returning to an open tab.
   function refreshReview(){
-    if(['home','study','games'].includes(page)){if(!document.hidden)Club[page](main,kid,state,course,icon);return}
+    if(['home','study','games','records'].includes(page)){if(!document.hidden)Club[page](main,kid,state,course,icon);return}
     updateMenu();
     if(page==='saved')savedScreen();
 
@@ -452,7 +458,7 @@
   window.addEventListener('pageshow',refreshReview);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReview()});
   function changeCourse(c){
-    const target=page==='match'?'#match/'+c+(location.hash.match(/\/(easy|small|pass|fk|pk|loft|corner)$/)?.[0]||''):['home','games','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
+    const target=page==='match'?'#match/'+c+(location.hash.match(/\/(easy|small|pass|fk|pk|loft|corner)$/)?.[0]||''):['home','games','records','terms','saved','study'].includes(page)?'#'+page+'/'+c:page==='play'?'#play/'+c+'/'+(location.hash.split('/')[2]||'mix')+(location.hash.endsWith('/keeper')?'/keeper':''):link('learn',state[c].last,c);
     if(location.hash===target)render();else location.hash=target;
   }
   function openShirts(){
@@ -486,6 +492,7 @@
     if(el.matches('a')){if(!el.getAttribute('href')?.startsWith('#'))return;if(drawer.open)drawer.close();if(el.hash===location.hash)render();return}
     if(el.matches('.man')){playerInfo(el);return}
     switch(el.dataset.act){
+      case 'small':location.hash='#match/'+course+'/small';break;
       case 'adult':if(kid)changeCourse(state.adultCourse);break;
       case 'kid':if(!kid)changeCourse(state.kidsCourse);break;
       case 'intro':case 'advanced':case 'tactics':case 'kids':changeCourse(el.dataset.act);break;

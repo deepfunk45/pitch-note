@@ -548,15 +548,24 @@ window.FiveAI=(()=>{
   // across the box. Read the same picture for all runners before anyone
   // moves. Keep the chosen runs through the delivery, never a restart.
   function wideRuns(s,old){
-    const a=s.owner,f=s.flight,b=s.ball,m=pitch.unit;
+    const f=s.flight,m=pitch.unit;
     if(s.drill||s.setPiece||s.kickoffTaker||s.ballControl?.corner)return null;
-    if(!a)return f?.kind==='pass'&&!f.restart&&f.from===old?.carrier?old:null;
+    const pass=f?.kind==='pass'&&!f.restart;
+    if(pass&&f.from===old?.carrier)return old;
+    // Read our own pass out to the wing as it travels. A loft can still
+    // be contested, so wait for control. Keep the beginner routes intact.
+    const a=s.owner||(pass&&!f.loft&&!f.through&&f.receiver);
+    if(!a)return null;
+    const support=s.level===1&&!s.possession&&(a.slot===8||a.slot===10);
+    if(!s.owner&&!support)return null;
+    const b=s.owner?s.ball:f.meet||f;
     const flank=Math.sign(b.y-mid),width=Math.abs(b.y-mid)/m;
     const depth=(pitch.right-local(a,b.x))/m;
     const same=old?.carrier===a&&old.flank===flank;
-    // Outside the width of the penalty area, with a metre of hysteresis
-    // so a winger cutting inside frees the middle for the dribble.
-    const edge=16.5+pitch.halfGoal/m;
+    // A winger can release an inside runner a little before reaching
+    // the outer edge of the penalty area. A metre of hysteresis keeps
+    // that run stable and still frees the middle on an inward dribble.
+    const edge=support?16.5:16.5+pitch.halfGoal/m;
     if(a.gk||width<edge+(same?-1:1)||depth>(same?43:40))return null;
     if(same&&old.next>s.motionTime)return old;
 
@@ -596,12 +605,14 @@ window.FiveAI=(()=>{
       }
       runs[slot]=move(p,targetX,targetY,rateFor(pace*effort));
     }
-    // The nine attacks the near side. The far winger starts wider and
-    // arrives later. Keep one midfielder behind both for the cutback.
+    // On the early run the nine pins a centre back close to the middle,
+    // leaving a second lane for the near midfielder to attack at pace.
+    // The far midfielder still sits deeper for the cutback.
     const build=clamp((depth-16)/23,0,1);
-    send(9,Math.max(7,depth-11),3.3,6.75);
+    send(9,Math.max(7,depth-11),support?0.5:3.3,6.75);
     send(left?10:8,Math.max(9,depth-7),-6.6-build*11,6.25);
-    send(left?6:7,Math.max(14,depth-4),7.6+build*2,5.7);
+    const pocket=support?Math.max(11,depth-10):Math.max(14,depth-4);
+    send(left?6:7,pocket,(support?5.5:7.6)+build*2,support?7.15:5.7);
     send(left?7:6,Math.max(19,depth+3),-2.5-build*6,4.75);
     return {carrier:a,flank,runs,next:s.motionTime+.22};
   }

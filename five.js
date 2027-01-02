@@ -393,7 +393,16 @@ window.Five=(()=>{
       const repeat=easy&&!directed&&s.previousPass===q&&dx<0?54:0;
       const switchSide=s.eleven&&!directed&&easy?
         (Math.abs(carrier.y-mid)-Math.abs(q.y-mid))*.16:0;
-      const value=(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
+      // A tap from the wing can find the channel or the centre. If
+      // both routes are safe, favour the runner closer to goal.
+      let progress=0;
+      if(standard&&mag<=.2&&s.wideRuns?.carrier===carrier&&s.wideRuns.runs[q.slot]){
+        const m=pitch.unit,lead=Math.min(.39,dist(q,s.ball)/440);
+        const x=q.x+q.vx*lead,y=q.y+q.vy*lead;
+        const range=Math.hypot(right-x,mid-y)/m;
+        progress=clamp(23-range,0,8)*1.5;
+      }
+      const value=progress+(directed?180*(ux*dx+uy*dy)/(mag*d):dx*sign(carrier)*(easy?.53:.27))
         -(blocked?95:0)-repeat+switchSide-d*.145-risk*(directed?(easy?1.3:.65):1.75)-(q.gk?(directed?55:220):0);
       // Keep the original choice if either the lane to feet or the
       // runner's next stride is covered, or if it costs too much ground.
@@ -499,9 +508,23 @@ window.Five=(()=>{
       a.y+=sign(p)*slip*unit;
       d=dist(b,a)/unit;
     }
+    // Redirect some of the pace of a square ball on a first-time strike.
+    // The trap already damps the incoming velocity. Use only the part
+    // still moving across the foot, with space to plant and open hips.
+    // A settled ball and a full-power swing retain their original speeds.
+    let redirect=0;
+    if(s.level===1&&!p.team&&!s.drill&&!s.setPiece&&s.previousPass&&touch&&!c.corner&&!z){
+      const tx=(a.x-b.x)/unit/d,ty=(a.y-b.y)/unit/d;
+      const across=Math.abs(c.tx*ty-c.ty*tx)/unit;
+      const front=((b.x-p.x)*tx+(b.y-p.y)*ty)/unit;
+      const hip=p.dx*tx+p.dy*ty;
+      const open=clamp((front+.35)/.6,0,1)*clamp((hip+.05)/.65,0,1);
+      redirect=Math.min(3.15,across*1.6)*touch*open*(1-pressure)*(1-a.power**3);
+    }
     // Give a direct free kick a little extra hang time. At ~22 metres a
     // half charge clears a standing wall 9.15 m away and dips under the bar.
-    const speed=corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):(18+13*power)*(1-strain);
+    const speed=corner?15+10*a.power:free?clamp(d*shotDrag/-Math.expm1(-shotDrag*(1.39-.4*a.power)),14,29):
+      (18+13*power+redirect)*(1-strain);
     const duration=-Math.log1p(-d*shotDrag/speed)/shotDrag;
     // Extra power raises the shot. From outside the box a fully charged
     // drive can skim the bar or go over, even if aimed between the posts.
@@ -644,6 +667,27 @@ window.Five=(()=>{
     }
     return mid+side*Math.min(reach(side),offset-margin);
   }
+  // Keep a short ground pass firm at faster match tempos. The estimate
+  // and the kick share the same release speed, in metres per second.
+  function passPace(s,distance,power,through){
+    const firm=!through&&s.tempo>1?1.1:1;
+    return Math.min(26,(8+6*power+distance*.26)*firm);
+  }
+  function insideLead(s,p,q,power){
+    const run=s.wideRuns.runs[q.slot];
+    if(!run||(q.slot!==6&&q.slot!==7)||q.vx<=pace(4))return 0;
+    // Estimate when the ball will reach the near boot, allowing a
+    // tenth of a second for grass drag. Stay within the planned run.
+    const m=pitch.unit,distance=dist(q,s.ball)/m;
+    const speed=passPace(s,distance,kickPower(s,p,false,power),false);
+    const t=Math.min(1.18,(run.x-q.x)/q.vx,(distance-1)/speed+.1);
+    const x=q.x+q.vx*t,y=q.y+q.vy*t;
+    // Outside the box leave a short return available. Inside, look for
+    // an open lane and check that the next stride will still be free.
+    if(x<=right-17*m||lane(s,x,y)<=2*m)return 0;
+    if(s.teams[1].some(e=>Math.hypot(x-e.x-.35*e.vx,y-e.y-.35*e.vy)<3*m))return 0;
+    return t;
+  }
   function plan(s,kind,power,v,receiver,goalY){
     const p=s.owner;
     if(!p||s.setPiece?.kind==='penalty'&&kind!=='shoot')return null;
@@ -708,12 +752,17 @@ window.Five=(()=>{
     }
     // A neutral automatic pass can meet the runner sooner if a defender
     // blocks the lead. Keep the braking distance and all directed leads.
-    if((!p.team&&s.level===0&&kind==='pass')||(standard&&Math.hypot(v?.x||0,v?.y||0)<=.2)){
+    const neutral=standard&&Math.hypot(v?.x||0,v?.y||0)<=.2;
+    if((!p.team&&s.level===0&&kind==='pass')||neutral){
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
       if(ahead<clearance&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
     }
+    const stride=neutral&&s.wideRuns?.carrier===p?insideLead(s,p,q,power):0;
+    const onRun=stride>anticipation;
+    if(onRun)anticipation=stride;
     const a={kind,x:clamp(q.x+lead*dir+q.vx*anticipation,s.eleven?91:105,s.eleven?909:895),
       y:clamp(q.y+q.vy*anticipation,s.eleven?pitch.top+6:108,s.eleven?pitch.bottom-6:579),receiver:q,power};
+    if(onRun)a.onRun=true;
     if(throwing)return throwPlan(s,a);
     if(!loft)return a;
     if(!s.eleven){
@@ -761,8 +810,7 @@ window.Five=(()=>{
       const distance=d/pitch.unit;
       // Put more weight on a pass to feet. A through pass still follows
       // the runner's actual arrival time and a lob its original arc.
-      const firm=a.kind==='pass'&&s.tempo>1?1.1:1;
-      speed=pace(Math.min(26,(8+6*power+distance*.26)*firm));
+      speed=pace(passPace(s,distance,power,a.kind==='through'));
       if(a.kind==='through'){
         // Account for the time to accelerate. A standing runner should be
         // able to meet a well weighted pass into an unmarked channel.
@@ -782,6 +830,7 @@ window.Five=(()=>{
       elapsed:0,receiver:a.receiver,through:a.kind==='through',range:d,travel:0,drag};
     if(s.eleven){
       const f=s.flight;
+      if(a.onRun)f.onRun=true;
       if(shot&&!restart&&!s.drill&&!s.ballControl?.corner)
         f.sight=window.FiveAI.sight(s,s.teams[1-p.team][0]);
       if(restart==='throwIn'||a.receiver?.gk)f.noHandsFor=s.teams[p.team][0];
@@ -912,6 +961,14 @@ window.Five=(()=>{
       const at=window.BallPhysics.sample(s.ball,f,f.duration-t);
       return {x:at.x,y:at.y,time:f.duration-t};
     }
+    // Approach a free square delivery from behind its path. Offset the
+    // receiver, never the ball. Check towards a cutback or a marker.
+    if(s.eleven&&s.level===1&&!p.team&&!p.gk&&!s.drill&&!s.restartTouch&&!s.ballControl?.corner&&
+        !marked&&f.x>right-25*m&&Math.abs(f.y-mid)<15*m&&ux>=0&&Math.abs(uy)>.7){
+      const shift=.65*m*clamp((Math.abs(f.y-s.ball.y)/m-6)/5,0,1);
+      return {x:f.x-ux*back-shift*Math.abs(uy),y:f.y-uy*back+shift*ux*Math.sign(uy),
+        time:f.duration,openToGoal:shift>0};
+    }
     return {x:f.x-ux*back,y:f.y-uy*back,time:f.duration};
   }
   function receive(s,p,dt){
@@ -924,6 +981,13 @@ window.Five=(()=>{
     // stride, acceleration, braking and contact rules still apply.
     const gap=dist(s.ball,target)-(p.reach+s.radius);
     const eta=f.loft?target.time-f.elapsed:gap/(Math.hypot(f.vx,f.vy)||1);
+    if(f.onRun){
+      // Aim half a stride beyond the ball so the player can carry his
+      // momentum through the first touch. Control returns on contact.
+      const speed=dist(p,target)/Math.max(.08,eta+.02);
+      move(p,target.x+.6*pitch.unit,target.y,clamp(speed*188/pace(5.9),115,236),dt);
+      return;
+    }
     const speed=dist(p,target)/Math.max(.05,eta+.1);
     const rate=s.eleven?speed*188/pace(5.9):speed;
     move(p,target.x,target.y,Math.min(p.gk?140:236,rate),dt);
@@ -1039,6 +1103,11 @@ window.Five=(()=>{
       }
       const open=s.eleven&&p===s.user&&s.flight?.receiver===p&&window.BallControl.opening(s,p,s.flight);
       if(open)face(p,open.x,open.y,dt);
+      else if(s.flight?.receiver===p&&s.flight.meet?.openToGoal&&dist(p,s.ball)<8*pitch.unit){
+        // Without a stick command, split the angle between ball and goal.
+        const d=dist(p,s.ball),g=Math.hypot(right-p.x,mid-p.y)||1;
+        face(p,s.ball.x-p.x+d*(right-p.x)/g,s.ball.y-p.y+d*(mid-p.y)/g,dt);
+      }
       else if(s.eleven&&p===s.user&&s.owner===p&&s.ballControl?.trapping&&
           s.ballControl.arc!=null&&Math.hypot(s.input.x,s.input.y)>.22)
         face(p,s.input.x,s.input.y,dt);

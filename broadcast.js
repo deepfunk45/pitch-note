@@ -131,7 +131,7 @@ window.Broadcast=(()=>{
     let height=H,close=3.7,fromX=0,fromY=0;
     let padX=W,padY=H,fitPad=1;
     let passZoom,hold=0,flight,celebration;
-    const focus={};
+    const focus={},start={};
     let outlet,guided,fromZoom,stable=0,outletHold=0,outletZoom=1;
     // Keep the horizontal field of view and vary the vertical one. The
     // camera, touch inverse and radar all use the same logical viewport.
@@ -159,13 +159,16 @@ window.Broadcast=(()=>{
       const g=window.PitchScale,b=ballPoint(project,s.ball,s.radius),u=project(s.user);
       const prevX=(W/2-tx)/zoom,prevY=(height/2-ty)/zoom;
       const attacking=s.possession===0;
-      // Control switches to the receiver on the kick. The camera stays on
-      // the passing lane, even when the receiver is on the opposite wing.
-      const lead=pass?clamp((pass.range-70)/110,0,1):0;
-      if(pass&&s.user===pass.receiver){
-        const reach=Math.min(1,pass.elapsed*5)*lead*.3/close;
-        u.x=b.x+clamp(u.x-b.x,-reach*W,reach*W);
-        u.y=b.base+clamp(u.y-b.base,-reach*height,reach*height);
+      // A distant receiver guides the pan along the passing lane. Leave
+      // room for at least twelve metres on a short screen. This gives the
+      // pan time to settle before locking the player at eight metres.
+      const distant=pass&&s.user===pass.receiver&&pass.travel<.78*pass.range&&
+        Math.hypot(s.user.x-s.ball.x,s.user.y-s.ball.y)>8*g.unit;
+      if(distant){
+        const reach=Math.max(12*g.unit,pass.range*.25)*u.k;
+        const x=Math.max(.27*W/close,reach),y=Math.max(.27*height/close,reach);
+        u.x=clamp(u.x,b.x-x,b.x+x);
+        u.y=clamp(u.y,b.base-y,b.base+y);
       }
       let left=Math.min(b.x-6,u.x-8),right=Math.max(b.x+6,u.x+8);
       let top=Math.min(b.y-6,u.y-19*u.k),bottom=Math.max(b.base+6,u.y+5);
@@ -174,17 +177,18 @@ window.Broadcast=(()=>{
       // the ball locked throughout the pan.
       if(s.user!==lastUser){
         handover=.235;
-        // Anchor the start once. Re-clamping it against the moving camera
-        // each frame would compound the pan, especially at high refresh rates.
-        fromX=clamp(u.x,prevX-390/zoom,prevX+390/zoom);
-        const edge=(height/2-106)/zoom;
-        fromY=clamp(u.y,prevY-edge,prevY+edge);
+        start.x=prevX;start.y=prevY;start.zoom=zoom;
+        // Use the same 25 px inset as the hard bounds below. An additional
+        // inset delays the pan until the new defender hits the frame edge.
+        const x=(W/2-25)/zoom,y=(height/2-25)/zoom;
+        fromX=clamp(u.x,prevX-x+8,prevX+x-8);
+        fromY=clamp(u.y,prevY-y+19*u.k,prevY+y-5);
       }
       lastUser=s.user;
       handover=reset?0:Math.max(0,handover-dt);
       const t=handover/.235,blend=t*t*(3-2*t);
-      const ux=u.x+(fromX-u.x)*blend;
-      const uy=u.y+(fromY-u.y)*blend;
+      const ux=distant?b.x:u.x+(fromX-u.x)*blend;
+      const uy=distant?b.base:u.y+(fromY-u.y)*blend;
       const locked=[Math.min(b.x-6,ux-8),Math.max(b.x+6,ux+8),
         Math.min(b.y-6,uy-19*u.k),Math.max(b.base+6,uy+5)];
       const add=p=>{
@@ -244,12 +248,14 @@ window.Broadcast=(()=>{
       }else outletHold=!option||reset?0:Math.max(0,outletHold-dt);
       if(outletHold)wanted=Math.min(wanted,outletZoom);
       let limit=Math.min(934/(locked[1]-locked[0]),(height-85)/(locked[3]-locked[2]));
+      let fit=Infinity;
       if(handover&&pass?.from?.team){
-        // The opponent can also switch play and select a new defender.
-        // Start opening the frame before the moving constraint reaches its edge.
+        // Open up for a defensive switch. Interpolate the visible distance
+        // on the pitch (1 / zoom) in step with the defender's arrival.
         const span=Math.max(b.base+6,u.y+5)-Math.min(b.y-6,u.y-19*u.k);
-        const fit=Math.min(934/(Math.abs(b.x-u.x)+14),(height-85)/span);
-        limit=Math.min(limit,zoom+(fit-zoom)*Math.min(1,dt/(handover+dt)));
+        fit=Math.min(934/(Math.abs(b.x-u.x)+14),(height-85)/span);
+        const weight=.7*blend+.3*t;
+        limit=Math.min(limit,1/(weight/start.zoom+(1-weight)/fit));
       }
       const mix=rate=>reset?1:1-Math.exp(-rate*dt);
       // Frame a pass once. Do not keep zooming back in as its remaining
@@ -276,7 +282,16 @@ window.Broadcast=(()=>{
         // Two low-pass stages give both release and reception a gradual
         // change in speed. Keep the existing hard bounds for the live ball.
         focus[axis]=reset?want:focus[axis]+(want-focus[axis])*mix(10);
-        const center=prev+(focus[axis]-prev)*mix(10);
+        let center=prev+(focus[axis]-prev)*mix(10);
+        if(fit<zoom){
+          // A wide screen can reveal the whole pitch during a switch.
+          // Ease toward the available crop before the pitch edge forces it.
+          const room=Math.max(0,(extent-size/fit)/2);
+          const q=clamp((extent-size/zoom)/Math.max(1,extent-size/start.zoom),0,1);
+          const excess=Math.max(0,Math.abs(start[axis]-extent/2)-room);
+          const span=room+excess*Math.min(blend,q*q*(3-2*q));
+          center=clamp(center,extent/2-span,extent/2+span);
+        }
         const hard=(size*.5-25)/zoom;
         return 2*r>=extent?extent/2:clamp(clamp(center,hardHi-hard,hardLo+hard),r,extent-r);
       };
@@ -290,9 +305,16 @@ window.Broadcast=(()=>{
       const dx=focus.side*Math.min(30,Math.abs(s.ball.x-goal)*.2);
       // Let a short pass travel across the picture. On longer passes look
       // up to 160 ms ahead, fading the lead away before contact.
+      const lead=pass?clamp((pass.range-40)/100,0,1):0;
       const ahead=pass?Math.min(.16*lead,pass.elapsed,Math.hypot(pass.x-s.ball.x,pass.y-s.ball.y)/440):.1;
-      const vx=clamp((s.flight?.vx||0)*ahead,-32,32),vy=clamp((s.flight?.vy||0)*ahead,-34,34);
-      let aimX=b.x*.8+u.x*.2+dx+vx,aimY=b.base*.55+b.y*.23+u.y*.22-11+vy;
+      const to=s.flight&&project({x:s.ball.x+(s.flight.vx||0)*ahead,y:s.ball.y+(s.flight.vy||0)*ahead});
+      const vx=to?clamp(to.x-b.x,-32,32):0,vy=to?clamp(to.y-b.base,-34,34):0;
+      // Relax the forward bias on a back pass. On a lateral cut, read the
+      // carrier's stride so each small touch of the ball cannot steer the pan.
+      const retreat=pass?clamp(-focus.side*(pass.vx||0)/100,0,1):0;
+      const stride=s.owner===s.user&&s.phase==='play'?clamp((s.user.vy||0)*(s.tempo||1)*.13,-11,11)*u.k:0;
+      let aimX=b.x*.8+u.x*.2+dx*(1-retreat*.85)+vx;
+      let aimY=b.base*.55+b.y*.23+u.y*.22-11+vy+stride;
       if(open){
         // Compose once at the target scale so easing the zoom cannot
         // drag the centre back and forth. Very long passes keep edge tags.
@@ -446,7 +468,9 @@ window.Broadcast=(()=>{
       const pass=full&&s.flight?.kind==='pass'?s.flight:null;
       // Kickoff idles at a lower draw rate. Time spent waiting for the
       // button is not part of the camera's first frame of motion.
-      const limit=pass&&pass!==flight?pass.elapsed/(s.tempo||1):.08;
+      // During a moving XI shot a kick can land exactly on a simulation
+      // tick with elapsed=0. Keep one normal frame of the existing pan.
+      const limit=pass&&pass!==flight?Math.max(s.eleven?1/60:0,pass.elapsed/(s.tempo||1)):.08;
       const dt=clamp(t-last,0,Math.min(limit,.08));
       flight=pass;
       last=t;
