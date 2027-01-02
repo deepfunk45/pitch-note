@@ -535,6 +535,10 @@ window.FiveAI=(()=>{
     if(s.gamePlan&&!p.team)window.Five.position(s,p,t,own);
     return s.system&&!p.team?window.Formations.next(s,p,t,own):t;
   }
+  // The nominal holding midfielder is the middle centre back in a 3-4-3.
+  // A wing-back can step out while those three protect the space behind.
+  const four=[1,2,3,4];
+  const backLine=s=>s.system?window.Formations.read(s.system).rows[0]:four;
   // Blue's defensive unit. Match runners to distinct markers once for the
   // line, so two centre backs do not both follow the first man into the box.
   // The presser and his cover retain priority. Use only visible positions.
@@ -576,7 +580,7 @@ window.FiveAI=(()=>{
       for(const p of team){
         if(transition&&p===s.user)continue;
         if(p.gk||p===press||p===cover||p===committed||p.recover>0||lanes[p.slot]||
-          (p.slot>7&&!highLine)||(highLine&&p.slot<=4&&q.x>p.x+9*m))continue;
+          (p.slot>7&&!highLine)||(highLine&&backLine(s).includes(p.slot)&&q.x>p.x+9*m))continue;
         const wrongSide=clamp((p.x-q.x)/m,0,5);
         const switchSide=(q.y-mid)*(p.home.y-mid)<0;
         const cost=dist(p,q)/m+.56*wrongSide+(switchSide&&p.slot!==5?2.8:0)
@@ -599,7 +603,7 @@ window.FiveAI=(()=>{
     if(high||low){
       // Moving the whole line up leaves real space behind it. A low
       // block keeps one outlet, trading a high regain for central cover.
-      const back=s.system===2?p.slot===2||p.slot===3||p.slot===5:p.slot<=4;
+      const back=backLine(s).includes(p.slot);
       const forward=s.system===1?p.slot===9:p.slot>=8;
       const shift=high?(back?5:forward?8:6):p.slot===9?-2:back?-6:forward?-14:-9;
       t.x=clamp(t.x+m*room*shift,pitch.left+2,pitch.right-2);
@@ -922,8 +926,13 @@ window.FiveAI=(()=>{
     const active=old?.runner===back;
     if(wide<(active?12:16)||wide>(active?29.5:28.5)||b.x<500-12*m||
        b.x>pitch.right-12*m||back.recover>0)return null;
-    // The other fullback and both centre backs must still cover a loss.
-    if([team[side<0?4:1],team[2],team[3]].some(q=>!q||q.x>b.x))return null;
+    // In a back four the opposite fullback stays. In a back three it
+    // is the middle centre back who must cover, even on a switch of play.
+    for(const slot of backLine(s)){
+      const q=team[slot];
+      if(q===back)continue;
+      if(!q||q.sentOff||q.x>b.x)return null;
+    }
     const gap=(b.x-back.x)/m;
     if(gap>29||gap<-17||(gap>15&&a.vx>5.6*m))return null;
     // Possession offers a short triangle. In transition stretch the flank.

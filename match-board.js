@@ -81,6 +81,29 @@ window.MatchBoard=(()=>{
         stroke="#8bf5ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
     }).join('');
   }
+  // Use actual positions and the current formation, including dismissals.
+  // Sort a copy across the pitch so two defenders swapping places do not
+  // make a crossed polygon. The line is descriptive, not an offside call.
+  function defenders(s){
+    const slots=window.Formations?.read(s.system).rows[0]||[1,2,3,4];
+    return slots.map(i=>s.bySlot[0][i]).filter(p=>p&&!p.sentOff).sort((a,b)=>a.y-b.y);
+  }
+  function defensiveLine(s,w,h){
+    const backs=defenders(s);
+    if(backs.length<2)return '';
+    const points=backs.map(player=>{
+      const p=place(player);
+      return p.x*w/100+','+p.y*h/100;
+    }).join(' ');
+    return `<g data-back-line stroke-linejoin="round">
+      <polyline points="${points}" stroke="#062440ab" stroke-width="5"/>
+      <polyline points="${points}" stroke="#87d8ff" stroke-width="2.5"/></g>`;
+  }
+  function countBehind(s,kid){
+    const backs=defenders(s),behind=backs.filter(p=>p.x<=s.ball.x).length;
+    if(!backs.length)return kid?'いまの ばしょ':'現在の配置';
+    return `<i class="xi-line-key" aria-hidden="true"></i>${kid?'ボールの うしろのDF':'ボールより後ろのDF'}　${behind} / ${backs.length}`;
+  }
   function fit(modal,s){
     const field=modal.querySelector('.is-snapshot .xi-pitch');
     if(!field)return;
@@ -90,7 +113,7 @@ window.MatchBoard=(()=>{
     const leads=field.querySelector('svg');
     leads.setAttribute('viewBox','0 0 '+w+' '+h);
     const color=i=>R.color(s.teams[0][i].slot,s.system);
-    leads.innerHTML=vectors(s,w,h)+tags.map(({x,y,px,py},i)=>
+    leads.innerHTML=defensiveLine(s,w,h)+vectors(s,w,h)+tags.map(({x,y,px,py},i)=>
       `<path d="M${px} ${py}L${x} ${y}" stroke="${color(i)}"/>
        <circle cx="${px}" cy="${py}" r="4" fill="${color(i)}" stroke="#102341"/>`).join('');
     field.querySelectorAll('button').forEach((button,i)=>{
@@ -132,7 +155,7 @@ window.MatchBoard=(()=>{
           ${live?'':window.Shirts?.uniform||''}<span><b>${R.code(i,system)}</b><strong>${p.num}</strong></span>${live?'':`<small data-length="${name.length}">${name}</small>`}</button>`;
     }).join('');
     return `<div class="xi-field ${live?'is-snapshot':''}" data-xi-system="${system}">
-        <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):shape.join('-')}</strong>
+        <div class="xi-caption"><strong>${live?countBehind(live,kid):shape.join('-')}</strong>
         <span>${!live?txt('選手をタップ','せんしゅを タップ')+'　':''}${txt('攻撃','せめ')} →</span></div>
         <div class="xi-pitch">${svg}${buttons}${live?dot(place(live.ball),'xi-ball'):''}</div>
         <div class="xi-key">${units.map((pos,j)=>`<span><b style="color:${colors[j]}">${pos}</b>${txt(['1人','守備 ','中盤 ','攻撃 '][j],['1にん','まもり ','なか ','せめ '][j])+(j?count[j]:'')}</span>`).join('')}</div>

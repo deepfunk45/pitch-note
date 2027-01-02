@@ -218,3 +218,8 @@
     content:"　" attr(data-tip);color:#bed6f5;font-weight:600
   }
 }
+.xi-line-key{display:inline-block;width:15px;border-top:3px solid #87d8ff;vertical-align:middle;margin-right:5px}
+@container(max-width:260px){
+  .is-snapshot .xi-line-key{width:10px;margin-right:3px}
+  .is-snapshot .xi-caption{font-size:11px}
+}
