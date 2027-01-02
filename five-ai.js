@@ -257,8 +257,8 @@ window.FiveAI=(()=>{
       depth=back?1.7:wing?11:p.slot===9?2:1.5;
       width=back?1.2:wing?-2:2;
       if(p.slot===5){
-        const nine=s.teams[0][9];
-        t.y+=clamp(nine.y-t.y,-6*m,6*m)*.36*room;
+        const nine=s.bySlot[0][9];
+        if(nine)t.y+=clamp(nine.y-t.y,-6*m,6*m)*.36*room;
       }
     }else{
       // 4-4-2. One interior steps up alongside the centre forward.
@@ -573,15 +573,15 @@ window.FiveAI=(()=>{
     // The referee still checks actual positions at the moment of release.
     const opponents=s.teams[1-a.team];
     const limit=(a.team?1000:0)+window.Referee.offsideLine(s,a.team)-.85*m;
-    const runs=[],left=(s.teams[a.team][8].home.y-mid)*flank>0;
+    const runs=[],left=(a.team?1:-1)*flank>0;
     // Preserve a beginner's recovery window even when all three forwards
     // break at once. Team-mates on the human side always make the run.
     const effort=a.team?[s.kid?.63:.7,.86,1][level(s)]:1;
     // Compare adjacent pockets within one assigned lane. A marker beside
     // the target matters more than a player screening a possible loft.
     function send(slot,d,across,pace){
-      const p=s.teams[a.team][slot];
-      if(p===a)return;
+      const p=s.bySlot[a.team][slot];
+      if(!p||p===a)return;
       let best=-Infinity,targetX,targetY;
       const prev=same&&old.runs[slot];
       for(const [back,shift] of pockets){
@@ -626,8 +626,9 @@ window.FiveAI=(()=>{
        s.ballControl?.corner||f?.restart||(f&&f.kind!=='pass'))return null;
     const a=s.owner||f?.receiver;
     if(!a||a.team||![1,4,8,10].includes(a.slot))return null;
-    const team=s.teams[0],side=a.slot===1||a.slot===8?-1:1;
+    const team=s.bySlot[0],side=a.slot===1||a.slot===8?-1:1;
     const back=team[side<0?1:4],wing=team[side<0?8:10];
+    if(!back||!wing)return null;
     const b=f?.meet||f||s.ball,m=pitch.unit,wide=side*(b.y-mid)/m;
     const plan=s.gamePlan||0,keep=plan===1,counter=plan===2;
     const limit=Math.min(pitch.right-4*m,window.Referee.offsideLine(s,0)-1.35*m);
@@ -650,7 +651,7 @@ window.FiveAI=(()=>{
     if(wide<(active?12:16)||wide>(active?29.5:28.5)||b.x<500-12*m||
        b.x>pitch.right-12*m||back.recover>0)return null;
     // The other fullback and both centre backs must still cover a loss.
-    if(team[side<0?4:1].x>b.x||team[2].x>b.x||team[3].x>b.x)return null;
+    if([team[side<0?4:1],team[2],team[3]].some(q=>!q||q.x>b.x))return null;
     const gap=(b.x-back.x)/m;
     if(gap>29||gap<-17||(gap>15&&a.vx>5.6*m))return null;
     // Possession offers a short triangle. In transition stretch the flank.
@@ -728,8 +729,8 @@ window.FiveAI=(()=>{
           Math.abs(f.from.y-mid)<2*m)return null;
       flank=Math.sign(f.from.y-mid);
     }
-    const runner=s.teams[0][flank<0?8:10];
-    if(runner===f?.from||runner.recover>0||runner===a)return null;
+    const runner=s.bySlot[0][flank<0?8:10];
+    if(!runner||runner===f?.from||runner.recover>0||runner===a)return null;
     const x=Math.min(pitch.right-12*m,window.Referee.offsideLine(s,0)-1.55*m);
     const y=mid+flank*8*m;
     // Avoid a covered pocket or asking the winger to double back across
@@ -748,7 +749,8 @@ window.FiveAI=(()=>{
     // independent of the pass destination and the subsequent turn.
     if(s.level===2&&f?.kind==='pass'&&f.from?.team===0&&!s.drill&&!f.restart&&
         !f.loft&&!f.through&&!f.readTimes){
-      f.readTimes=s.teams[1].map(p=>{
+      f.readTimes=s.bySlot[1].map(p=>{
+        if(!p)return 0;
         const dx=s.ball.x-p.x,dy=s.ball.y-p.y;
         const facing=(p.dx*dx+p.dy*dy)/(Math.hypot(dx,dy)||1);
         return .16-.06*facing;

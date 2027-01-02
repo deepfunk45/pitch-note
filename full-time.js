@@ -13,6 +13,9 @@ window.FullTime=(()=>{
       row(kid?'うかした パス':'浮き球','lofts')
     ];
     if(s.eleven)rows.push(row('ファウル','fouls'));
+    if(s.cards?.length){
+      rows.push(row(kid?'きいろ':'警告','yellows'),row(kid?'たいじょう':'退場','reds'));
+    }
     if(!kid){
       const home=a.time+(a.added||0),away=b.time+(b.added||0);
       const pct=home+away?Math.round(home/(home+away)*100):50;
@@ -100,7 +103,7 @@ window.FullTime=(()=>{
   }
   function markup({s,kid,result,badge,tip,training,gamesLink,format,replay}){
     const icon=window.Match.icon,txt=(a,b)=>kid?b:a;
-    const title=(kid?['かった！','ひきわけ','まけたね']:['勝利','引き分け','敗戦'])[result];
+    const title=s.abandoned?txt('試合中止','しあい ちゅうし'):(kid?['かった！','ひきわけ','まけたね']:['勝利','引き分け','敗戦'])[result];
     const names=['マリノス','ベイシティ'];
     const club=i=>'<div class="ft-club">'+badge(i)+'<strong>'+names[i]+'</strong></div>';
     const score='<div class="ft-line">'+club(0)+'<div class="ft-digits"><b>'+s.score[0]+'</b><i></i><b>'+s.score[1]+'</b></div>'+club(1)+'</div>';
@@ -109,20 +112,25 @@ window.FullTime=(()=>{
       return '<div><b>'+home+'</b>'+bar(a)+'<span>'+label+'</span>'+bar(b)+'<b>'+away+'</b></div>';
     }).join('');
     const story=highlights(s,kid,replay);
+    const flag=s.abandoned?'STOPPED':'FULL TIME';
+    if(s.abandoned)story.note=window.Bookings.abandoned(s,kid);
+    const cards=s.cards?.length&&window.Bookings?
+      '<section data-ft-view="cards" hidden>'+Bookings.totals(s,kid)+Bookings.list(s,kid)+'</section>':'';
     const matchView=(id,name,path)=>'<button type="button" data-ft-tab="'+id+'" aria-pressed="'+(id==='stats')+'">'+icon(path,17)+name+'</button>';
     // Keep decorative randomness out of the match and replay generators.
     const confetti=result===0?'<div class="ft-streamers" aria-hidden="true">'+Array.from({length:44},(_,i)=>
       '<i style="left:'+(i*37%100)+'%;--delay:'+(i*19%23)/10+'s;--fall:'+(2.4+i%6*.25)+'s;--drift:'+((i*23%39)-19)+'vw"></i>').join('')+'</div>':'';
     return '<div class="ft-scene">'+
-      '<div class="ft-lower"><div class="ft-flag">FULL TIME</div>'+score+'<strong>'+txt('試合終了','しあい おわり')+'　'+title+'</strong></div>'+
+      '<div class="ft-lower"><div class="ft-flag">'+flag+'</div>'+score+'<strong>'+txt('試合終了','しあい おわり')+'　'+title+'</strong></div>'+
       '<button type="button" data-ft-skip autofocus>'+txt('結果へ','けっかへ')+icon('arrow',16)+'</button>'+confetti+'</div>'+
       '<div class="ft-report" hidden><div class="ft-sheet">'+
       '<header>'+(window.matchGround?.()||'')+'<small class="ft-format">'+format+'</small>'+
-      '<div class="ft-kicker"><span>FULL TIME</span></div>'+score+
+      '<div class="ft-kicker"><span>'+flag+'</span></div>'+score+
       '<div class="ft-headline"><h2 id="five-status">'+title+'</h2><p>'+story.note+'</p></div></header>'+
       '<div class="ft-columns"><section class="ft-stats"><div class="ft-tabs" role="group" aria-label="'+format+txt('の振り返り','の ふりかえり')+'">'+
       matchView('stats',txt('試合データ','きろく'),'field')+matchView('map',txt('シュート位置','シュートの ばしょ'),'shoot')+
-      '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+'</section>'+
+      (cards?matchView('cards','カード','tackle'):'')+
+      '</div><div class="ft-rows" data-ft-view="stats">'+rows+'</div>'+shotMap(s,kid)+cards+'</section>'+
       '<section class="ft-notes"><h3>'+icon('football',18)+txt('ハイライト','みどころ')+
       (story.count?'<span class="ft-count">'+story.count+'</span>':'')+'</h3>'+
       (story.rows?'<ol>'+story.rows+'</ol>':'<p>'+txt('ゴールやセーブの映像はありません','みられる ばめんは なかったよ')+'</p>')+
@@ -247,9 +255,9 @@ window.FullTime=(()=>{
     modal.innerHTML=markup(options);
     const scene=modal.querySelector('.ft-scene'),report=modal.querySelector('.ft-report');
     const skip=scene.querySelector('[data-ft-skip]');
-    const label=kid?'しあい おわり':'試合終了';
+    const label=s.abandoned?(kid?'しあい ちゅうし':'試合中止'):kid?'しあい おわり':'試合終了';
     modal.removeAttribute('aria-labelledby');
-    modal.setAttribute('aria-label',label+'　マリノス '+s.score[0]+' 対 '+s.score[1]+' ベイシティ');
+    modal.setAttribute('aria-label',label+'　マリノス '+s.score[0]+(kid?' たい ':' 対 ')+s.score[1]+' ベイシティ');
     const resize=(options.replay?.clips.size||options.replay?.saves?.length)&&window.MatchReplay?.player?mountReplay(options,report,pad):null;
     function redraw(){if(!resize?.())draw.finish(s,elapsed,reduced.matches)}
     function reveal(){
@@ -287,7 +295,7 @@ window.FullTime=(()=>{
     modal.addEventListener('cancel',reveal,{signal});
     signal.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});
     modal.showModal();
-    frame(at);
+    if(s.abandoned)reveal();else frame(at);
     return {redraw};
   }
   return {start,stats};

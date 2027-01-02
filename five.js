@@ -126,6 +126,12 @@ window.Five=(()=>{
       flight:null,target:null,aim:null,trail:[],acc:0,clock:0,addedTime:0,lastPlay:null,motionTime:0,tempo:1,half:1,phase:'ready',phaseTime:0,
       goals:[],shotLog:[],score:[0,0],stats:[0,1].map(()=>({shots:0,passes:0,lofts:0,fouls:0,completed:0,steals:0,saves:0,parries:0,blocks:0,time:0,added:0})),
       gamePlan:0,defensePlan:0,input:{x:0,y:0},dash:false,press:false,contain:false,events:[],notice:'',noticeUntil:0};
+    if(eleven){
+      s.bySlot=teams.map(team=>team.slice());
+      s.cards=[];s.pendingCards=[];
+      for(const p of s.players){p.sentOff=false;p.yellows=p.minorFouls=0}
+      for(const stats of s.stats)stats.yellows=stats.reds=0;
+    }
     if(eleven&&level){
       // Use the match seed once for the opponent's starting shape. Replays,
       // previews and repeated pauses must not advance the random stream.
@@ -134,6 +140,40 @@ window.Five=(()=>{
       s.centralShots=0;
     }
     kickoff(s,0);return s;
+  }
+  // Preserve the tactical slot of every remaining player. Physics, selection
+  // and rendering use only the active players, always with the keeper first.
+  function rebuild(s){
+    for(const team of [0,1])s.teams[team]=s.bySlot[team].filter(Boolean);
+    s.players=s.teams.flat();
+    if(s.user.gk||!s.teams[0].includes(s.user))s.user=nearest(s,s.ball);
+    if(s.owner&&!s.players.includes(s.owner))s.owner=null;
+    s.defence=s.marking=s.overlap=s.insideRun=s.wideRuns=s.challengers=s.rebound=null;
+    s.switchHint=s.switchChoice=s.shortPass=s.previousPass=s.choice=s.aim=s.hint=s.target=null;
+  }
+  function showCards(s){
+    if(!s.pendingCards?.length)return false;
+    const sent=window.Referee.issue(s);
+    if(!sent.length)return false;
+    for(const p of sent)s.bySlot[p.team][p.slot]=null;
+    for(const p of sent){
+      if(!p.gk)continue;
+      // A team must still field a keeper. A remaining player takes the
+      // gloves, keeping his shirt number, identity and disciplinary record.
+      const group=s.bySlot[p.team];
+      const slot=[5,2,3,1,4,6,7,8,10,9].find(i=>group[i]);
+      const q=group[slot];
+      group[slot]=null;group[0]=q;
+      Object.assign(q,{slot:0,gk:true,home:p.home,roleId:p.roleId,reach:p.reach,x:p.home.x,y:p.home.y});
+      resetPose(q);
+    }
+    rebuild(s);
+    const team=s.teams.findIndex(t=>t.length<7);
+    if(team<0)return false;
+    s.abandoned={team,reason:'players'};
+    s.setPiece=s.lastPlay=null;
+    phase(s,'end');message(s,'abandoned');
+    return true;
   }
   function message(s,kind){
     s.notice=kind;s.noticeUntil=s.clock+s.addedTime+1.02;s.events.push(kind);
@@ -303,7 +343,7 @@ window.Five=(()=>{
     s.press=s.contain=false;
     if(!p.team&&!p.gk)select(s,p);
     else if(p.team&&!keep&&(!s.user||restart||old===0||f?.kind==='pass'))select(s,nearest(s,p));
-    if(!s.user)s.user=s.teams[0][s.eleven?9:4];
+    if(!s.user)s.user=s.eleven?window.Referee.forward(s,0):s.teams[0][4];
     s.lastTouch=p;
     if(s.eleven){
       window.BallControl.acquire(s,p,f,restart);
@@ -328,14 +368,15 @@ window.Five=(()=>{
   }
   function kickoff(s,team){
     s.setPiece=null;
+    const taker=s.eleven?window.Referee.forward(s,team):s.teams[team][4];
     for(const p of s.players){
       p.y=p.home.y;
       if(s.eleven){
         p.x=p.home.x;
         // Start the two interiors about 10 m from the kicker, one on each
         // side. They spread into their regular lanes as play develops.
-        if(p.roleId==='cf'&&p.team===team)p.x=500-sign(p)*.6*pitch.unit;
-        if(p.team===team&&(p.roleId==='lm'||p.roleId==='rm')){
+        if(p===taker){p.x=500-sign(p)*.6*pitch.unit;p.y=mid}
+        else if(p.team===team&&(p.roleId==='lm'||p.roleId==='rm')){
           p.y=mid+Math.sign(p.home.y-mid)*54;
           p.x=500-sign(p)*69;
         }
@@ -346,14 +387,17 @@ window.Five=(()=>{
       resetPose(p);
     }
     s.ball.x=500;s.ball.y=mid;s.trail.length=0;s.net=null;
-    acquire(s,s.teams[team][s.eleven?9:4],true);
+    acquire(s,taker,true);
     s.kickoffTaker=s.owner;
     // Vary the first play after conceding, even if the human player uses
     // auto-cover and the kick-off positions are exactly the same.
     // With two extra midfielders on a full side the CPU can lay the ball
     // back or play wide without dribbling alone into the centre circle.
-    const outlets=s.eleven?[6,7,8,10]:[1,2,3];
-    if(team)s.kickoffWing=s.teams[team][outlets[Math.floor(s.random()*outlets.length)]];
+    if(team){
+      let outlets=s.eleven?[6,7,8,10].map(i=>s.bySlot[team][i]).filter(p=>p&&p!==taker):s.teams[team].slice(1,4);
+      if(!outlets.length)outlets=s.teams[team].filter(p=>!p.gk&&p!==taker);
+      s.kickoffWing=outlets[Math.floor(s.random()*outlets.length)];
+    }
   }
   function start(s){
     if(s.phase==='half'){s.half=2;kickoff(s,1)}
@@ -722,7 +766,7 @@ window.Five=(()=>{
     const standard=s.eleven&&!p.team&&s.level===1&&kind==='pass'&&!receiver&&
       !s.setPiece&&!s.kickoffTaker&&!s.drill&&!s.ballControl?.corner;
     let q=receiver;
-    if(!q&&s.eleven&&loft&&s.setPiece?.kind==='corner'&&Math.hypot(v?.x||0,v?.y||0)<.2)q=s.teams[p.team][9];
+    if(!q&&s.eleven&&loft&&s.setPiece?.kind==='corner'&&Math.hypot(v?.x||0,v?.y||0)<.2)q=window.Referee.forward(s,p.team,p);
     // A neutral tap plays a short corner. Holding loft sends a cross.
     // On a throw prefer a player within the thrower's actual range.
     if(!q&&s.eleven&&!loft&&(throwing||s.setPiece?.kind==='corner')&&Math.hypot(v?.x||0,v?.y||0)<.2)
@@ -785,7 +829,7 @@ window.Five=(()=>{
     // used the opportunity. A subsequent miss cannot revive the old foul.
     const prior=s.advantage;
     if(prior?.team===p.team&&(shot||p!==prior.victim&&sign(p)*(p.x-prior.x)>3*pitch.unit))
-      s.advantage=null;
+      window.Referee.earned(s);
     if(s.eleven){
       s.restartTouch=restart?{taker:p,kind:restart}:null;
       s.penaltyFlight=restart==='penalty';
@@ -1148,8 +1192,9 @@ window.Five=(()=>{
     const stats=s.stats[call.offender.team];
     stats.fouls++;stats.lastFoul=call.reason;
     if(call.followThrough)stats.steals--;
-    if(!prior&&window.Referee.benefit(s,call)){
-      s.advantage={...call,since:s.motionTime};
+    const booking=window.Referee.report(s,call);
+    if(!prior&&window.Referee.benefit(s,call,booking)){
+      s.advantage={...call,booking,since:s.motionTime};
       return false;
     }
     // A second offence stops play at the more useful restart.
@@ -1159,6 +1204,7 @@ window.Five=(()=>{
     return true;
   }
   function deadBall(s,call,practice=false){
+    if(showCards(s))return;
     for(const p of s.players)resetPose(p);
     const taker=window.Referee.setup(s,call);
     if(s.setPiece.kind==='penalty'){
@@ -1208,7 +1254,7 @@ window.Five=(()=>{
     deadBall(s,{...spot,team:0,kind:kind==='pk'?'penalty':'freeKick',victim:blue[6]},true);
   }
   function restart(s,side,forceGoalKick=false){
-    if(recall(s))return;
+    if(recall(s)||showCards(s))return;
     // A boundary ends the attack. Do not teleport everyone into a restart
     // formation for a throw, corner or goal kick that will never be taken.
     if(s.lastPlay)return interval(s);
@@ -1246,9 +1292,10 @@ window.Five=(()=>{
       interval(s);return true;
     }
     let call=window.Referee.offence(s,q);
-    if(first?.taker===q){
+    const pending=s.pendingCards.length&&window.Referee.mustLeave(s,q);
+    if(first?.taker===q||pending){
       const victim=s.teams[1-q.team].slice(1).sort((a,b)=>dist(a,q)-dist(b,q))[0];
-      call={kind:'indirect',team:victim.team,victim,offender:q,reason:'doubleTouch',
+      call={kind:'indirect',team:victim.team,victim,offender:q,reason:pending?'dismissal':'doubleTouch',
         x:clamp(s.ball.x,left,right),y:clamp(s.ball.y,pitch.top,pitch.bottom)};
     }
     s.restartTouch=null;
@@ -1289,6 +1336,8 @@ window.Five=(()=>{
     if(!s.eleven)for(const p of s.players){
       p.celebrate=p.team===team&&!p.gk;p.kick=p.trap=p.speed=p.dive=0;
     }
+    if(s.advantage)window.Referee.earned(s);
+    if(showCards(s))return;
     phase(s,'goal');message(s,'goal');
   }
   // Five-a-side retains the short-pitch arcade contacts.
@@ -1424,6 +1473,7 @@ window.Five=(()=>{
     b.angle+=Math.hypot(b.x-b.ox,b.y-b.oy)/s.radius;
   }
   function interval(s){
+    if(showCards(s))return;
     s.setPiece=s.lastPlay=null;
     phase(s,s.half===1&&!s.drill?'half':'end');
     if(s.phase==='half'&&s.rivalBlock){
@@ -1554,7 +1604,7 @@ window.Five=(()=>{
       s.penaltyFlight&&s.flight&&(s.ball.z>0||Math.hypot(s.flight.vx,s.flight.vy)>.15*pitch.unit);
     if(s.advantage&&!liveShot){
       const result=window.Referee.outcome(s);
-      if(result==='play')s.advantage=null;
+      if(result==='play')window.Referee.earned(s);
       else if(result==='recall')recall(s);
     }
     if(s.setPiece&&!s.setPiece.boundary)return;
@@ -1580,5 +1630,5 @@ window.Five=(()=>{
   }
   // Check the same lead and runner momentum the kick will actually use.
   const throughPoint=(s,receiver,power)=>plan(s,'through',power,{},receiver);
-  return {make,start,advance,tempos,setTempo,plans,setPlan,setDefense,position,select:choose,change,nextDefender,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
+  return {make,rebuild,start,advance,tempos,setTempo,plans,setPlan,setDefense,position,select:choose,change,nextDefender,direction,run,kick,aim,shotReach,needsPass,suggestion,tackle,practice,throughPoint};
 })();

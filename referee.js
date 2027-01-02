@@ -75,7 +75,7 @@ window.Referee=(()=>{
     }
     const kind=inside(spot,offender.team)?'penalty':'freeKick';
     return {kind,team:victim.team,x:clamp(spot.x,g.left,g.right),y:clamp(spot.y,g.top,g.bottom),
-      offender,victim,reason,t,closing,followThrough:after,forward:sign(victim.team)*victim.vx/m};
+      offender,victim,reason,t,context,tackle,behind,toward,closing,followThrough:after,forward:sign(victim.team)*victim.vx/m};
   }
   function contacts(s,dt=0){
     if(!s.eleven||s.phase!=='play'||s.setPiece||s.kickoffTaker)return null;
@@ -123,18 +123,105 @@ window.Referee=(()=>{
           (hit.part==='foot'||hit.part==='glove')&&c.reason!=='danger')continue;
       const prior=s.advantage;
       if(prior?.offender===c.offender&&prior.victim===c.victim&&
-          s.motionTime-prior.since<.35&&c.kind===prior.kind&&c.reason!=='danger')continue;
+          s.motionTime-prior.since<.35&&c.kind===prior.kind&&(c.reason!=='danger'||prior.reason==='danger'))continue;
       return c;
     }
     return null;
   }
 
+  // Discipline is separate from detecting the foul. Assess the play before
+  // anyone moves to take a restart. A clear run must be under control, aimed
+  // at goal, with no other outfield player able to cover the shooting lane.
+  function clearChance(s,c){
+    const a=c.victim,q=c.offender,dir=sign(c.team);
+    if(a!==s.owner||a.gk||c.forward<2||distance(a,s.ball)>1.4*m||s.ball.z>.55*m)return false;
+    const x=goal(q.team)-c.x,y=mid-c.y,d=Math.hypot(x,y);
+    // Both posts must subtend at least the angle of a central chance
+    // from 30 m. Running down the touchline alone is not enough.
+    const range=30*m,post=g.halfGoal;
+    if(!d||x*dir<.66*d||d*d-post*post>(range-post*post/range)*x*dir)return false;
+    const ux=x/d,uy=y/d;
+    if(a.vx*ux+a.vy*uy<.78*Math.hypot(a.vx,a.vy))return false;
+    for(const p of s.teams[q.team]){
+      if(p===q)continue;
+      if(p.gk){
+        if(distance(p,s.ball)<p.reach+.5*m)return false;
+        continue;
+      }
+      const dx=p.x-c.x,dy=p.y-c.y,along=dx*ux+dy*uy;
+      if(along<-.75*m||along>d+m)continue;
+      // Allow a wider recovery angle to a defender further downfield.
+      if(Math.abs(dx*uy-dy*ux)<2.5*m+Math.min(.24*along,3*m))return false;
+    }
+    return true;
+  }
+  // A genuine challenge for the ball inside the area reduces a denial
+  // to a caution. A shove in the back or a lunge away from it does not.
+  function contestsBall(s,c){
+    const q=c.offender,b=s.ball,x=b.x-q.x,y=b.y-q.y,d=Math.hypot(x,y);
+    if(c.behind||d>q.reach+.45*m)return false;
+    const speed=Math.hypot(q.vx,q.vy)||1;
+    const dx=c.tackle?q.tx:q.vx/speed,dy=c.tackle?q.ty:q.vy/speed;
+    return dx*x+dy*y>=.65*d;
+  }
+  function report(s,c){
+    if(!s.eleven||s.drill)return;
+    const player=c.offender;
+    const exposed=c.behind||c.context==='late'||c.reason==='keeper';
+    // Closing speed alone includes the victim's own momentum. Require a
+    // committed lunge or follow-through and the offender's own speed too.
+    const committed=c.tackle||c.followThrough;
+    const serious=committed&&c.toward>=6.5&&c.closing>=6&&
+      (exposed||c.followThrough||c.closing>10);
+    let reason,direct=false;
+    if(serious){reason='serious';direct=true}
+    else if(clearChance(s,c)){
+      reason='dogso';direct=c.kind!=='penalty'||!contestsBall(s,c);
+    }else if(c.reason==='danger'||committed&&exposed&&c.toward>4.5&&c.closing>3.1)
+      reason='reckless';
+    // On one continuous advantage, do not start another count for
+    // persistent fouling before showing the player the first caution.
+    else if(!s.pendingCards.some(b=>b.player===player)&&++player.minorFouls>=3)reason='persistent';
+    if(!reason)return;
+    player.minorFouls=0;
+    const booking={player,reason,direct};
+    s.pendingCards.push(booking);
+    return booking;
+  }
+  function mustLeave(s,p){
+    let count=p.yellows;
+    for(const b of s.pendingCards)if(b.player===p&&(b.direct||++count===2))return true;
+    return false;
+  }
+  // Book at the next stoppage. A realised advantage means the opportunity
+  // was not denied. A recalled foul keeps its original sanction.
+  function earned(s){
+    const b=s.advantage?.booking;
+    if(b?.reason==='dogso')b.direct=false;
+    s.advantage=null;
+  }
+  function issue(s){
+    const sent=[];
+    for(const {player:p,reason,direct} of s.pendingCards){
+      if(p.sentOff)continue;
+      const stats=s.stats[p.team];
+      if(!direct){p.yellows++;stats.yellows++}
+      const kind=direct?'red':p.yellows===2?'secondYellow':'yellow';
+      if(kind!=='yellow'){p.sentOff=true;stats.reds++;sent.push(p)}
+      s.cards.push({team:p.team,num:p.num,kind,reason,clock:s.clock,half:s.half,added:Math.floor(s.addedTime)});
+      s.events.push(kind==='yellow'?'yellowCard':'redCard');
+    }
+    s.pendingCards.length=0;
+    return sent;
+  }
+
   // Wait only for a plausible benefit. A shot already in flight when the
   // foul happens can still score, including on a late hit inside the box.
-  function benefit(s,c){
+  function benefit(s,c,booking){
     const f=s.flight,dir=sign(c.team);
     if(s.drill||s.possession!==c.team||f?.kind==='loose')return false;
     if(f?.kind==='shot')return true;
+    if(booking&&booking.reason!=='dogso'&&mustLeave(s,c.offender))return false;
     if(c.kind==='penalty'||c.reason==='danger'||c.reason==='keeper')return false;
     if(f?.kind==='pass'){
       const r=f.receiver;
@@ -175,6 +262,13 @@ window.Referee=(()=>{
       }
     }
   }
+  function forward(s,team,omit){
+    const group=s.bySlot[team];
+    for(const slot of [9,8,10,6,7,5,1,4,2,3]){
+      const p=group[slot];
+      if(p&&p!==omit)return p;
+    }
+  }
   // Laws 15–17. Keep the restart geometry separate from open-play AI.
   // Distances in these layouts are metres from the goal and centre axis.
   function boundary(s,kind,team){
@@ -183,10 +277,12 @@ window.Referee=(()=>{
     const line=near<0?g.top:g.bottom,end=goal(corner?1-team:team);
     const x=throwing?clamp(b.x,g.left,g.right):end+dir*(corner?-.55:4.6)*m;
     const y=throwing?line:corner?line-near*.57*m:mid+near*3.5*m;
-    const at={x,y},own=s.teams[team],opponents=s.teams[1-team];
-    const taker=corner?own[near===-dir?8:10]:throwing?
-      own.slice(1).sort((p,q)=>distance(p,at)-distance(q,at))[0]:own[0];
+    const teams=corner?s.bySlot:s.teams;
+    const at={x,y},own=teams[team],opponents=teams[1-team];
+    const closest=()=>s.teams[team].slice(1).sort((p,q)=>distance(p,at)-distance(q,at))[0];
+    const taker=corner?own[near===-dir?8:10]||own[near===-dir?1:4]||closest():throwing?closest():own[0];
     const placeAt=(p,depth,lateral)=>{
+      if(!p)return;
       p.x=end+(corner?-dir:dir)*depth*m;p.y=mid+near*lateral*m;
     };
     if(corner){
@@ -248,7 +344,7 @@ window.Referee=(()=>{
   function setup(s,call){
     const {team,kind}=call,dir=sign(team),end=goal(1-team);
     const pk=kind==='penalty',keeper=s.teams[1-team][0];
-    const taker=pk?s.teams[team][9]:call.victim.gk?
+    const taker=pk?forward(s,team):call.victim.gk||call.victim.sentOff?
       s.teams[team].slice(1).sort((a,b)=>distance(a,call)-distance(b,call))[0]:call.victim;
     const y=pk?mid:call.y;
     // An attacking indirect kick in the goal area moves to its front line.
@@ -370,5 +466,5 @@ window.Referee=(()=>{
     }
     return {kind:'indirect',team,x,y,victim,reason:'offside',offender:who};
   }
-  return {contacts,check,benefit,outcome,setup,choose,boundary,offsideLine,isOffside,snapshot,offence};
+  return {contacts,check,report,mustLeave,earned,issue,benefit,outcome,forward,setup,choose,boundary,offsideLine,isOffside,snapshot,offence};
 })();

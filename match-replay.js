@@ -8,7 +8,7 @@ window.MatchReplay=(()=>{
   const xiKeys=[...keys,'ax','ay','leftPlant','rightPlant'];
   const lerp=(a,b,t)=>a+(b-a)*t;
   const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
-  function sample(s,at){
+  function sample(s,at,squad){
     const fields=s.eleven?xiKeys:keys;
     const data=new Float32Array(fields.length*s.players.length);
     const special=[];
@@ -25,7 +25,7 @@ window.MatchReplay=(()=>{
       }
     }
     const {x,y,z,angle}=s.ball,f=s.flight;
-    return {at,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
+    return {at,squad,data,special,ball:{x,y,z:z||0,angle:angle||0},ripple:s.net?.ripple||0,
       waves:s.net?.waves?.slice(),owner:s.players.indexOf(s.owner),
       load:s.aim&&s.user===s.owner?s.aim.power:0,
       shot:s.eleven&&s.aim?.kind==='shoot'?{kind:'shoot',x:s.aim.x,y:s.aim.y}:null,
@@ -36,7 +36,14 @@ window.MatchReplay=(()=>{
         vx:f.vx,vy:f.vy,loft:f.loft}:null};
   }
   function recorder(s){
-    const squad=s.players.map(({num,slot,gk,team,eleven,reach})=>({num,slot,gk,team,eleven,reach}));
+    // Indexes into the pose buffer are valid for exactly one lineup.
+    // Take a fresh snapshot only on a roster change and keep old clips intact.
+    let activePlayers,squad;
+    function lineup(){
+      if(activePlayers===s.players)return;
+      activePlayers=s.players;
+      squad=s.players.map(({num,slot,gk,team,eleven,reach})=>({num,slot,gk,team,eleven,reach}));
+    }
     const clips=new Map();
     let at=0,frames=[],lastFlight,lastOwner,active;
     // Keep one standout stop per keeper, in match order. Share the same
@@ -53,6 +60,7 @@ window.MatchReplay=(()=>{
       pending=null;
     }
     function trackSave(stopped){
+      lineup();
       const total=s.stats[0].saves+s.stats[1].saves;
       // A fingertip deflection can still roll into the goal. The match
       // retracts that save at the line, even after our slow-motion tail.
@@ -71,7 +79,7 @@ window.MatchReplay=(()=>{
       if(rank<ranks[team])return;
       pending={frames:frames.slice(),squad,kid:s.kid,eleven:s.eleven,radius:s.radius,
         team:1-team,line:at,save};
-      if(stopped){pending.frames.push(sample(s,at));keep()}
+      if(stopped){pending.frames.push(sample(s,at,squad));keep()}
     }
     function tick(){
       const goal=s.phase==='goal';
@@ -97,7 +105,7 @@ window.MatchReplay=(()=>{
       if(age<=tail&&(!frames.length||(active?age%2:at%interval)===0||
           (active&&s.net?.waves&&!frames.at(-1).waves)||
           lastOwner!==s.owner||lastFlight!==s.flight)){
-        const pose=sample(s,at);
+        const pose=sample(s,at,squad);
         frames.push(pose);
         if(pending&&at-pending.line<=tail)pending.frames.push(pose);
         // Hard cap even if many touches happen between normal samples.
@@ -165,10 +173,13 @@ window.MatchReplay=(()=>{
       const a=frames[i],b=frames[i+1]||a;
       const k=a===b?0:(at-a.at)/(b.at-a.at);
       const blend=(x,y)=>lerp(x,y,k);
-      const players=squad.map((p,j)=>{
+      // A goal can also be the stoppage at which the referee shows a
+      // card. Do not interpolate one player's pose into another player.
+      const nextPose=a.squad===b.squad?b:a;
+      const players=(a.squad||squad).map((p,j)=>{
         const q={...p,...a.special[j]};
         if(q.parry)q.parry={...q.parry,age:q.parry.age+(at-a.at)/hz};
-        const contact=b.special[j]?.contact;
+        const contact=nextPose.special[j]?.contact;
         if(q.contact&&contact){
           q.contact={x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
             z:blend(q.contact.z||0,contact.z||0)};
@@ -176,7 +187,7 @@ window.MatchReplay=(()=>{
         let n=j*fields.length;
         for(const key of fields){
           // A new kick or trap begins on contact, never in advance of it.
-          const value=a.data[n],next=b.data[n++];
+          const value=a.data[n],next=nextPose.data[n++];
           q[key]=(key==='kick'||key==='trap'||key==='tackle')&&next>value?value:blend(value,next);
         }
         return q;

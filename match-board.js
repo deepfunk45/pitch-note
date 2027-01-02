@@ -18,7 +18,7 @@ window.MatchBoard=(()=>{
     const blocks=[...anchors,pixel(place(s.ball))];
     const used=[];
     const dx=Math.min(47,w/5.5),dy=25;
-    for(const p of anchors.slice(0,11)){
+    for(const p of anchors.slice(0,s.teams[0].length)){
       let best=null,score=Infinity;
       const attempt=(x,y)=>{
         if(x<dx/2||x>w-dx/2||y<dy/2||y>h-dy/2)return;
@@ -50,7 +50,8 @@ window.MatchBoard=(()=>{
         (s.flight&&s.flight.kind!=='pass'))return links;
     if(s.possession===1){
       s.marking?.lanes.forEach((to,i)=>{
-        if(to&&to!==s.owner)links.push({from:s.teams[0][i],to});
+        const from=s.bySlot[0][i];
+        if(from&&to&&to!==s.owner)links.push({from,to});
       });
     }else if(s.overlap){
       const {runner:from,target:to,wing}=s.overlap;
@@ -88,9 +89,10 @@ window.MatchBoard=(()=>{
     const tags=captions(s,w,h);
     const leads=field.querySelector('svg');
     leads.setAttribute('viewBox','0 0 '+w+' '+h);
+    const color=i=>R.color(s.teams[0][i].slot);
     leads.innerHTML=vectors(s,w,h)+tags.map(({x,y,px,py},i)=>
-      `<path d="M${px} ${py}L${x} ${y}" stroke="${R.color(i)}"/>
-       <circle cx="${px}" cy="${py}" r="4" fill="${R.color(i)}" stroke="#102341"/>`).join('');
+      `<path d="M${px} ${py}L${x} ${y}" stroke="${color(i)}"/>
+       <circle cx="${px}" cy="${py}" r="4" fill="${color(i)}" stroke="#102341"/>`).join('');
     field.querySelectorAll('button').forEach((button,i)=>{
       button.style.left=tags[i].x/w*100+'%';
       button.style.top=tags[i].y/h*100+'%';
@@ -98,23 +100,25 @@ window.MatchBoard=(()=>{
   }
   function board(kid,team,selected,live=null){
     const txt=(a,b)=>kid?b:a;
-    const positions=live?live.teams[0].map(place):Q.slots;
+    const positions=live?live.bySlot[0].map(p=>p&&place(p)):Q.slots;
     const dot=(p,cls)=>`<i class="${cls}" style="left:${p.x}%;top:${p.y}%" aria-hidden="true"></i>`;
-    const lines=[[1,2,3,4],[6,5,7],[8,9,10]];
+    const lines=[[1,2,3,4],[6,5,7],[8,9,10]].map(row=>row.filter(i=>team[i]));
+    const shape=lines.map(row=>row.length);
     const svg=live?'<svg class="xi-leads" aria-hidden="true"></svg>'+live.teams[1].map(p=>dot(place(p),'xi-opponent')).join(''):
       `<svg class="xi-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        ${lines.map(row=>`<polyline points="${row.map(i=>positions[i].x+','+positions[i].y).join(' ')}" stroke="${R.color(row[0])}"/>`).join('')}</svg>`;
+        ${lines.filter(row=>row.length>1).map(row=>`<polyline points="${row.map(i=>positions[i].x+','+positions[i].y).join(' ')}" stroke="${R.color(row[0])}"/>`).join('')}</svg>`;
     const buttons=team.map((p,i)=>{
+      if(!p)return '';
       const pos=positions[i],name=kid?p.kana:p.short;
       return `<button type="button" class="xi-player" style="--role:${R.color(i)};left:${pos.x}%;top:${pos.y}%" data-role-slot="${i}"
           aria-label="${label(kid,i,p)}" aria-pressed="${i===selected}">
           ${live?'':window.Shirts?.uniform||''}<span><b>${R.code(i)}</b><strong>${p.num}</strong></span>${live?'':`<small>${name}</small>`}</button>`;
     }).join('');
     return `<div class="xi-field ${live?'is-snapshot':''}">
-        <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):'4-3-3'}</strong>
+        <div class="xi-caption"><strong>${live?txt('現在の配置','いまの ばしょ'):shape.join('-')}</strong>
         <span>${!live?txt('選手をタップ','せんしゅを タップ')+'　':''}${txt('攻撃','せめ')} →</span></div>
         <div class="xi-pitch">${svg}${buttons}${live?dot(place(live.ball),'xi-ball'):''}</div>
-        <div class="xi-key">${[0,1,5,9].map((i,j)=>`<span><b style="color:${R.color(i)}">${Q.slots[i].pos}</b>${txt(['1人','守備 4','中盤 3','攻撃 3'][j],['1にん','まもり 4','なか 3','せめ 3'][j])}</span>`).join('')}</div>
+        <div class="xi-key">${[0,1,5,9].map((i,j)=>`<span><b style="color:${R.color(i)}">${Q.slots[i].pos}</b>${txt(['1人','守備 ','中盤 ','攻撃 '][j],['1にん','まもり ','なか ','せめ '][j])+(j?shape[j-1]:'')}</span>`).join('')}</div>
       </div>`;
   }
   function detail(kid,i,p,expanded=false){
@@ -128,7 +132,8 @@ window.MatchBoard=(()=>{
   }
   // A whistle freezes play until the user returns, even while the board is toggled.
   function inspect(kid,s,index,live){
-    const txt=(a,b)=>kid?b:a,team=s.teams[0].map(p=>p.member);
+    const txt=(a,b)=>kid?b:a,team=s.bySlot[0].map(p=>p?.member);
+    if(!team[index])index=s.user.slot;
     return `<div class="xi-inspect"><div class="xi-inspect-head"><h2 id="five-status">ポジション</h2>
       <button type="button" data-five="continue" autofocus>${txt('試合に戻る','つづける')} ▶</button></div>
       <div class="xi-views"><div class="xi-switch" role="group" aria-label="${txt('配置を比較','くらべる')}">

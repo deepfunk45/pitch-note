@@ -129,18 +129,20 @@ window.Broadcast=(()=>{
   function makeLens(full,kid,fixed=false,canvas){
     let zoom=1,tx=0,ty=0,last=0,previous,mode,lastUser,handover=0;
     let height=H,close=3.7,fromX=0,fromY=0;
-    let padX=W,padY=H,fitPad=1;
+    let padX=W,padY=H,fitPad=1,portrait=false;
     let passZoom,hold=0,flight,celebration;
     const focus={},start={};
     let outlet,guided,fromZoom,stable=0,outletHold=0,outletZoom=1;
     // Keep the horizontal field of view and vary the vertical one. The
     // camera, touch inverse and radar all use the same logical viewport.
     function viewport(width,h){
-      if(h!==height)previous=null;
+      const data=canvas?.dataset;
+      const tall=full&&h>H&&data?.fiveView==='follow'&&data.immersive!=='true';
+      if(h!==height||portrait!==tall)previous=null;
+      portrait=tall;
       height=h;
       // A short landscape viewport needs more space across the touchlines.
       close=clamp(4.25-(width-380)*.0015,3.55,4.35)*Math.max(.52,Math.min(1,h/H)**.8);
-      const data=canvas?.dataset;
       const pad=data?.immersive==='true'&&+data.padRight>0&&+data.padTop>0;
       padX=pad?W-data.padRight*W/width:W;
       padY=pad?data.padTop*W/width:h;
@@ -353,16 +355,22 @@ window.Broadcast=(()=>{
         const a=project(p);
         left=Math.min(left,a.x-42);right=Math.max(right,a.x+42);
         top=Math.min(top,a.y-95*a.k);bottom=Math.max(bottom,a.y+32);
+        return a;
       };
-      let cx,focusY,desired,showGoal=!full;
+      let cx,focusY,desired,outlet,showGoal=!full;
       if(full){
         const passing=s.aim?.receiver||s.hint?.receiver;
-        if(passing&&!passing.team)include(passing);
+        if(passing&&!passing.team)outlet=include(passing);
         const attacking=s.possession===0;
         const look=attacking?80:-65;
-        cx=b.x*.68+user.x*.32+look;
+        // The taller frame crops more of the wings. Lead a forward run
+        // and leave the goal in view during a turnover in the attacking half.
+        const motion=portrait&&attacking&&(s.flight||s.owner);
+        const lead=motion?clamp((motion.vx||0)*.2,0,48):0;
+        cx=b.x*.68+user.x*.32+look+lead;
         focusY=b.y*.52+user.y*.18+320*.3-22;
-        if(attacking&&(s.ball.x>537||s.aim?.kind==='shoot'||s.hint?.kind==='shoot')){
+        const approaching=portrait&&!s.kickoffTaker&&s.ball.x+lead>537;
+        if(approaching||attacking&&(s.ball.x>537||s.aim?.kind==='shoot'||s.hint?.kind==='shoot')){
           right=998;showGoal=true;
         }
         if(!attacking&&s.ball.x<465){left=2;showGoal=true}
@@ -382,8 +390,11 @@ window.Broadcast=(()=>{
       }
       // The top ribbon of the practice canvas contains the selected player's name.
       const space=full?12:44;
-      const maxZoom=clamp(Math.min(W/(right-left),(height-space)/(bottom-top)),fit,desired);
-      const ease=reset?1:1-Math.exp(-dt*4.5);
+      // Fill up to a square-ish phone viewport without stretching the turf
+      // or changing the relative size of players, the ball or the net.
+      const minimum=portrait?height/H:fit;
+      const maxZoom=clamp(Math.min(W/(right-left),(height-space)/(bottom-top)),minimum,Math.max(desired,minimum));
+      const ease=reset?1:1-Math.exp(-dt*(portrait?7:4.5));
       zoom=reset?maxZoom:zoom+(maxZoom-zoom)*ease*.6;
       // Keep the 5-a-side receiver and ball on screen. Other teammates
       // and suggested passes only influence the eased framing.
@@ -396,7 +407,12 @@ window.Broadcast=(()=>{
         if(near>0)return near/2;
         const target=clamp(size/2-dest*zoom,near,0);
         const a=clamp(size-high*zoom,near,0),b=clamp(pad-low*zoom,near,0);
-        const want=clamp(target,Math.min(a,b),Math.max(a,b));
+        let want=clamp(target,Math.min(a,b),Math.max(a,b));
+        if(portrait&&extent===W){
+          // Ease direction changes before the final pan.
+          focus.pan=reset?want:focus.pan+(want-focus.pan)*(1-Math.exp(-13*dt));
+          want=focus.pan;
+        }
         const pos=v+(want-v)*ease;
         return !full&&height<H&&b<=a+.001?clamp(pos,b,a):clamp(pos,near,0);
       };
@@ -404,6 +420,11 @@ window.Broadcast=(()=>{
       ty=fix(ty,focusY,height,H,top,bottom,space);
       if(full&&height<H){
         ty=clamp(ty,20-user.y*zoom,height-12-user.y*zoom);
+      }
+      if(portrait){
+        const a=outlet?.x??user.x;
+        tx=clamp(tx,Math.min(0,16-Math.min(a,user.x)*zoom),
+          Math.max(W-W*zoom,W-16-Math.max(a,user.x)*zoom));
       }
       // Never lose the ball, even during a hard clearance or a long switch.
       if(zoom>=1)tx=clamp(tx,Math.min(0,24-b.x*zoom),Math.max(W-W*zoom,W-24-b.x*zoom));
@@ -957,10 +978,14 @@ window.Broadcast=(()=>{
       if(resized){
         immersive=expanded;
         const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
-        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
         const ratio=Math.round(h*W/w);
+        const tall=s.eleven&&canvas.dataset?.xiView==='follow'&&!reduce;
+        // client sizes are integers. Ignore rounding around a 1000:640
+        // landscape canvas. The small pitch and its CSS share a 1.5x cap.
+        const small=full&&!s.eleven&&!reduce&&canvas.dataset?.fiveView==='follow'&&ratio>H+2;
         const minHeight=canvas.dataset?.fitPitch==='true'?500:H;
-        const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):H;
+        const height=immersive&&w>=h?Math.max(220,ratio):tall?clamp(ratio,minHeight,1080):
+          small?Math.min(ratio,H*1.5):H;
         lens.viewport(w,height);
         if(canvas.height!==Math.round(height*res))resize(res);
         needsSize=false;nextSize=0;
