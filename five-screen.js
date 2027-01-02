@@ -51,7 +51,35 @@ window.FiveScreen=(()=>{
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
       defensePlan:F.plans.includes(data?.defensePlan)?data.defensePlan:0,
       seconds:lengths.includes(data?.seconds)?data.seconds:kid?30:45,
-      record:tally(data?.record),recordXI:tally(data?.recordXI),showRoles:data?.showRoles===0?0:1};
+      record:tally(data?.record),recordXI:tally(data?.recordXI),showRoles:[0,2].includes(data?.showRoles)?data.showRoles:1};
+  }
+  function applyLabels(s,cfg){
+    s.showRoles=cfg.showRoles===1;
+    s.focusLabels=cfg.showRoles===2;
+  }
+  // All three examples show the same two shirts. Only the tags change.
+  function labelOptions(kid,cfg){
+    const title=kid?'せんしゅの ひょうじ':'選手の表示';
+    const names=kid?['ばんごう','ばしょと ばんごう','ちゅうもく']:['背番号だけ','位置＋背番号','注目のみ'];
+    const sample=mode=>{
+      function shirt(x,y,selected){
+        const w=mode===1?33:18;
+        const text=(mode===1?(selected?'CF ':'CB '):'')+(selected?'9':'22');
+        return '<g transform="translate('+x+' '+y+')">'+
+          '<ellipse cy="1" rx="10" ry="3.3" fill="#03244299" stroke="'+(selected?'#ffed5b':'none')+'" stroke-width="1.5"/>'+
+          '<path d="M-4 -14l-5 3 2 5 2 -1v6H5v-6l2 1 2 -5 -5 -3Q0 -10 -4 -14" fill="#1e5df2" stroke="#deeaff"/>'+
+          (selected||mode!==2?
+            '<rect x="'+(-w/2)+'" y="-30" width="'+w+'" height="13" rx="3" fill="'+(selected?'#ffed5b':'#041631')+'"/>'+
+            '<text y="-20" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="10" fill="'+(selected?'#05182b':'#fff')+'">'+text+'</text>':'')+'</g>';
+      }
+      return '<svg aria-hidden="true" viewBox="0 0 90 48"><path d="M51 0l-8 48M46 7a22 18 0 0 1-6 36" fill="none" stroke="#e0fff872"/>'+
+        shirt(21,42,false)+shirt(68,33,true)+'<circle cx="78" cy="36" r="2.6" fill="white" stroke="#092039"/></svg>';
+    };
+    return '<div class="xi-labels" role="group" aria-label="'+title+'"><strong>'+title+'</strong><div>'+
+      [1,0,2].map(n=>'<button type="button" data-choice="showRoles" value="'+n+'" aria-pressed="'+(n===cfg.showRoles)+'">'+
+        sample(n)+'<span>'+names[n]+'</span></button>').join('')+'</div><small>'+
+      (kid?'「ちゅうもく」は うごかす ひとと パスさき、つぎに まもる ひとだけ。':
+        '「注目のみ」は操作選手、パス先、守備の切替候補に背番号を表示。')+'</small></div>';
   }
   function store(kid,cfg){
     try{localStorage.setItem(key(kid),JSON.stringify(cfg));memory.delete(key(kid));return true}
@@ -221,7 +249,7 @@ window.FiveScreen=(()=>{
     const display=(match=true)=>choice('renderer',txt('映像','えいぞう'),[0,1,2],[txt('自動','おまかせ'),'3D',txt('2D 軽量','2D')])+
       (match?choice('splitControls',txt('横画面','よこがめん'),[0,1],[txt('ピッチを広く','おおきく'),txt('操作欄を分ける','わける')]):'')+
       (light?.controls(kid,cfg.lighting)||'')+
-      choice('showRoles',txt('選手の表示','ひょうじ'),[1,0],[txt('位置＋背番号','ばしょと ばんごう'),txt('背番号だけ','ばんごう')]);
+      labelOptions(kid,cfg);
     const planHint=()=>[
       txt('サイドと中央を使い分け、状況に合わせて攻める。','そとと なか、あいた ほうから せめよう。'),
       txt('近くの味方と三角形を作り、逆サイドに広げる。','ちかくで さんかくを つくって パス！'),
@@ -266,7 +294,7 @@ window.FiveScreen=(()=>{
     const levelHint=()=>cfg.level===0?txt('パスの目印・シュート補助・自動守備','てんてんの さきへ パス！ まもりも おてつだい'):
       cfg.level===1?txt('守備を少しサポート','まもりを すこし おてつだい'):txt('素早い寄せとカウンター','あいてが すぐに くるよ');
     const choice=(name,label,values,labels)=>'<div class="five-group'+
-      (['renderer','showRoles','splitControls','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
+      (['renderer','splitControls','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
       labels.map((item,i)=>'<button data-choice="'+name+'" value="'+values[i]+'" aria-pressed="'+(values[i]===cfg[name])+'">'+item+'</button>').join('')+'</div></div>';
     function selection(){
       return members().map((p,i)=>'<button class="five-pick" data-slot="'+i+'" aria-label="'+p.pos+' '+p.num+' '+(kid?p.kana:p.name)+' '+txt('を変更','を かえる')+'">'+
@@ -529,7 +557,7 @@ window.FiveScreen=(()=>{
       const replay=drill?null:window.MatchReplay.recorder(s);
       const trace=drill?null:window.PassBook?.attach(s);
       const record=trace?()=>{replay.tick();trace()}:replay?.tick;
-      s.showRoles=!!cfg.showRoles;
+      applyLabels(s,cfg);
       s.passFirst=!drill&&!!cfg.passFirst;
       if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
       const rec=Playbook.read(kid),reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -864,7 +892,7 @@ window.FiveScreen=(()=>{
         if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
         if(!drill&&eleven)forms?.set(s,cfg.system);
         if(s.phase==='half'){modal.classList.remove('ft-half');Match.stopWhistle();F.start(s)}
-        cameraUI();paused=false;s.showRoles=!!cfg.showRoles;modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
+        cameraUI();paused=false;applyLabels(s,cfg);modal.close();setLiveTouch(true);input.clear();canvas.focus({preventScroll:true});
         startClock();
       }
       function pause(){

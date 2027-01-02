@@ -115,6 +115,22 @@ for(const kid of [false,true]){
       assert.equal(tag.text[0],MatchRoles.code(player.slot));
     }
     Broadcast.select(kid,'wide');
+    // In focus mode keep both ends of a pass, but leave unlabelled shirts
+    // available to the very same pitch tap and defensive switch handlers.
+    const markedPlayers=()=>tags.map(a=>Broadcast.touch(canvas,canvas.at(a.x,a.y)).badge);
+    Object.assign(s,match(kid,0),{focusLabels:true});
+    const receiver=s.teams[0][7],other=s.teams[0][6];
+    s.hint={kind:'pass',receiver};render(draw,s,5);
+    assert.deepEqual(markedPlayers(),[s.user,receiver]);
+    for(const [i,p] of markedPlayers().entries())assert.deepEqual(tags[i].text,[String(p.num)]);
+    const marker=figures.find(f=>f.p.source===other).p;
+    canvas.tap(marker.x,marker.y-32*marker.k);
+    assert.equal(s.flight?.receiver,other);
+    Object.assign(s,match(kid,1),{focusLabels:true});
+    s.possession=1;s.owner=s.teams[1][9];input.poll();render(draw,s,6);
+    assert.deepEqual(markedPlayers(),[s.user,Five.nextDefender(s)]);
+    const switchTag=tags[1],defender=Five.nextDefender(s);
+    canvas.tap(switchTag.x,switchTag.y);assert.equal(s.user,defender);
   }
   // Both orientations should show nearby support and allow direct taps
   // to a suggested player even when that player is outside the view.
@@ -147,7 +163,7 @@ for(const kid of [false,true]){
       }
       assert(s.user.x>525);
       const far=s.teams[0][10];
-      s.hint={kind:'pass',receiver:far};render(draw,s,2.1);
+      s.focusLabels=w===370;s.hint={kind:'pass',receiver:far};render(draw,s,2.1);
       assert(lens.point(far).y>lens.height);
       const tag=tags.find(a=>Broadcast.touch(canvas,canvas.at(a.x,a.y)).badge===far);
       assert(tag);

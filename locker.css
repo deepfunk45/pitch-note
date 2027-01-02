@@ -353,3 +353,26 @@ body[data-page=match]:not(.match-focus) .layout{
   .five-lobby .xi-field[data-xi-system="1"] small[data-length="5"]{transform:scaleX(.87)}
   .five-lobby .xi-field[data-xi-system="1"] small[data-length="6"]{transform:scaleX(.73)}
 }
+
+/* Match the number preview to the in-game tags. Keep labels and hit
+   areas readable when the short landscape settings pane is narrow. */
+.xi-labels{margin:0 0 14px;color:#dceaff;font-size:14px}
+.xi-labels>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 1px}
+.xi-labels button{
+  min-width:0;display:flex;flex-direction:column;align-items:center;
+  background:#162d50;color:#cfdef2;border:1px solid #3b567d;border-radius:9px;
+  padding:0;overflow:hidden;font-size:13px;font-weight:700;line-height:1.25
+}
+.xi-labels button[aria-pressed=true]{
+  background:#2151ae;color:white;border-color:#bbfff4;box-shadow:0 0 0 1px #69fbe1
+}
+.xi-labels svg{
+  width:100%;height:clamp(40px,6vh,54px);
+  background:repeating-linear-gradient(99deg,#13614e 0 23px,#166b53 23px 46px)
+}
+.xi-labels button span{margin:auto;padding:6px 1px}
+.xi-labels small{display:block;color:#b6ddff;font-size:12px;line-height:1.55}
+@media(max-width:370px),(max-height:450px){
+  .xi-labels button{font-size:12px}
+  .xi-labels svg{height:38px}
+}

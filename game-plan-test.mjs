@@ -33,6 +33,19 @@ for(const kid of [true,false]){
   assert.match(main.innerHTML,kid?/はやぜめ/:/カウンター/);
   assert.equal(main.innerHTML.match(/data-choice="defensePlan"/g).length,3);
   assert.match(main.innerHTML,kid?/まえから/:/ハイプレス/);
+  assert.equal(main.innerHTML.match(/data-choice="showRoles"/g).length,3);
+  assert.match(main.innerHTML,kid?/ちゅうもく/:/注目のみ/);
+  const options={};
+  options.children=[1,0,2].map(value=>({
+    value:String(value),dataset:{choice:'showRoles'},parentNode:options,
+    setAttribute(k,v){this[k]=v},hasAttribute:()=>false,closest(){return this}
+  }));
+  assert.equal(FiveScreen.settings(kid).showRoles,1);
+  for(const option of options.children){
+    main.click({target:option});
+    assert.equal(FiveScreen.settings(kid).showRoles,+option.value);
+    for(const o of options.children)assert.equal(o['aria-pressed'],String(o===option));
+  }
   for(const choice of ['gamePlan','defensePlan']){
     const hint=hints[choice==='gamePlan'?'[data-plan-hint]':'[data-defense-hint]'];
     const parentNode={};
@@ -49,8 +62,10 @@ for(const kid of [true,false]){
     }
   }
   open('small');assert.doesNotMatch(main.innerHTML,/data-choice="gamePlan"/);
+  assert.doesNotMatch(main.innerHTML,/data-choice="showRoles"/);
   assert.doesNotMatch(main.innerHTML,/data-choice="defensePlan"/);
   open();assert.match(main.innerHTML,/data-choice="gamePlan" value="2" aria-pressed="true"/);
+  assert.match(main.innerHTML,/data-choice="showRoles" value="2" aria-pressed="true"/);
   assert.match(main.innerHTML,/data-choice="defensePlan" value="2" aria-pressed="true"/);
   FiveScreen.dispose();
 }

@@ -128,12 +128,21 @@
     ellipse(c,spot,r,r*.58,ink,5);ellipse(c,spot,r,r*.58,color,2.5);
     c.restore();
   }
-  function power(c,p,val,height){
-    const x=clamp(p.x-47,8,898),y=clamp(p.y-119*p.k-12,8,height-40);
-    c.fillStyle='#05182ad9';c.fillRect(x-3,y-3,100,15);
-    const gradient=c.createLinearGradient(x,y,x+94,y);
+  function power(c,p,val,height,meter){
+    const x=meter?meter.x-meter.w/2+3:clamp(p.x-47,8,898);
+    const y=meter?meter.y-meter.h/2+3:clamp(p.y-119*p.k-12,8,height-40);
+    const w=meter?meter.w-6:94,h=meter?meter.h-6:9;
+    c.fillStyle='#05182ad9';c.fillRect(x-3,y-3,w+6,h+6);
+    if(meter){c.fillStyle='#35506e';c.fillRect(x,y,w,h)}
+    const gradient=c.createLinearGradient(x,y,x+w,y);
     for(const [at,col] of [[0,'#70ffd6'],[.6,'#fff599'],[1,'#ff8052']])gradient.addColorStop(at,col);
-    c.fillStyle=gradient;c.fillRect(x,y,94*clamp(val,0,1),9);
+    c.fillStyle=gradient;c.fillRect(x,y,w*clamp(val,0,1),h);
+    if(meter){
+      // Quarter marks remain legible without relying on the colour ramp.
+      c.fillStyle='#07172eab';
+      for(let i=1;i<4;i++)c.fillRect(x+w*i/4-1,y,2,h);
+      c.fillStyle='#fff';c.fillRect(x+(w-3)*clamp(val,0,1),y-1,3,h+2);
+    }
   }
   // The regulation frame stands above the goal line. Net, posts and shadow
   // are projected from their ground anchors at the current camera scale.
@@ -511,7 +520,7 @@
           }
         }
       }
-      cam.players(s,t,p,live,q=>{
+      const meter=cam.players(s,t,p,live,q=>{
         if(closing){
           if(q.goalPose&&closing.elapsed<.4){
             const fade=1-closing.elapsed/.4;
@@ -557,8 +566,8 @@
       if(target)crosshair(c,target);
       if(live&&aim&&p){
         const pos=pt(p);
-        if(s.eleven)pos.k=(76*pos.k*cam.lens.bodyScale+47)/119;
-        power(c,pos,aim.power||0,cam.lens.height);
+        if(s.eleven&&!meter)pos.k=(76*pos.k*cam.lens.bodyScale+47)/119;
+        power(c,pos,aim.power||0,cam.lens.height,meter);
       }
       c.setTransform(1,0,0,1,0,0);
     }

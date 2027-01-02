@@ -757,10 +757,44 @@ window.Broadcast=(()=>{
     }
     return panels;
   }
+  // Use the very same rectangle for reserving space and painting the gauge.
+  // Follow the active tag, then try the boots and either shoulder. Keep the
+  // chosen anchor throughout a charge unless something moves into its way.
+  const meters=new WeakMap();
+  function gauge(canvas,a,tag,size,H,blocks){
+    const w=Math.max(100,size*4),h=Math.max(16,size*.7);
+    const x=clamp(a.x,w/2+5,W-w/2-5),head=a.y-68*a.k;
+    const below=a.y+14+h/2,side=20*a.k+w/2+10;
+    const prev=meters.get(canvas);
+    const spots=[
+      [tag?.x??x,tag?tag.y-tag.h/2-6-h/2:head-14-h/2],
+      [x,below],[x,head-12-h/2],[x-side,a.y-32*a.k],[x+side,a.y-32*a.k],
+      [x,below+size*1.5+7]
+    ];
+    function place(u,v,i){
+      const p={x:clamp(u,w/2+5,W-w/2-5),y:clamp(v,h/2+5,H-h/2-5),w,h,i,player:a.source};
+      if(!blocks.some(b=>Math.abs(b.x-p.x)<(b.w+w)/2+4&&Math.abs(b.y-p.y)<(b.h+h)/2+4))return p;
+    }
+    if(prev?.player===a.source&&prev.i>=0){
+      const stable=place(...spots[prev.i],prev.i);
+      if(stable)return stable;
+    }
+    for(const [i,p] of spots.entries()){
+      const hit=place(...p,i);
+      if(hit)return hit;
+    }
+    // Near a crowded corner, search outwards from the ball carrier.
+    for(let r=48;r<=320;r+=18)for(let j=0;j<16;j++){
+      const angle=j*Math.PI/8;
+      const hit=place(x+r*Math.sin(angle),a.y-32*a.k-r*Math.cos(angle),-1);
+      if(hit)return hit;
+    }
+  }
   // Lay out the XI in screen coordinates. Keep the labels upright, large enough
   // to tap, and attached to players even in traffic or under a moving camera.
   function positionLabels(c,canvas,pt,s,actors,selected,ball,size,H,next,panels){
-    const roles=s.showRoles!==false,receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
+    const focus=s.focusLabels,roles=!focus&&s.showRoles!==false;
+    const receiver=s.aim?.receiver||s.flight?.receiver||s.hint?.receiver;
     const priority=a=>a===selected?-2:a.source===receiver||a.source===next?-1:a.slot;
     const home=actors.filter(a=>!a.team&&(
       a.x>=0&&a.x<=W&&a.y>=0&&a.y<=H||
@@ -805,9 +839,10 @@ window.Broadcast=(()=>{
       }
       return nearest;
     }
-    const gap=Math.max(13,7*ball.k,size*.65);
+    const gap=Math.max(13,7*ball.k,size*.65,ball.clearance||0);
     blocks.push({x:ball.x,y:ball.y,w:gap,h:gap});
-    if(ball.base-ball.y>gap)blocks.push({x:ball.x,y:ball.base,w:gap,h:gap*.6});
+    if(ball.foot)blocks.push(ball.foot);
+    else if(ball.base!=null&&ball.base-ball.y>gap)blocks.push({x:ball.x,y:ball.base,w:gap,h:gap*.6});
     const loft=loftTarget(s);
     if(loft)blocks.push({...pt(loft),w:46,h:22});
     if(s.owner?.team===0&&(s.level===0||s.aim?.kind==='shoot'||s.setPiece?.team===0)){
@@ -817,12 +852,20 @@ window.Broadcast=(()=>{
       const top=a.y-g.goalHeight*a.k;
       blocks.push({x:(a.x+b.x)/2,y:(top+b.y)/2,w:Math.abs(b.x-a.x)+24,h:b.y-top+24});
     }
-    if(s.aim&&selected)blocks.push({x:clamp(selected.x,55,945),y:Math.max(12,selected.y-76*selected.k-67),w:104,h:20});
+    let meter;
+    if(!s.aim||!selected)meters.delete(canvas);
+    function reserve(tag){
+      if(!s.aim||!selected)return;
+      meter=gauge(canvas,selected,tag,size,H,blocks);
+      if(meter){blocks.push(meter);meters.set(canvas,meter)}
+    }
+    if(home[0]!==selected)reserve();
     const previous=badges.get(canvas)||[],tags=[];
     c.save();
     c.font='bold '+size+'px Arial, sans-serif';
     c.textAlign='center';c.textBaseline='middle';
     for(const a of home){
+      if(focus&&priority(a)>=0)continue;
       const active=a===selected;
       const outlet=!active&&a.source===receiver&&a.source!==next;
       const tint=active?'#ffed5b':outlet?'#9bffe4':a.source===next?'#98edff':null;
@@ -872,13 +915,14 @@ window.Broadcast=(()=>{
       }
       // When a goalmouth is crowded, keep the role before spending space
       // on a shirt number. Do not put a label on top of the ball or a player.
-      const width=codeWidth+gap+idWidth+size*.48;
+      const width=focus?size*1.85:codeWidth+gap+idWidth+size*.48;
       const regular=place(Math.ceil(width),!roles);
       const both=regular||(roles&&place(Math.ceil(width*.78),false));
       const stretch=regular?1:.78;
       const tag=both||(roles&&place(Math.ceil(codeWidth+size*.48),true));
-      if(!tag)continue;
+      if(!tag){if(active)reserve();continue}
       tags.push(tag);blocks.push(tag);
+      if(active)reserve(tag);
       const {x,y,w}=tag;
       if(tag.index){
         const bx=clamp(a.x,x-w/2+4,x+w/2-4),by=clamp(a.y-30*a.k,y-h/2,y+h/2);
@@ -888,7 +932,7 @@ window.Broadcast=(()=>{
         c.strokeStyle=tint||color;c.lineWidth=2;c.stroke();
       }
       c.beginPath();
-      if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,4);
+      if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,focus?h*.42:4);
       else c.rect(x-w/2,y-h/2,w,h);
       // Split the number from the position on the two ends of a pass.
       // Keep the footprint and tap geometry identical in both display modes.
@@ -932,7 +976,7 @@ window.Broadcast=(()=>{
       let options=tags.filter(t=>t.player!==s.user).length;
       for(const a of far){
         const suggested=a.source===receiver;
-        if(!suggested&&(options>=2||distance(a)>W*1.3))break;
+        if(!suggested&&(focus||options>=2||distance(a)>W*1.3))break;
         const code=roles?window.MatchRoles.code(a.slot,s.system):'',number=String(a.num);
         const idWidth=number.length*size*.6,codeWidth=code.length*size*.8,gap=roles?size*.28:0;
         const w=Math.ceil(codeWidth+gap+idWidth+size*.85),h=Math.ceil(size*1.6);
@@ -969,6 +1013,25 @@ window.Broadcast=(()=>{
     }
     c.restore();
     badges.set(canvas,tags);
+    return meter;
+  }
+  // Reproject the last 33 ms through the current lens, so a moving camera
+  // never invents a flight direction. Cap the taper in display pixels.
+  function flightTrail(c,pt,s,ball,radius,px,above){
+    if(!above||(s.flight?.elapsed||0)<=.04||(s.trail?.length||0)<4)return;
+    const past=s.trail[s.trail.length-4];
+    const raised=pt.atHeight(past,(past.z||0)+s.radius);
+    const last=raised||ballPoint(pt,past,s.radius);
+    const dx=last.x-ball.x,dy=last.y-ball.y,d=Math.hypot(dx,dy);
+    if(d<=2*radius)return;
+    // In 3D the overlay sits in front of the real ball. Start at its
+    // edge so the panels stay visible. In 2D we paint the ball last.
+    const edge=raised?radius/d:0,k=Math.min(1,16*px/d),w=Math.max(.9*radius,px)/d;
+    if(k<=edge)return;
+    const x=ball.x+dx*edge,y=ball.y+dy*edge;
+    c.beginPath();c.moveTo(x+dy*w,y-dx*w);
+    c.lineTo(ball.x+dx*k,ball.y+dy*k);c.lineTo(x-dy*w,y+dx*w);
+    c.globalAlpha=above*.36;c.fillStyle='#fffff4';c.fill();
   }
   function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next,panels,crew){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
@@ -984,18 +1047,7 @@ window.Broadcast=(()=>{
       c.fillStyle='#03182747';c.fill();
       c.beginPath();c.ellipse(ball.x,ball.base,r,r*.48,0,0,Math.PI*2);
       c.fillStyle='#01182799';c.fill();
-      // A short taper along the last 33 ms of real flight. Reproject
-      // from the turf so camera motion never draws a false direction.
-      if(t&&above&&s.flight?.elapsed>.04&&s.trail?.length>=4){
-        const last=ballPoint(pt,s.trail[s.trail.length-4],s.radius);
-        const dx=last.x-ball.x,dy=last.y-ball.y,d=Math.hypot(dx,dy);
-        if(d>2*radius){
-          const k=Math.min(1,16*px/d),w=Math.max(.9*radius,px)/d;
-          c.beginPath();c.moveTo(ball.x+dy*w,ball.y-dx*w);
-          c.lineTo(ball.x+dx*k,ball.y+dy*k);c.lineTo(ball.x-dy*w,ball.y+dx*w);
-          c.globalAlpha=above*.36;c.fillStyle='#fffff4';c.fill();
-        }
-      }
+      if(t)flightTrail(c,pt,s,ball,radius,px,above);
       c.restore();
     }
     const order=s.players.map(p=>({...p,...pt(p),source:p})).sort((a,b)=>a.y-b.y);
@@ -1053,7 +1105,8 @@ window.Broadcast=(()=>{
       c.globalAlpha=1;
     }
     const selected=order.find(q=>q.source===focus);
-    if(s.eleven&&show)positionLabels(c,canvas,pt,s,order,selected,ball,size,H,next,panels);
+    let meter;
+    if(s.eleven&&show)meter=positionLabels(c,canvas,pt,s,order,selected,ball,size,H,next,panels);
     else{
       badges.delete(canvas);
       if(show)labels(c,order,selected,ball,kid);
@@ -1083,6 +1136,7 @@ window.Broadcast=(()=>{
     }
     window.drawMatchBall(c,ball.x,ball.y,s.ball.angle||0,radius,s.eleven?radius*pixelRatio:undefined);
     c.restore();
+    return meter;
   }
   function create(canvas,kid,full=false,fixed=false){
     const director=makeLens(full,kid,fixed,canvas),lens=Object.create(director);
@@ -1287,14 +1341,33 @@ window.Broadcast=(()=>{
         if(q)world.rig.add(src,t,null,{official:src,eleven:true,watch:src.watch,pixelHeight:q.k*g.height*pixelRatio});
       }
       world.render(s,t,reduced,finish);
+      if(!show){badges.delete(canvas);return}
       const ball=pt.atHeight(s.ball,(s.ball.z||0)+s.radius);
-      ball.base=pt(s.ball).y;
-      if(show)positionLabels(ctx,canvas,pt,s,actors,actors.find(a=>a.source===focus),ball,size,H,next,panels);
-      else badges.delete(canvas);
-      if(ball.d<.2||!show)return;
+      const px=1/Math.max(.26,pixelRatio),r=s.radius*ball.k;
+      ball.clearance=2*(r+3.7*px);
+      if(ball.d>=.2&&s.flight&&s.ball.z>0&&s.phase==='play'&&!s.replay){
+        // Floodlights cast several shadows. A small, dark footprint
+        // marks the turf directly below the ball during flight.
+        // Perspective displaces this point horizontally as well.
+        const base=pt(s.ball),above=clamp(s.ball.z/(2*g.unit),0,1);
+        const fade=above*clamp((base.y-ball.y-r-4*px)/(5*px),0,1);
+        ctx.save();
+        if(fade&&base.d>=.2){
+          const w=clamp(s.radius*base.k*1.5,3.25*px,5*px);
+          const h=w*clamp(world.camera.eye[1]/base.d,.4,.8);
+          ctx.globalAlpha=fade;
+          ctx.beginPath();ctx.ellipse(base.x,base.y,w,h,0,0,Math.PI*2);
+          ctx.fillStyle='#02172aa8';ctx.fill();
+          ctx.strokeStyle='#ffffff80';ctx.lineWidth=.8*px;ctx.stroke();
+          ball.foot={x:base.x,y:base.y,w:2*w+px,h:2*h+px};
+        }
+        if(t&&!reduced)flightTrail(ctx,pt,s,ball,r,px,above);
+        ctx.restore();
+      }
+      const meter=positionLabels(ctx,canvas,pt,s,actors,actors.find(a=>a.source===focus),ball,size,H,next,panels);
+      if(ball.d<.2)return meter;
       // Keep the ball at regulation size. Two separated half rings make
       // its centre trackable at the smallest screen sizes.
-      const px=1/Math.max(.26,pixelRatio),r=s.radius*ball.k;
       const aid=clamp((5.5-r/px)/3.5,0,1);
       if(aid){
         ctx.save();ctx.globalAlpha=aid;
@@ -1305,6 +1378,7 @@ window.Broadcast=(()=>{
         }
         ctx.restore();
       }
+      return meter;
     }
     function players(s,t,focus,show,pose,next){
       if(hud){
@@ -1318,7 +1392,7 @@ window.Broadcast=(()=>{
         pixelRatio=w/W;nextSize=t+.5;
       }
       if(spatial)return models(s,t,focus,show,pose,next);
-      drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
+      return drawPlayers(ctx,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,lens.height,
         res<initial&&s.phase==='play'&&!s.drill?distant:null,next,panels,crew);
     }
     return {lens,pt,begin,players,dispose,get spatial(){return spatial},resize:()=>{needsSize=true}};
