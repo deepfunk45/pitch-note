@@ -35,6 +35,7 @@ window.Match=(()=>{
   };
   let whistleBuffer,crowdBuffer,playing,crowd,sequence=0;
   function stopWhistle(){
+    stopEffects();
     quietStand();
     stopCues();
   }
@@ -218,7 +219,7 @@ window.Match=(()=>{
   }
   function quietStand(){
     if(!stands)return;
-    const {gain,effects,source,outgoing}=stands,now=audio.currentTime;
+    const {gain,effects,reflection,source,outgoing}=stands,now=audio.currentTime;
     stands=null;
     if(outgoing){
       outgoing.gain.gain.setTargetAtTime(0,now,.006);
@@ -226,7 +227,22 @@ window.Match=(()=>{
     }
     gain.gain.setTargetAtTime(0,now,.006);
     effects.gain.setTargetAtTime(0,now,.006);
+    reflection?.gain.gain.setTargetAtTime(0,now,.006);
     source.stop(now+.04);
+  }
+  // One quiet return from the stand, shared by all pitch effects.
+  // No feedback, and no additional loop, sample or scheduled voice.
+  function wallReflection(input){
+    if(!audio.createDelay)return;
+    try{
+      const delay=audio.createDelay(.1),wall=audio.createBiquadFilter(),gain=audio.createGain();
+      delay.delayTime.value=.064;
+      wall.type='lowpass';wall.frequency.value=1680;wall.Q.value=.54;
+      wall.channelCountMode='explicit';wall.channelCount=1;
+      gain.gain.value=.115;
+      input.connect(delay);delay.connect(wall);wall.connect(gain);gain.connect(audio.destination);
+      return {gain,disconnect(){delay.disconnect();wall.disconnect();gain.disconnect()}};
+    }catch{ /* The dry mix also works on reduced Web Audio implementations. */ }
   }
   function openStand(now,previous){
     const source=audio.createBufferSource(),gain=audio.createGain();
@@ -236,11 +252,12 @@ window.Match=(()=>{
     gain.gain.value=0;
     source.connect(gain);gain.connect(audio.destination);
     if(!previous)effects.connect(audio.destination);
-    const layer={...previous,source,gain,effects,natural:!!terraces,next:0,target:0,
+    const reflection=previous?previous.reflection:wallReflection(effects);
+    const layer={...previous,source,gain,effects,reflection,natural:!!terraces,next:0,target:0,
       peak:previous?.peak||0,until:previous?.until||0,lastTap:previous?.lastTap??now};
     source.onended=()=>{
       source.disconnect();gain.disconnect();
-      if(!layer.replaced)effects.disconnect();
+      if(!layer.replaced){effects.disconnect();reflection?.disconnect()}
       if(stands?.source===source)stands=null;
     };
     source.start(now,terraces?Math.random()*source.loopEnd:0);
@@ -256,6 +273,8 @@ window.Match=(()=>{
     return layer;
   }
   const reactions={shot:.13,save:.18,parry:.21,block:.14,post:.24,bar:.24,goal:.27,against:.16};
+  const unitRange=x=>Math.min(1,Math.max(0,x));
+  const pitchUnit=s=>s.eleven?(window.PitchScale?.unit||830/105):35;
   function liveCrowd(rec,s){
     if(noStand||!rec.sound||!audio||audio.state!=='running'||s.drill||s.phase==='half'||s.phase==='end'){
       quietStand();return;
@@ -278,21 +297,90 @@ window.Match=(()=>{
       // A parry, post and goal can all happen on a single animation frame.
       // Let only the largest reaction through, without stacking voices.
       for(const evt of s.events){
-        const level=reactions[evt==='goal'&&s.scorer?'against':evt];
-        if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:.34)}
+        let level=reactions[evt==='goal'&&s.scorer?'against':evt];
+        if(!level)continue;
+        const stop=evt==='save'||evt==='parry';
+        if(stop||evt==='shot')level+=.021*unitRange(((s.lastShotKmh||60)-60)/48);
+        if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:stop ? .49:.34)}
       }
       const distance=(s.possession?s.ball.x-85:915-s.ball.x)+.55*Math.abs(s.ball.y-344);
-      const threat=s.phase==='play'?Math.max(0,Math.min(1,1-distance/280)):0;
-      const target=Math.max(a.peak,.048+.065*threat);
+      const threat=s.phase==='play'?unitRange(1-distance/280):0;
+      // A line-breaking pass into the box lifts the same bed as the
+      // attack. Backward passes and harmless circulation let it settle.
+      const vx=s.flight?.vx??s.owner?.vx??0;
+      const rush=unitRange((s.possession?-vx:vx)/(13*pitchUnit(s)));
+      const target=Math.max(a.peak,.048+(.065+.014*rush)*threat);
       if(Math.abs(target-(a.target||0))<.002)return;
       const rise=target>a.target;
       a.target=target;
       a.gain.gain.setTargetAtTime(target,now,rise?(a.peak ? .085:.24):.47);
-      a.source.playbackRate.setTargetAtTime(a.natural?.99+target*.16:.91+target*1.25,now,.36);
+      a.source.playbackRate.setTargetAtTime(a.natural?.99+target*.16:.96+target*.54,now,.42);
     }catch{
       // An optional audio layer must never stop the match or retry per frame.
       noStand=true;quietStand();
     }
+  }
+  // Each short effect owns its partials and one fade. Keep at most four
+  // active effects, including delayed notes, separate from the whistle
+  // and crowd. Stop them even in drills where no stand is playing.
+  const activeEffects=new Set();
+  function releaseEffect(voice){
+    activeEffects.delete(voice);
+    const now=audio.currentTime;
+    voice.bus.gain.setTargetAtTime(0,now,.003);
+    for(const source of voice.parts){
+      try{source.stop(now+.016)}catch{source.disconnect()}
+    }
+  }
+  function stopEffects(){
+    for(const voice of activeEffects)releaseEffect(voice);
+  }
+  function contactPoint(s,kind){
+    const b=s.ball;
+    if(kind==='shot'||kind==='pass'){
+      const p=s.flight?.from,a=p?.strike;
+      if(a?.ox!=null&&a.oy!=null){
+        const m=pitchUnit(s);
+        return {x:a.ox+(a.x||0)*m,y:a.oy+(a.y||0)*m};
+      }
+      return p||b;
+    }
+    if(kind==='save'||kind==='receive'||kind==='tap')return s.owner?.contact||s.owner||b;
+    if(kind==='parry'||kind==='block')return s.lastTouch||b;
+    if(kind==='tackle')return s.user||b;
+    return b;
+  }
+  function openEffect(s,kind,now){
+    const group=kind==='bar'||kind==='post'?'frame':
+      kind==='save'||kind==='block'||kind==='parry'?'stop':kind;
+    for(const v of activeEffects){
+      if(v.until<=now)activeEffects.delete(v);
+      // A frame may contain several physics substeps at the same
+      // contact. Keep the first attack and leave room for the rebound.
+      else if(s?.events?.length&&v.group===group&&now-v.at<.056)return;
+    }
+    if(activeEffects.size===4)releaseEffect(activeEffects.values().next().value);
+    const bus=audio.createGain();
+    let out=stands?.effects||audio.destination,pan,air=1,level=1;
+    if(s?.ball){
+      const point=contactPoint(s,kind);
+      const near=unitRange(.5+((point.y??344)-344)/550);
+      // The far touchline is quieter and loses more of the boot's
+      // high frequencies. Keep both speakers audible at the posts.
+      level=.73+.34*near;air=.77+.39*near;
+      if(audio.createStereoPanner){
+        try{
+          pan=audio.createStereoPanner();
+          pan.pan.value=Math.max(-.4,Math.min(.4,((point.x??500)-500)*(.00073+.0004*near)));
+          pan.connect(out);out=pan;
+        }catch{pan=null}
+      }
+    }
+    bus.gain.value=level/(1+.09*activeEffects.size);
+    bus.connect(out);
+    const voice={group,at:now,until:now,parts:new Set(),bus,pan,air};
+    activeEffects.add(voice);
+    return voice;
   }
   // Short synthesized impacts. Create the audio context only after a gesture.
   let noise;
@@ -302,26 +390,42 @@ window.Match=(()=>{
     if(what==='receive'&&(s?.flight?.kind==='pass'||s?.flight?.kind==='shot'))return;
     if(Object.hasOwn(whistles,what)){whistle(rec,whistles[what]);return}
     const now=audio.currentTime;
-    let output=stands?.effects||audio.destination;
-    // The pitch runs left to right in both cameras. Preserve mono playback
-    // on older browsers without a stereo panner.
-    if(s?.ball&&audio.createStereoPanner){
-      const pan=audio.createStereoPanner();
-      pan.pan.value=Math.max(-.42,Math.min(.42,(s.ball.x-500)/1000));
-      pan.connect(output);output=pan;
+    let voice;
+    try{
+      voice=openEffect(s,what,now);
+      if(voice)playEffect(rec,what,s,voice);
+    }catch{
+      // An interrupted audio device must not stop a match frame.
+      if(voice)releaseEffect(voice);
     }
-    function sound(source,level,delay,length,attack=.006){
+  }
+  function playEffect(rec,what,s,voice){
+    const now=voice.at;
+    function sound(source,level,delay,length,attack=.006,part=source){
       const env=audio.createGain(),start=now+delay;
       env.gain.setValueAtTime(.0001,start);
       env.gain.linearRampToValueAtTime(level,start+attack);
       env.gain.exponentialRampToValueAtTime(.0001,start+length);
-      source.connect(env);env.connect(output);
+      source.connect(env);env.connect(voice.bus);
+      voice.until=Math.max(voice.until,start+length);
+      voice.parts.add(part);
+      part.onended=()=>{
+        if(part!==source)part.disconnect();
+        source.disconnect();env.disconnect();
+        voice.parts.delete(part);
+        if(!voice.parts.size){
+          voice.bus.disconnect();voice.pan?.disconnect();
+          activeEffects.delete(voice);
+        }
+      };
       return start;
     }
-    function pitch(from,to,level,length,delay=0){
+    function pitch(from,to,level,length,delay=0,attack=.006){
       const osc=audio.createOscillator();
-      const start=sound(osc,level,delay,length);
+      const start=sound(osc,level,delay,length,attack);
       osc.frequency.setValueAtTime(from,start);
+      if(s&&from>1.35*to)
+        osc.frequency.exponentialRampToValueAtTime(.36*from+.64*to,start+length*.13);
       osc.frequency.exponentialRampToValueAtTime(to,start+length*.6);
       osc.start(start);osc.stop(start+length);
     }
@@ -332,36 +436,59 @@ window.Match=(()=>{
         for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       }
       const src=audio.createBufferSource(),eq=audio.createBiquadFilter();
-      src.buffer=noise;eq.type='bandpass';eq.frequency.value=hz;eq.Q.value=.72;
+      src.buffer=noise;eq.type='bandpass';eq.frequency.value=hz*voice.air;eq.Q.value=.82;
       src.connect(eq);
-      const start=sound(eq,level,0,length,attack);
+      const start=sound(eq,level,0,length,attack,src);
       src.start(start,Math.random()*(1.2-length));src.stop(start+length);
     }
     if(s){
-      // A glove catches and deadens the ball. A punch or body block has
-      // a second, sharper attack. Vary the shell resonance slightly.
-      const tint=.955+.09*Math.random();
+      // Low shell resonance, a filtered burst at the point of contact,
+      // and a short second partial only on firmer strikes.
+      const tint=.965+.07*Math.random();
+      const speed=unitRange(((s.lastShotKmh||82)-44)/66);
       if(what==='save'||what==='parry'||what==='block'){
         const caught=what==='save',punch=what==='parry';
-        pitch((caught?125:punch?215:155)*tint,62,caught ? .11:.17,.135);
-        rustle(caught?670:punch?1760:1080,caught ? .19:.29,caught ? .16:.09);
-        if(!caught)pitch(punch?405:260,140,.064,.08,.008);
+        const force=.69+.35*speed;
+        // A catch absorbs the shell's ring. The second attack of a
+        // clearance sits just behind the impact on the gloves.
+        pitch((caught?128:punch?218:161)*tint,caught?79:86,(caught?.13:.19)*force,caught?.105:.16,0,.003);
+        rustle(caught?620:punch?1840:1010,(caught?.24:.31)*force,caught?.19:.098,caught?.009:.002);
+        if(punch)pitch(429*tint,170,.089*force,.092,.011,.002);
         return;
       }
-      if(what==='tackle'){rustle(770,.22,.24,.022);return}
+      if(what==='tackle'){rustle(720*tint,.21,.26,.018);return}
       if(what==='bar'){
-        pitch(614,603,.104,.58);pitch(1262,1240,.049,.4);rustle(2200,.19,.06);
+        pitch(614,603,.098,.51);pitch(1262,1240,.042,.33);rustle(2150,.16,.064);
         return;
       }
-      if(what==='pass'||what==='shot'||what==='receive'||what==='tap'){
-        const f=s.flight;
-        if(what==='pass'&&f?.restart==='throwIn'){rustle(610,.105,.18);return}
-        const hard=what==='shot',tap=what==='tap';
-        const force=hard?Math.max(.65,Math.min(1,(s.lastShotKmh||90)/105)):
-          tap ? .16:what==='receive' ? .32:f?.loft ? .8:.62;
-        pitch((140+force*80)*tint,64,.23*force,hard ? .2:.14);
-        rustle((690+force*840)*tint,.29*force,hard ? .105:.07);
-        if(!tap)pitch((250+force*130)*tint,145,.073*force,.072,.003);
+      if(what==='receive'||what==='tap'){
+        const c=s.ballControl,tap=what==='tap';
+        const absorbed=Math.hypot(c?.tx||0,c?.ty||0,c?.tz||0)/pitchUnit(s);
+        const force=tap?.12+.095*unitRange(s.owner?.speed||0):.27+.13*unitRange(absorbed/2.6);
+        pitch((tap?162:146)*tint,81,.25*force,tap?.09:.124,0,.003);
+        rustle((tap?970:710)*tint,.29*force,tap?.054:.094);
+        return;
+      }
+      if(what==='pass'||what==='shot'){
+        const f=s.flight,a=f?.from?.strike,shot=what==='shot';
+        if(f?.restart==='throwIn'){rustle(610,.105,.18);return}
+        const pace=Math.hypot(f?.vx||0,f?.vy||0,f?.vz||0)/pitchUnit(s);
+        const effort=unitRange(a?.power??.62);
+        const hard=shot?unitRange(((s.lastShotKmh||pace*3.6||90)-40)/69):unitRange(((pace||16)-6)/16);
+        const force=shot?.53+.39*hard+.08*effort:.35+.31*hard+.16*effort;
+        if(a?.height>1.22){
+          pitch(141*tint,84,.194*force,.136,0,.005);
+          rustle(585*tint,.27*force,.13,.007);
+          return;
+        }
+        const chip=f?.loft||a?.kind==='loft',through=f?.through||a?.kind==='through';
+        const volley=!chip&&a?.height>.33;
+        const snap=volley?2130:chip?865:through?1770:shot?1530:1070;
+        const shell=volley?222:chip?138:through?187:shot?181:154;
+        pitch((shell+42*hard)*tint,chip?87:shot?99:94,.252*force,chip?.19:shot?.21:.15,0,chip?.006:.003);
+        rustle(snap*tint,(volley?.36:.31)*force,chip?.131:through?.066:.084,chip?.009:.002);
+        if(shot||through||volley)
+          pitch((through?438:volley?472:371)*tint,184,.087*force,.079,.004,.002);
         return;
       }
       if(!s.drill&&(what==='goal'||what==='against')){
@@ -378,7 +505,7 @@ window.Match=(()=>{
       return;
     }
     if(what==='post'){
-      pitch(865,835,.11,.47);pitch(1543,1520,.04,.32);rustle(2500,.18,.05);
+      pitch(865,835,.102,.43);pitch(1543,1520,.037,.3);rustle(2420,.16,.05);
       return;
     }
     if(what==='goal'||what==='won')rustle(1200,.17,1.2,.22);
@@ -442,6 +569,7 @@ window.Match=(()=>{
     if(replay)live=replay.live;
     const orientation=window.matchMedia('(orientation:landscape) and (max-height:540px) and (min-width:530px)');
     const ctx=active={rec,solo,keeper:keeperSet,type:0,dispose(){
+      stopEffects();
       document.body.classList.remove('match-focus');abort.abort();cancelAnimationFrame(raf);active=null;
     }};
     const info=$('#info'),drawer=$('#drawer'),settings=$('#pad-dialog');
@@ -515,6 +643,7 @@ window.Match=(()=>{
     }
     function pause(value){
       paused=value&&!s.end;
+      if(paused)stopEffects();
       setLiveTouch(!paused&&!s.end);
       release();last=0;
       $('.pause-layer').hidden=!paused;
@@ -849,7 +978,7 @@ window.Match=(()=>{
       if(cmd==='sound'){
         rec.sound=!rec.sound;unlock();soundUI();B.save(kid,rec);
         if(rec.sound&&audio)audio.resume().then(()=>ping(rec,'on')).catch(()=>{rec.sound=false;soundUI()});
-        else window.speechSynthesis?.cancel();
+        else{stopEffects();window.speechSynthesis?.cancel()}
         return;
       }
       if(cmd==='listen'){speak($('.mission .say').dataset.hint||$('.mission span').textContent);return}

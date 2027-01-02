@@ -93,8 +93,44 @@ async function exercise(name,width,height,touch){
     assert.equal(await page.locator('.pn-fixtures li').count(),0,'abandoned matches are never saved');
     await act('#nav .nav-study');await page.waitForSelector('.next-study');
     await act('.next-study');await page.waitForSelector('.scene-panel');
-    await act('[data-act=next-step]');await act('[data-act=next-step]');
+    await visible('.next-scene');
+    await shot('lesson');
+    await act('[data-act=bookmark]');
+    await act('[data-act=next-step]');
+    assert.equal(await page.getAttribute('.step[aria-pressed=true]','data-step'),'1');
+    if(!touch){
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.getAttribute('.step[aria-pressed=true]','data-step'),'0');
+      await page.keyboard.press('ArrowRight');
+    }
+    await act('[data-act=next-step]');
     await act('.start-quiz');await page.waitForSelector('.quiz-grid');
+    await shot('quiz');
+    await act('.answers [data-option="0"]');
+    assert.equal(await page.locator('.answers button.yes svg').count(),1);
+    await page.waitForSelector('#result .feedback');
+    await act('#main .back-study');
+    await page.waitForSelector('.start-quiz');
+    assert.equal(await page.getAttribute('.step[aria-pressed=true]','data-step'),'2');
+    await act('#nav .nav-study');
+    await act('.study-tools a[href^="#saved"]');
+    await page.waitForSelector('.library-resume');
+    assert.equal(await page.locator('.box .item[href^="#learn/"]').count(),1);
+    await act('.back-study');
+    await act('.study-tools a[href^="#terms"]');
+    await act('#profiles [data-act=adult]');
+    await page.waitForSelector('.filters');
+    await page.fill('.search input','ＣＢ');
+    assert.ok(await page.locator('#words .word').count());
+    await act('#clear-search');
+    assert.equal(await page.inputValue('.search input'),'');
+    await act('#profiles [data-act=kid]');
+    await page.waitForSelector('.kid .search');
+    await page.fill('.search input','ぱす');
+    assert.ok(await page.locator('#words .word').count());
+    await shot('dictionary');
+    await act('.back-study');
+    await page.waitForSelector('.next-study');
     assert.deepEqual(errors,[]);
     console.log('✓',name,width+'×'+height,touch?'touch':'mouse',await page.locator('html').getAttribute('data-release'));
   }catch(error){

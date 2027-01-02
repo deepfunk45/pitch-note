@@ -1,0 +1,315 @@
+/* Academy and training use the matchday colours. The field and the
+   information dialogs keep their own palette, including in full screen. */
+body:is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved],[data-page=play]){
+  background:var(--night);color:var(--chalk)
+}
+:is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved],[data-page=play]) :is(.layout,#drawer){
+  --ink:var(--chalk);--blue:var(--mint);--muted:var(--soft);--line:#2b4261;--light:#193962;
+  --radius:14px;--shadow:none;color:var(--chalk)
+}
+:is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved],[data-page=play]) .layout{
+  padding-left:max(var(--gutter),env(safe-area-inset-left));
+  padding-right:max(var(--gutter),env(safe-area-inset-right));max-width:var(--reach)
+}
+:is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved],[data-page=play]) footer{color:var(--soft)}
+:is([data-page=learn],[data-page=quiz],[data-page=play]) :is(#sidebar,#drawer){
+  background:var(--deck);border-color:var(--line);border-radius:14px
+}
+:is(#sidebar,#drawer) :is(.levels,.mix-link){background:#07172d}
+:is(#sidebar,#drawer) .levels button{min-height:40px;color:var(--soft)}
+:is(#sidebar,#drawer) .levels button[aria-pressed=true],:is(#sidebar,#drawer) .mix-link.on{
+  background:#2455a3;box-shadow:none;color:white
+}
+:is(#sidebar,#drawer) :is(.course-list,.drill-list) a b{color:#a3b9da}
+:is(#sidebar,#drawer) :is(.course-list .current,.drill-list .now,.goalie-link.now){
+  background:#174a88;color:white;box-shadow:inset 4px 0 var(--mint)
+}
+:is(#sidebar,#drawer) .course-list i:not(.retry,.done,.half){border-color:#56759a}
+:is(#sidebar,#drawer) .course-list .current i:not(.retry,.done,.half){box-shadow:inset 0 0 0 3px #174a88;border-color:var(--mint)}
+:is(#sidebar,#drawer) .course-list i.half{background:#174a88;color:white}
+:is(#sidebar,#drawer) .close-drawer{color:white}
+:is(#sidebar,#drawer) .goalie-link:not(.now){color:#ffe690;background:#21314c;border-color:#5a5243}
+:is(#sidebar,#drawer) .match-menu-link{background:#125853}
+:is(#sidebar,#drawer) progress::-webkit-progress-bar{background:#2c4363}
+:is(#sidebar,#drawer) progress{background:#2c4363}
+:is([data-page=learn],[data-page=quiz],[data-page=play]) .layout .kicker:before{
+  background:linear-gradient(90deg,var(--flare) 50%,transparent 50% 68%,var(--mint) 68%)
+}
+:is([data-page=learn],[data-page=quiz]) .layout{padding-top:20px}
+:is([data-page=learn],[data-page=quiz]) #main{animation:walk-on .21s ease-out}
+#main .back-study{min-height:42px;color:var(--soft);margin:0 0 4px}
+#main .lesson-head h1,#main .question h1,.game-shell .game-head h1{font-weight:900;letter-spacing:-.018em}
+#main .lesson-head h1{font-size:clamp(22px,2.5vw,36px)}
+#main .quick .square{background:#142c4b;color:#c8def9;border-color:#385679;min-height:44px;min-width:44px}
+#main .quick .square.active{color:var(--mint)}
+#main .quick{top:2px}
+#main .lead{color:#c2d4ed;margin:6px 0 15px}
+#main .tactics{background:var(--deck);border:1px solid var(--line);box-shadow:0 10px 24px #0002}
+#main .diagram{background:#0c3c3a}
+#main .board-bar{background:#102844;height:44px;font-size:13px;padding-right:6px}
+#main .teams i{background:#2677ff;box-shadow:0 0 0 1px #b3ceff}
+#main .teams i.opp{background:#f66334;box-shadow:0 0 0 1px #ffc09e}
+#main .direction{color:#c3d9f4}
+#main .zoom-btn{width:42px;height:42px;color:white;border-left:1px solid #354969;border-radius:0}
+#main .zoom-btn svg{color:inherit}
+#main .key{background:#0d3d38;min-height:40px}
+#main .key .guide{min-height:40px}
+#main .controls{background:#102844}
+#main .controls .play{background:var(--mint);color:var(--night);width:42px;height:42px}
+#main .controls .step-line:before{background:linear-gradient(90deg,var(--mint) var(--pos),#4b6588 var(--pos))}
+#main .controls .step span{background:#1c395d;color:#e2efff;border-color:#526f90;box-shadow:0 0 0 4px #102844}
+#main .controls .step.reached span{background:var(--mint);color:#032936;border-color:var(--mint)}
+#main .controls .step[aria-pressed=true] span{box-shadow:0 0 0 3px #102844,0 0 0 5px #82eed6}
+#main .scene-panel :is(.voice,.lesson-actions){background:var(--deck)}
+#main .scene-panel .scene{color:white;line-height:1.53}
+#main .scene-panel .frame-note{color:#c3d5ee}
+#main .scene-panel .voice{padding-block:17px}
+#main .frame-label{color:var(--mint)}
+#main .scene-panel .prev-scene{color:var(--soft)}
+#main .prev-scene:disabled{opacity:.5}
+.lesson-actions .primary b{display:none}
+#main .scene-panel .primary,#main :is(.recall,#result) .primary{
+  font-weight:800;background:var(--mint);color:#062138;box-shadow:none;border-radius:10px
+}
+#main .watch-tip{border:0;border-left:4px solid #ffdc64;border-radius:0;padding:6px 16px;background:transparent}
+#main .watch-tip h2{color:#ffdf70}
+#main .watch-tip p{color:#dce6f8}
+#main .role-key button,#main :is(.number-open,.shape-open,.compare-plays),#main .quiz-meter{
+  border:1px solid #385374;background:#122d4d;color:#edf5ff
+}
+#main .quiz-meter{font-variant-numeric:tabular-nums}
+#main .role-key b{color:var(--mint)}
+#main .lesson-tools{gap:12px}
+#main .lesson-tools a{color:#cef0ff}
+#main .match-example{background:var(--deck);border-color:var(--line);color:var(--chalk)}
+#main .match-example :is(summary,p){color:#d3e3f9}
+#main .compare button[aria-pressed=true],#main .filters button[aria-pressed=true]{
+  color:#032332;background:var(--mint);border-color:var(--mint)
+}
+#main .quiz-grid .recall{background:#163254;color:white}
+#main .quiz-grid .answers button{border-color:#365678;background:#112b4b;color:white;min-height:56px}
+#main .quiz-grid .answers b{background:#26518b;color:#fff}
+.kid #main .quiz-grid .answers b{background:#ffe37c;color:#362707}
+#main .quiz-grid .answers button svg{margin-left:auto}
+#main .quiz-grid .answers button.yes,#main .quiz-grid .feedback.success{
+  color:#e6fff6;background:#103f40;border-color:#49e7b1
+}
+#main .quiz-grid .answers button.yes b{background:#69ffd5;color:#033d35}
+#main .quiz-grid .answers button.no{color:#ffe9e4;background:#512432;border-color:#fd817d}
+#main .quiz-grid .answers button.no b{background:#ff938c;color:#471b23}
+#main .quiz-grid .feedback{color:#fff0c7;background:#392f2a;border-color:#bf9459}
+#main .feedback :is(.best-move,small){color:#9fffe3}
+#main .quiz-grid .feedback small{display:block;margin-top:8px}
+#main .quiz-grid .quiet{min-height:44px}
+#main .quiz-grid .feedback{animation:walk-on .2s ease-out}
+:is([data-page=terms],[data-page=saved]) .page{max-width:900px}
+:is([data-page=terms],[data-page=saved]) h1{font-weight:900;margin-bottom:18px}
+:is([data-page=terms],[data-page=saved]) h1:before{display:inline-block;content:"";width:.16em;height:.8em;margin:0 .45em 0 .4em;
+  background:var(--mint);transform:skewX(-18deg);box-shadow:-.27em 0 var(--flare)}
+#main .search{background:var(--deck);margin-block:20px 12px;border-color:#415f84}
+#main .search input{color:white;min-width:0}
+#main .search input::placeholder{color:#adbfda}
+#main .search:focus-within{border-color:var(--mint);outline:2px solid var(--mint);outline-offset:2px}
+#main .filters button{background:#152d4c;border-color:#304969;min-height:42px}
+.word-meta{display:flex;align-items:center;justify-content:space-between;min-height:44px;color:var(--soft);font-size:14px}
+.word-meta button{color:var(--mint);min-height:44px}
+.word-meta button[hidden]{display:none}
+#words{margin-top:2px}
+#main .word,#main .box{border:0;border-block-start:1px solid var(--seam);border-radius:0;background:transparent;margin:0}
+#main .word:last-child{border-bottom:1px solid var(--seam)}
+#main .word summary,#main .item{min-height:54px;padding:12px 8px}
+#main .word summary b{font-size:16px}
+#main .word[open]{background:var(--deck)}
+#main .word[open] summary svg{color:var(--mint)}
+#main .word .row{color:#d4e4fc;padding-inline:16px}
+#main .word .listen{width:44px;height:44px}
+#main .box{margin:12px 0 30px}
+#main .box .empty{padding:22px 14px;background:#0c203c;color:var(--soft)}
+#main .box .empty svg{color:var(--mint)}
+#main .box .item b{flex:none}
+#main .box .item{border-bottom:1px solid var(--line)}
+#main .library-resume{display:flex;line-height:1.4;padding:16px 20px;margin:16px 0 28px;border-radius:12px;gap:14px;
+  background:repeating-linear-gradient(120deg,#fff0 0 19px,#ffffff06 19px 35px),#114753;justify-content:flex-start}
+.library-resume span{font-weight:600;font-size:13px;color:var(--mint)}
+.library-resume strong{display:block;font-size:19px;color:white;margin-top:3px}
+.library-resume>svg:last-child{margin-left:auto;color:var(--mint)}
+/* Only the practice frame. Overlays, dialogs and the match HUD are separate. */
+[data-page=play]:not(.match-focus) .game-meta :is(.game-tool,.show-demo),[data-page=play] .say{
+  background:#163358;border-color:#324f74;color:white
+}
+[data-page=play]:not(.match-focus) .game-meta .game-tool[aria-pressed=true]{color:var(--mint);border-color:#48d4bc}
+[data-page=play]:not(.match-focus) .game-meta .pace{background:#123d42;border-color:#328679;color:#99ffe1}
+[data-page=play] .game-meta .round-track i:not([class]){background:#365274}
+[data-page=play] :is(.drill-list,.goalie-link,.game-head) .medals{color:#475e80}
+[data-page=play]:not(.match-focus) :is(.mission,.touch-hint,.game-lower){color:#c7daf3}
+[data-page=play] .game-lower>*{min-height:44px}
+@media(hover:hover){
+  #main .quiz-grid .answers button:not(:disabled):hover,:is(#sidebar,#drawer) :is(.course-list,.drill-list) a:hover,
+  #main .word summary:hover,#main .box .item:hover,#main .role-key button:hover,
+  [data-page=play]:not(.match-focus) .game-meta .game-tool:hover{background:#224878;color:white}
+  #main .lesson-actions .primary:hover,#main #result .primary:hover{background:#a3ffea;color:#052341}
+  #main :is(.back-study,.prev-scene:not(:disabled)):hover{color:white}
+}
+@media(min-width:750px) and (max-width:1189px){
+  [data-page=learn] #main .tactics,[data-page=quiz] #main .quiz-grid{
+    display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);align-items:start
+  }
+  #main .scene-panel{display:flex;flex-direction:column;align-self:stretch}
+  #main .scene-panel .voice{padding:11px 15px;flex:1;align-items:start}
+  #main .scene-panel .lesson-actions{padding:5px 12px 12px}
+  #main .scene-panel .primary{padding-inline:10px}
+  #main .quiz-grid .answers{grid-template-columns:1fr}
+  #main .scene-panel .scene{font-size:16px}
+  #main .controls{padding-inline:12px}
+  #main .scene-panel .primary>span{display:none}
+  #main .scene-panel .primary>b{display:inline}
+}
+@media(max-width:910px){
+  :is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved]) .layout{padding-top:8px;--gutter:14px}
+  #main .back-study{margin-top:-3px;min-height:40px}
+  #main .lesson-head .topline{margin-bottom:3px}
+  #main .lead{margin:5px 0 10px}
+  #main .question{margin:5px 0 10px}
+  #main .direction{font-size:11px;letter-spacing:0;gap:4px}
+  #main .board-bar{padding-left:12px}
+  #main .teams{gap:10px}
+}
+@media(max-width:749px){
+  /* Keep the transport and the next action together above the caption. */
+  #main .scene-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"steps advance" "voice voice" "variants variants"}
+  #main .scene-panel .controls{grid-area:steps;gap:4px;padding:7px 6px 7px 10px}
+  #main .controls .step-line{margin:0 5px}
+  #main .controls .step{width:38px}
+  #main .scene-panel .lesson-actions{grid-area:advance;background:#102844;gap:4px;padding:6px 8px 6px 0}
+  #main .scene-panel .primary{font-size:14px;padding:5px 10px;min-height:44px;gap:4px}
+  #main .scene-panel :is(.prev-scene,.primary) span{display:none}
+  #main .scene-panel .primary b{display:inline}
+  #main .prev-scene{min-width:40px;min-height:44px}
+  #main .scene-panel .voice{grid-area:voice;padding:10px 14px 14px}
+  #main .scene-panel .compare{grid-area:variants}
+}
+@media(max-width:410px){
+  :is([data-page=play],[data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved]) .layout{--gutter:12px}
+  #main .board-bar{padding-left:10px;padding-right:2px}
+  #main .quiz-grid .board-bar,#main .board-bar{gap:4px}
+  #main .teams{gap:8px}
+  #main .controls .step{flex:1;min-width:32px}
+  #main .controls .step-line{margin:0}
+}
+@media(max-width:360px){
+  :is([data-page=learn],[data-page=quiz],[data-page=terms],[data-page=saved],[data-page=play]) .layout{--gutter:8px}
+  #main .scene-panel .controls{padding-left:5px}
+  #main .scene-panel .lesson-actions{padding-right:5px;gap:1px}
+  #main .scene-panel .primary{padding-inline:7px}
+  #main .prev-scene{min-width:35px}
+  #main .scene-panel .primary svg{display:none}
+  #main .scene-panel .primary{min-width:58px}
+  #main .filters button{padding-inline:9px}
+  #main .teams{gap:7px}
+  #main .direction{gap:3px}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-height:540px){
+  :is([data-page=learn],[data-page=quiz]) .layout{padding-top:4px}
+  #main .lesson-head h1{font-size:20px}
+  #main .question h1{font-size:18px}
+  #main .question{margin:0 0 6px}
+  #main .back-study{min-height:38px;margin-bottom:0}
+  #main .lesson-head .quick{top:0}
+  #main .lead{margin-bottom:6px}
+  [data-page=learn] #main .tactics,[data-page=quiz] #main .quiz-grid{
+    display:grid;grid-template-columns:minmax(0,1.2fr) minmax(265px,1fr);align-items:start
+  }
+  #main .scene-panel{display:grid;grid-template-areas:"steps advance" "voice voice" "variants variants";grid-template-columns:minmax(0,1fr) auto}
+  #main .scene-panel .controls{grid-area:steps;padding-inline:6px;gap:3px}
+  #main .controls .step-line{margin:0}
+  #main .scene-panel .lesson-actions{grid-area:advance;gap:2px;padding:4px 6px 4px 0;background:#102844}
+  #main .scene-panel :is(.prev-scene,.primary) span,#main .scene-panel .primary svg{display:none}
+  #main .scene-panel .primary b{display:inline}
+  #main .scene-panel .primary{font-size:14px;padding:5px;min-height:42px;min-width:57px}
+  #main .scene-panel .voice{grid-area:voice;padding:9px 11px;align-self:start}
+  #main .scene-panel .compare{grid-area:variants}
+  #main .quiz-grid .answers{grid-template-columns:1fr}
+  #main .quiz-grid .answers button{padding:8px 12px}
+  #main .board-bar{padding-left:10px;gap:4px}
+  #main .teams{gap:7px}
+  #main .scene-panel .scene,#main .scene-panel .frame-note{font-size:15px}
+  #main .scene-panel .step{min-width:30px}
+  #main .scene-panel .prev-scene{min-width:32px}
+}
+@media(prefers-reduced-motion:reduce){
+  :is([data-page=learn],[data-page=quiz]) #main,#main .quiz-grid .feedback{animation:none}
+}
+
+/* On short screens show the pitch and its controls first. Supporting text
+   follows the diagram in reading order on larger devices. */
+@media(max-width:749px) and (max-height:740px),(orientation:landscape) and (min-width:548px) and (max-height:540px){
+  [data-page=learn] #main,[data-page=quiz] #main{
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center
+  }
+  :is([data-page=learn],[data-page=quiz]) #main>*{grid-column:1/-1;min-width:0}
+  [data-page=learn] #main .lesson-head{grid-row:1;min-height:54px;display:flex;justify-content:center;flex-direction:column}
+  [data-page=learn] #main .lead{margin-top:12px}
+  [data-page=learn] #main .board-slot,[data-page=quiz] #main .quiz-grid{grid-row:2;margin-top:5px}
+  [data-page=quiz] #main .question{grid-row:1;margin:3px 0}
+  [data-page=quiz] #main .question h1{font-size:17px}
+  [data-page=quiz] #main>.topline{margin:12px 0}
+  :is([data-page=learn],[data-page=quiz]) #main .back-study{grid-row:3;justify-self:start;margin:4px 0}
+}
+@media(orientation:portrait) and (max-height:659px){
+  #main .quiz-grid .board-bar,#main .quiz-grid .key{min-height:34px;height:36px}
+  #main .quiz-grid .answers{gap:6px}
+  #main .quiz-grid .answers button{min-height:47px;padding:5px 9px;font-size:15px}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-height:540px){
+  body:is([data-page=learn],[data-page=quiz]){padding-bottom:env(safe-area-inset-bottom)}
+  :is([data-page=learn],[data-page=quiz]) :is(.header-in,.layout){--gutter:12px}
+  :is([data-page=learn],[data-page=quiz]) .header-in{height:48px}
+  :is([data-page=learn],[data-page=quiz]) .layout{padding-top:0;display:block}
+  :is([data-page=learn],[data-page=quiz]) #sidebar{display:none}
+  :is([data-page=learn],[data-page=quiz]) #main .back-study{grid-column:1;grid-row:1;margin:0 14px 0 0;font-size:12px}
+  [data-page=learn] #main .lesson-head,[data-page=quiz] #main .question{
+    grid-column:2;min-height:46px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px
+  }
+  [data-page=learn] #main .lesson-head h1{order:-1;font-size:18px}
+  [data-page=learn] #main .lesson-head .topline{margin:0;gap:4px}
+  [data-page=learn] #main .lesson-head .topline>:not(.kicker){display:none}
+  [data-page=learn] #main .board-slot,[data-page=quiz] #main .quiz-grid{margin-top:0}
+  [data-page=quiz] #main .back-study{max-width:120px;line-height:1.4;text-align:left}
+  [data-page=quiz] #main .question h1{font-size:16px}
+  [data-page=learn] #main .tactics,[data-page=quiz] #main .quiz-grid{
+    grid-template-columns:clamp(min(258px,48%),calc((100dvh - 180px) * 1.576),53%) minmax(0,1fr)
+  }
+  #main .diagram :is(.key,.board-bar){height:40px;min-height:40px}
+  #main .scene-panel .controls{padding-block:5px}
+  #main .scene-panel .step{max-width:44px}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-width:780px) and (max-height:540px){
+  :is([data-page=learn],[data-page=quiz]) .header-in{gap:10px}
+  :is([data-page=learn],[data-page=quiz]) .brand{font-size:17px;margin-right:0}
+  :is([data-page=learn],[data-page=quiz]) .header-in #nav{
+    position:static;display:flex;align-self:stretch;align-items:center;flex:1;height:100%;border:0;background:none;padding:0;box-shadow:none
+  }
+  :is([data-page=learn],[data-page=quiz]) .header-in #nav a{
+    min-height:42px;font-size:0;gap:0;flex-direction:row;max-width:60px
+  }
+}
+@media(orientation:landscape) and (min-width:548px) and (max-width:780px) and (max-height:540px){
+  :is([data-page=learn],[data-page=quiz]) .header-in #nav a svg{display:block;width:21px;height:21px}
+  :is([data-page=learn],[data-page=quiz]) .header-in #nav a[aria-current]:before{display:none}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-width:650px) and (max-height:540px){
+  :is([data-page=learn],[data-page=quiz]) .brand span{display:none}
+  #main .scene-panel .controls{padding-inline:3px}
+  #main .scene-panel .step{width:30px}
+}
+
+
+@media(orientation:portrait) and (max-height:660px){
+  /* At 320×568 keep the entire last answer tap target free of fixed UI. */
+  body[data-page=quiz]{position:relative}
+  body[data-page=quiz] #nav{position:absolute}
+}
+@media(min-width:750px) and (max-height:780px) and (min-height:541px){
+  #main .scene-panel .compare{order:3}
+  #main .scene-panel .compare+.lesson-actions{padding-block:6px;border:0}
+}

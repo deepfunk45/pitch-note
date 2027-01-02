@@ -38,6 +38,8 @@
   }
   function origin(root){
     if(isReport(root))return root.querySelector('[data-five=go]');
+    const action=root.querySelector('.scene-panel .primary:not([hidden]), #result .primary, .library-resume, .filters [aria-pressed=true]');
+    if(action&&available(action))return action;
     const initial=root.querySelector('.quick-play,.mode-xi,.five-lobby [data-five=go],.next-study,.resume-btn,'+
       '.ft-report [data-five=go],.intermission [data-five=continue],.five-roster [aria-pressed=true],'+
       '.shirt-field [aria-pressed=true],.pn-fixtures a,.play,.recall button,.answers:not([hidden]) button:not(:disabled)');
@@ -127,7 +129,9 @@
     }
     const page=document.body.dataset.page;
     if(page==='home')highlight(origin(root));
-    else if(['learn','quiz','terms','saved'].includes(page))document.querySelector('#nav .nav-study')?.click();
+    else if(['learn','quiz','terms','saved'].includes(page)){
+      (document.querySelector('#main .back-study')||document.querySelector('#nav .nav-study'))?.click();
+    }
     else if(page==='match'&&document.querySelector('.config-nav [data-config]:not([data-config=base])[aria-pressed=true]')){
       const base=document.querySelector('[data-config=base]');
       base.click();highlight(base);

@@ -112,14 +112,22 @@ window.BallPhysics=(()=>{
   function gloveImpulse(s,v,h,q,ux,uy,speed,sine,brace){
     // A reflex save or a fingertip graze leaves no time or leverage to
     // turn the hand. Keep the existing set-piece and drill trajectories.
-    const stretch=Math.abs(sine);
+    const stretch=Math.abs(sine),side=Math.sign(sine);
     const ready=clamp((v.elapsed-.09)/.19,0,1);
-    const control=ready*clamp((.92-stretch)/(.22-.14*brace),0,1);
-    if(!control||s.drill||v.restart)return impulse(v,h,.46,.34,q);
-    // Resolve the keeper's motion along the side of the incoming shot.
-    // A dive across the ball gives the leading glove a stronger sweep.
-    const side=Math.sign(sine);
+    // The near wrist can set before both gloves meet. Require the hand
+    // to be travelling across the shot in the direction of the dive.
     const sweep=clamp(side*(q.vy*ux-q.vx*uy)/(4*m),-1,1);
+    const hand=s.level===1&&!v.bounces&&q.dive?
+      q.dive*clamp((v.elapsed-.27)/.32,0,1)*clamp((sweep-.1)/.7,0,1)*
+      clamp((30-speed/m)/6,0,1)*clamp((1.55-s.ball.z/m)/.5,0,1):0;
+    // Either glove position supports a parry. The leading hand can
+    // rotate the uncovered part of the palm in proportion to contact.
+    // An edge graze has no leverage and retains the original normal.
+    const palm=Math.max(brace,hand);
+    const contact=clamp((.92-stretch)/(.22-.14*palm),0,1);
+    const control=ready*contact*(1+hand*(1-contact));
+    if(!control||s.drill||v.restart)return impulse(v,h,.46,.34,q);
+    // A dive across the ball gives the leading glove a stronger sweep.
     const across=.23+.24*stretch+.09*sweep;
     const nx=h.nx*(1-control)-control*(ux+side*uy*across);
     const ny=h.ny*(1-control)-control*(uy-side*ux*across);
@@ -129,7 +137,7 @@ window.BallPhysics=(()=>{
     impulse(v,{nx:nx/length,ny:ny/length,nz:nz/length},.46-cushion*control,.34+.07*control,q);
     // The glove wraps over a patch of the ball. With the wrist
     // braced behind the palm, friction also opposes sidespin.
-    if(brace&&v.wz)v.wz*=1-.65*control*brace;
+    if(palm&&v.wz)v.wz*=1-.65*control*palm;
   }
   function contact(s,h,fraction,hooks){
     const b=s.ball,f=s.flight,v=f||b;
