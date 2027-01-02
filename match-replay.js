@@ -5,14 +5,16 @@ window.MatchReplay=(()=>{
   const hz=120,interval=4,lead=4*hz,tail=hz*.9,limit=8;
   const keys=['x','y','vx','vy','dx','dy','step','speed','trap','touchX','touchY',
     'kick','recover','dive','saveAge','tackle','throwTime'];
+  const xiKeys=[...keys,'ax','ay','leftPlant','rightPlant'];
   const lerp=(a,b,t)=>a+(b-a)*t;
   const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
   function sample(s,at){
-    const data=new Float32Array(keys.length*s.players.length);
+    const fields=s.eleven?xiKeys:keys;
+    const data=new Float32Array(fields.length*s.players.length);
     const special=[];
     let n=0;
     for(const [i,p] of s.players.entries()){
-      for(const key of keys)data[n++]=p[key]||0;
+      for(const key of fields)data[n++]=p[key]||0;
       if(p.kick||p.contact||p.feetOnly||p.throwIn||p.celebrate){
         special[i]={strike:p.kick?p.strike:null,contact:p.contact?{...p.contact}:null,
           feetOnly:p.feetOnly,throwIn:p.throwIn,celebrate:p.celebrate};
@@ -93,6 +95,7 @@ window.MatchReplay=(()=>{
 
   function player(canvas,clip){
     const {frames,squad,team,eleven,kid,radius,line}=clip;
+    const fields=eleven?xiKeys:keys;
     const first=frames[0].at,last=frames.at(-1).at;
     // The last second and the net reaction play at half speed.
     const slow=Math.max(first,line-hz),normal=(slow-first)/hz;
@@ -113,8 +116,8 @@ window.MatchReplay=(()=>{
           q.contact={x:blend(q.contact.x,contact.x),y:blend(q.contact.y,contact.y),
             z:blend(q.contact.z||0,contact.z||0)};
         }
-        let n=j*keys.length;
-        for(const key of keys){
+        let n=j*fields.length;
+        for(const key of fields){
           // A new kick or trap begins on contact, never in advance of it.
           const value=a.data[n],next=b.data[n++];
           q[key]=(key==='kick'||key==='trap'||key==='tackle')&&next>value?value:blend(value,next);

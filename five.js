@@ -104,6 +104,7 @@ window.Five=(()=>{
   ];
   function resetPose(p){
     p.tackle=p.cooldown=p.recover=p.vx=p.vy=p.speed=p.kick=p.dy=p.trap=p.dive=p.saveAge=0;
+    if(p.eleven&&!p.gk)p.ax=p.ay=p.leftPlant=p.rightPlant=p.stepSpeed=0;
     p.throwIn=p.feetOnly=false;p.throwTime=0;
     p.dx=sign(p);p.step=0;p.contact=null;p.celebrate=false;
   }
@@ -328,19 +329,21 @@ window.Five=(()=>{
     s.addedTime=0;s.lastPlay=null;
     phase(s,'play');message(s,'whistle');
   }
-  function outlet(s,carrier,v){
+  function outlet(s,carrier,v,standard){
     const easy=!carrier.team&&s.level===0;
     const ux=v?.x||0,uy=v?.y||0,mag=Math.hypot(ux,uy);
     const assist=s.eleven&&easy&&!s.setPiece&&!s.kickoffTaker&&!s.drill;
     // Holding forward to carry the ball sometimes leaves the entire
     // team behind the carrier. In that case look for open support
     // instead of picking the least backwards (often marked) winger.
-    const forward=assist&&mag>.2&&ux/mag>.9;
+    // On standard, only a forward ground pass gets this correction.
+    // Explicit targets, through balls and sideways input retain full control.
+    const forward=(assist||standard)&&mag>.2&&ux/mag>.9;
     const directed=mag>.2&&(!forward||s.teams[0].some(q=>
       !q.gk&&q.x>carrier.x+.65*pitch.unit&&!window.Referee.isOffside(s,carrier,q)));
     let best=-Infinity,pick;
     for(const q of s.teams[carrier.team]){
-      if(q===carrier||s.eleven&&(assist||!directed)&&window.Referee.isOffside(s,carrier,q))continue;
+      if(q===carrier||s.eleven&&(assist||forward||!directed)&&window.Referee.isOffside(s,carrier,q))continue;
       const dx=q.x-carrier.x,dy=q.y-carrier.y,d=Math.hypot(dx,dy)||1;
       let risk=0;
       for(const e of s.teams[1-carrier.team]){
@@ -612,13 +615,15 @@ window.Five=(()=>{
     }
     const throwing=s.setPiece?.kind==='throwIn';
     const loft=kind==='loft'&&!throwing;
+    const standard=s.eleven&&!p.team&&s.level===1&&kind==='pass'&&!receiver&&
+      !s.setPiece&&!s.kickoffTaker&&!s.drill&&!s.ballControl?.corner;
     let q=receiver;
     if(!q&&s.eleven&&loft&&s.setPiece?.kind==='corner'&&Math.hypot(v?.x||0,v?.y||0)<.2)q=s.teams[p.team][9];
     // A neutral tap plays a short corner. Holding loft sends a cross.
     // On a throw prefer a player within the thrower's actual range.
     if(!q&&s.eleven&&!loft&&(throwing||s.setPiece?.kind==='corner')&&Math.hypot(v?.x||0,v?.y||0)<.2)
       q=s.teams[p.team].filter(t=>t!==p&&!t.gk).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-    if(!q)q=loft?highOutlet(s,p,v,power):outlet(s,p,v);
+    if(!q)q=loft?highOutlet(s,p,v,power):outlet(s,p,v,standard);
     if(!q||q===p||!s.teams[p.team].includes(q))return null;
     const lead=kind==='through'&&!q.gk?Math.min(s.eleven?40+power*42:68+power*66,dist(p,q)*.57):0;
     let anticipation=s.eleven?Math.min(.39,dist(q,s.ball)/440):Math.min(.24,dist(q,s.ball)/1100);
@@ -641,7 +646,9 @@ window.Five=(()=>{
         if(minLead)clearance=Math.min(clearance,1.5*pitch.unit+.09*dist(q,s.ball));
       }
     }
-    if(!p.team&&s.level===0&&kind==='pass'){
+    // A neutral automatic pass can meet the runner sooner if a defender
+    // blocks the lead. Keep the braking distance and all directed leads.
+    if((!p.team&&s.level===0&&kind==='pass')||(standard&&Math.hypot(v?.x||0,v?.y||0)<=.2)){
       const ahead=lane(s,q.x+q.vx*anticipation,q.y+q.vy*anticipation);
       if(ahead<clearance&&lane(s,q.x+q.vx*minLead,q.y+q.vy*minLead)>ahead)anticipation=minLead;
     }
@@ -789,11 +796,27 @@ window.Five=(()=>{
     const push=manual?((control.dash?5.2:3)+(quick?2.8:0))*(1-p.speed):0;
     const accel=p.gk||p.vx*ax+p.vy*ay<0?brake:p.eleven?pace(6.8+push):1320;
     const k=Math.min(1,dt*accel/(Math.hypot(ax,ay)||1));
+    if(p.eleven&&!p.gk){
+      // Body lean follows the applied change in velocity, in m/s².
+      // Filter over a tenth of a second, independently of the paint rate.
+      p.ax=(.1*p.ax+ax*k/pitch.unit)/(.1+dt);
+      p.ay=(.1*p.ay+ay*k/pitch.unit)/(.1+dt);
+    }
     p.vx+=ax*k;p.vy+=ay*k;
     const m=Math.hypot(p.vx,p.vy);
     // Lengthen the stride at full speed instead of spinning the legs faster.
     if(p.eleven){
       p.speed=Math.min(m/pace(7.5),1);
+      if(!p.gk){
+        // The part of this step already travelled must not grow or
+        // shrink with the new stride length. Save the difference in
+        // metres per boot, clearing it while that foot is airborne.
+        // Contacts can change p.speed after the stride has advanced.
+        const cycle=(p.step/Math.PI+.5)%2,change=1.28*(p.speed-p.stepSpeed);
+        p.stepSpeed=p.speed;
+        p.leftPlant=cycle<1?p.leftPlant+cycle*change:0;
+        p.rightPlant=cycle>=1?p.rightPlant+(cycle-1)*change:0;
+      }
       const stepLength=pitch.unit*(.72+1.28*p.speed);
       p.step+=Math.PI*m*dt/stepLength;
     }else{

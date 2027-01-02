@@ -24,9 +24,9 @@ window.Match={icon:()=>''};
 const P=window.PitchScale,F=window.Five;
 const down=key=>window.send('keydown',key),up=key=>window.send('keyup',key);
 const tap=k=>{down(k);up(k)};
-function start(i){
+function start(i,level=0){
   now=0;
-  const s=F.make(false,0,30,Object.values(window.Squad.lineup(false)),Math.imul(i,2654435761)+2831);
+  const s=F.make(false,level,30,Object.values(window.Squad.lineup(false)),Math.imul(i,2654435761)+2831);
   F.setTempo(s,1.25);F.start(s);
   const ctrl=new AbortController();
   const input=window.FiveInput({canvas,pad,s,enabled:()=>s.phase==='play',pause(){},
@@ -49,8 +49,8 @@ function start(i){
   tap('Backspace');up('z');assert(!s.aim);assert.equal(s.stats[0].shots,0);
   close();
 }
-function drive(i){
-  const {s,input,close}=start(i);
+function drive(i,level){
+  const {s,input,close}=start(i,level);
   let seed=i*82371;
   const timing=[.9,1.2,1.1].map(v=>{
     seed=(Math.imul(1664525,seed)+1013904223)>>>0;
@@ -88,3 +88,9 @@ console.log('XI directional keyboard passes', {attempts,hints,linked,shots,goals
 assert(hints>=attempts&&linked>attempts*.75);
 assert(shots>attempts/3,'carry into shooting range');
 assert(goals<attempts,'automatic wins');
+const standard=Array.from({length:attempts},(_,i)=>drive(i,1)).reduce((a,b)=>a.map((v,i)=>v+b[i]));
+const [hidden,chains,tries,scored]=standard;
+console.log('XI standard directional passes',{attempts,hints:hidden,linked:chains,shots:tries,goals:scored});
+assert.equal(hidden,0);
+assert(chains>attempts*.6,'holding forward should still find support on standard');
+assert(tries>attempts*.2&&scored<attempts,'standard should allow chances without automatic goals');

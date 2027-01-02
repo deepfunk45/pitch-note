@@ -188,7 +188,7 @@
     if(prof>.18)oval(c,-3.6+prof*2.64+Math.min(0,dy)*2.84,.39,.79,1.13,skin[1]);
     c.restore();
   }
-  function shadow(c,hip,neck,skull,legs,arms,dive,save){
+  function shadow(c,hip,neck,skull,legs,arms,dive,save,shade){
     // A lateral dive can carry the keeper well beyond the planted foot.
     // Project each joint down from its own height instead of flattening the
     // whole silhouette at the old standing position.
@@ -227,21 +227,25 @@
       part(collar,root,3.4);part(root,elbow,2.8);
       part(elbow,cast(a.fist,level(a.fist,save?.hand??5)),2.1);
     }
+    if(shade){c.save();c.globalAlpha*=1-shade*.82}
     c.fillStyle=save?'#0719256a':'#07192552';c.fill();
+    if(shade)c.restore();
   }
 
   // The full pitch can put a 1.78 m player in six CSS pixels. Keep the same
   // animated joints and silhouette there, but skip subpixel gradients, fabric
   // folds, lettering and seams. Shirt numbers are still on the pitch overlay.
-  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,save){
+  function distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,dx,dy,cut,num,front,save,shade){
     const tiny=pixels<13;
     const shirtColor=gk?kit.shirt[2]:kit.shirt===blue?'#0053fa':'#ff6c0f';
     const boots='#0c1830';
-    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save);
+    if(pixels>=18||save)shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     else{
       oval(c,0,1,11,3.6,'#03142190');
+      if(shade){c.save();c.globalAlpha*=1-shade*.82}
       line(c,{x:0,y:1},{x:skull.x*dive-skull.y*.39*(1-dive),
         y:skull.y*(1.2*dive-.2)+4*dive},tiny?8:9,'#00172868');
+      if(shade)c.restore();
     }
     function sleeve(a){
       const {shoulder,elbow,wrist,fist}=a;
@@ -387,7 +391,7 @@
     // Roll over the toe before the heel recovers under the pelvis.
     const rock=smooth((cycle/stance-.57)/.43)*(1-smooth(swing/.52));
     const lift=arc*(6+13*speed)*(1.21-.69*swing);
-    return {travel,rock,lift,curl:arc*(1-swing)};
+    return {cycle,lead,travel,rock,lift,curl:arc*(1-swing)};
   }
 
   // Jockey a nearby opponent. Open the hips to the ball at walking pace,
@@ -497,6 +501,20 @@
     // half-length support travel leave the planted toe on the same turf.
     const quick=Math.min(1,mark*1.65)*smooth((.95-along)/.7);
     const sideStep=quick*Math.abs(turn);
+    // The same speed can mean a first step, an easy jog or a hard stop.
+    // Resolve acceleration along the actual run for effort, and across
+    // the torso for the lean into a cut. These are recorded pitch values.
+    const gait=eleven&&!gk&&!tossing&&!(p.recover>0)&&!tackle&&pose.receive==null?
+      run*(1-mark)*(1-meet)*(1-load)*(1-reaction)*smooth(1-kick/.34):0;
+    const sprint=gait*smooth((speed-.45)/.49),jog=gait-sprint;
+    const accelX=p.ax||0,accelY=p.ay||0;
+    const thrust=v?(vx*accelX+vy*accelY)/v:0;
+    const drive=gait*clamp(thrust/8.5),stop=gait*clamp(-thrust/11);
+    const pitch=gait*clamp((dx*accelX+dy*accelY)/9,-1,1);
+    const bank=gait*clamp((dx*accelY-dy*accelX)/9,-1,1);
+    // Carry the pelvis over the support leg and drop the opposite hip.
+    // The shoulder on that side lifts as the arm comes forward.
+    const support=gait*Math.sin(phase-.66);
     const stumble=cheer||contact||tossing||!p.recover?0:(1-reaction)*Math.sin(Math.PI*clamp(p.recover/.38))**2;
     const stride=Math.sin(phase+.24)*run*(.36+.64*speed)*along*(1-.77*quick);
     const windup=load*(1-kick);
@@ -514,18 +532,23 @@
     // precisely the same pose. Suppress it while controlling or striking.
     const still=cheer||contact?0:1-clamp(run+strike+swing+windup+trap+dive+overhead+lunge+stumble);
     const rest=still*Math.sin(.84*t+num*1.76+team);
-    const hipHeight=34+bounce+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
+    const hipHeight=34+bounce*(1-.29*jog-.33*stop)+.4*rest-5.2*stance-1.52*run+jump+Math.min(0,rise)-1.9*windup-11*lunge-
+      1.7*drive-4.3*stop-1.8*bank*bank-
       2.1*turn*turn-3.4*bow-2.6*brake-3*stumble-(action?strike*3:0)-2*nod-3.5*mark;
     const style=(id%5-2)*.5;
     const lean=1.8+rest*1.1+run*(1.8+(3.3+.73*style)*speed)+stance*3+windup*4.5+(action?action.lean*strike:-5*swing)+
+      6.3*pitch+1.5*drive-1.95*jog+.35*sprint-.6*support*support+
       overhead*(15*smooth(release/.5)-5)+lunge*4+12*bow-3*salute-6*brake+7*stumble+mark*(3.1-1.6*run);
-    const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing+mark*turn*3.2+.95*quick*run*Math.sin(2*phase);
+    const shift=1.4*rest-.8*stride-turn*1.6-footSide*2.6*swing+mark*turn*3.2+.95*quick*run*Math.sin(2*phase)
+      +1.65*support+1.45*bank;
     let hip=project(0,shift,hipHeight);
-    let neck=project(lean,shift-footSide*1.8*swing+windup-turn*(4.8-6.6*mark),hipHeight+22+breath-.026*lean*lean);
-    if(eleven&&ball&&!gk){
+    let neck=project(lean,shift-footSide*1.8*swing+windup-turn*(4.8-6.6*mark)+5.4*bank-.76*support,
+      hipHeight+22+breath-.026*lean*lean-.7*bank*bank);
+    if(eleven&&!gk){
       // As the leading foot lands towards the camera, carry the pelvis with
       // it. Without this shift the ankle can reach the ball only by stretching.
-      const shift=Math.max(clamp((by-5)*.58,0,9)*trap,8*run*clamp(dy));
+      const shift=ball?Math.max(clamp((by-5)*.58,0,9)*trap,8*run*clamp(dy)):
+        gait*clamp(dy*along+dx*cross)*(4-1.8*Math.cos(2*phase));
       hip.y+=shift;neck.y+=shift;
     }
     // For a stop, drop to the flight path and extend *towards* the ball.
@@ -578,12 +601,20 @@
     // camera when waiting for a pass, then square up into a sprint.
     const opening=clamp(Math.sin(view)*meet,-1,1);
     const yaw=heading+dx*(.45+.23*rest-.29*run)*(1-overhead)*(1-.76*mark)+.38*stride-.36*windup+
-      .53*footSide*swing+.18*turn+.54*opening;
-    const pelvis=heading+dx*.34*(1-run)-.24*stride+.3*windup-.35*footSide*swing+.56*turn+.18*opening;
+      .53*footSide*swing+.18*turn+.54*opening+stride*(.08*sprint+.14*drive-.12*jog);
+    const pelvis=heading+dx*.34*(1-run)-stride*(.24+.08*sprint+.07*drive)+.3*windup-.35*footSide*swing+.56*turn+.18*opening;
     const trapSide=(p.touchY||0)*dx-(p.touchX||0)*dy<0?-1:1;
     const front=Math.sin(yaw),across=Math.cos(yaw);
     for(const side of [-1,1]){
       const step=side*wave,foot=footfall(phase,side,speed,eleven);
+      if(gait){
+        // Start support under a consistent point ahead of the pelvis.
+        // Correct the distance already covered before a change of speed,
+        // then ease back to the recovery arc as the heel comes up.
+        const bias=clamp((side<0?p.leftPlant:p.rightPlant)||0,-.28,.28);
+        const planted=1-smooth((foot.cycle-.56)/.42)+smooth((foot.cycle-1.58)/.42);
+        foot.travel+=gait*planted*((.36+bias)*67/1.78-foot.lead);
+      }
       if(quick){
         const short=footfall(phase*2,side,speed,true,true);
         foot.travel+=(short.travel-foot.travel)*quick;
@@ -594,14 +625,17 @@
       const shuffle=gk&&pose.shuffle;
       const roll=run*(foot.rock+foot.curl)*(shuffle?.23:1-.78*brake);
       const hitting=side===footSide;
-      const lift=jump+run*foot.lift*(shuffle?.24:1-.62*brake)+(side===trapSide?trap*2:0)+
+      // Recover the heel higher under the hips at speed. Lower and widen
+      // the recovery step to regain balance when slowing or changing lane.
+      const lift=jump+run*foot.lift*(shuffle?.24:1-.62*brake)*
+        (1-.25*jog+.19*sprint-.28*stop)+(side===trapSide?trap*2:0)+
         (hitting?strikeLift+windup*12+lunge*1.3:0);
       const stagger=(num%5-2)*.5;
       const spread=5.5+stance*4.8-(shuffle?.4:2.6)*run+stagger*.51*(1-run)+overhead*1.1+
         3.25*mark+4.65*sideStep;
       let travel=run*foot.travel*along+side*Math.abs(turn)*5+
         (hitting?-16*windup+24*lunge:1.7*windup-15*lunge);
-      let lateral=side*spread+turn*foot.travel;
+      let lateral=side*spread+turn*foot.travel+side*foot.curl*(4*stop+5*Math.abs(bank));
       if(action&&!action.header){
         travel+=strike*(hitting?action.forward:action.plant);
         lateral+=strike*(hitting?action.across-side*spread:action.brace);
@@ -612,10 +646,24 @@
       }
       // Feet stagger in the ready pose, square to the run at speed.
       travel-=dx*side*(1-run)*(gk?6:4.5+1.4*stagger)*(action?1-strike:1-swing)*(1-windup)*(1-lunge)*(1-overhead);
+      // Kickoffs and restarts begin halfway through left support. Pivot
+      // on the staggered standing boot until that first push-off, even
+      // while the running pose is still blending in from rest.
+      if(gait&&side<0&&phase>=0&&phase<Math.PI*.5&&p.leftPlant!=null){
+        const planted=(1-smooth((foot.cycle-.8)/.2))*gait/run;
+        const distance=(foot.cycle*(.72+1.28*speed)-.36-p.leftPlant)*67/1.78;
+        travel+=planted*(dx*(4.5+1.4*stagger)-along*distance-travel);
+        lateral+=planted*(-5.5-stagger*.51-.75*run-cross*distance-lateral);
+      }
       // Both heels stay on or behind the touchline through release.
       travel-=overhead*(5.5+side*2.6);
-      let ha=offset(hip,-Math.sin(pelvis)*side*3.1,Math.cos(pelvis)*side*1.4);
-      let ankle=ground(travel+roll*1.7,lateral,3+lift+roll*3.8);
+      // Peel the heel off the turf around the toe, keeping the latter on
+      // the original support line. Use the same ankle for the knee solve.
+      const rock=clamp(roll);
+      const forwardFoot=travel+roll*1.7+gait*(4.6*rock*rock-roll*1.7);
+      const ankleHeight=3+lift+roll*3.8+gait*(4.37*rock-roll*3.8);
+      let ha=offset(hip,-Math.sin(pelvis)*side*3.1,side*(Math.cos(pelvis)*1.4-.95*support));
+      let ankle=ground(forwardFoot,lateral,ankleHeight);
       const open=action?.pass&&hitting&&!action.header?strike:0;
       let toe=ground(travel+5.6-2.1*open,lateral+side*(1-.75*run+3.4*open),1.7+lift);
       let knee,heelHeight=lift;
@@ -660,8 +708,7 @@
       }else{
         // The knee is the forward solution for two equal-length bones.
         // Solve before projecting so a lifted heel folds naturally.
-        const h=hipHeight-(3+lift+roll*3.8),w=lateral-side*3.1-shift;
-        const forwardFoot=travel+roll*1.7;
+        const h=hipHeight-ankleHeight,w=lateral-side*3.1-shift;
         const distance=Math.hypot(forwardFoot,h,w)||1;
         const bend=Math.sqrt(Math.max(0,16.7*16.7-.25*distance*distance));
         const slope=Math.hypot(h,w)||1;
@@ -688,17 +735,18 @@
       }
       legs.push({hip:ha,knee,ankle,toe,lift:heelHeight,depth:side*dx,boot});
 
-      let shoulder=offset(neck,-side*front*(6.7+.35*style),3.2+side*across*3.3);
+      let shoulder=offset(neck,-side*front*(6.7+.35*style),3.2+side*(across*3.3+.85*support+1.3*bank));
       if(save?.target)shoulder=mid(shoulder,offset(neck,-ax*3-ay*side*5.2,-ay*3+ax*side*5.2),dive);
-      const armStep=side*(-stride+.29*quick*run*Math.sin(2*phase+.64));
+      const armStep=side*(-stride*(1-.23*jog+.17*sprint+.37*drive-.37*stop)+.29*quick*run*Math.sin(2*phase+.64));
       const guard=gk ? (.46+.54*ready)*(1-reaction) : 0;
       const balance=(hitting?lunge:windup+swing)+.48*meet+.64*stumble+.55*nod+.32*brake+
-        mark*(.51+side*turn*.16+.08*side*Math.sin(2*phase)*run);
+        mark*(.51+side*turn*.16+.08*side*Math.sin(2*phase)*run)+.45*stop+.32*Math.abs(bank)-.19*side*bank;
       const backswing=hitting?swing+windup:lunge;
       const shoulderAngle=-.18+armStep*(.94+.08*style)-run*.29+side*.17*rest+.48*balance-.7*backswing;
       // Drive the forearm from the angle of the upper arm, keeping a
       // relaxed elbow on the backswing and flexing into the lead step.
-      const elbowAngle=shoulderAngle+.65+run*(.68+.22*speed-.49*quick)+armStep*.13+.08*rest+.12*balance;
+      const elbowAngle=shoulderAngle+.65+run*(.68+.22*speed-.49*quick)+armStep*.13+.08*rest+.12*balance+
+        .19*sprint-.23*jog+.15*drive-.32*stop;
       const upper=project(Math.sin(shoulderAngle)*11+guard*3,
         side*(1.6+guard*5.1+balance*6+Math.abs(turn)*3),-10.8*Math.cos(shoulderAngle)+guard*3+balance*5);
       const lower=project(Math.sin(elbowAngle)*10+guard*3.9,
@@ -768,11 +816,12 @@
     if(arms[0].depth>arms[1].depth)arms.reverse();
     c.save();c.translate(p.x,p.y);c.scale(scale,scale);
     c.lineJoin='round';c.lineCap='round';
+    const shade=eleven&&p.source&&window.drawStadium?.roof?.shade(p.source);
     if(eleven&&pixels<34){
-      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,save);
+      distant(c,kit,skin,hip,neck,skull,legs,arms,gk,dive,pixels,gx,gy,cut,num,front,save,shade);
       c.restore();return;
     }
-    shadow(c,hip,neck,skull,legs,arms,dive,save);
+    shadow(c,hip,neck,skull,legs,arms,dive,save,shade);
     if(!dive)arm(c,arms[0],kit,skin,gk);
     for(const l of legs)leg(c,l,kit,skin);
     shirt(c,hip,neck,kit,front,num);
@@ -808,9 +857,22 @@
     return {points,faces};
   }
   const mesh=panels();
-  window.drawMatchBall=function drawMatchBall(c,x,y,angle=0,radius=12.5){
-    if(radius<1.6){
+  window.drawMatchBall=function drawMatchBall(c,x,y,angle=0,radius=12.5,pixels){
+    // At match distance the seams blend to grey. Keep the white leather
+    // and roll a few dark panels around the same axis as the close-up mesh.
+    if(radius<1.6||pixels!=null&&pixels<4){
       oval(c,x,y,radius,radius,'#fff');
+      const contrast=clamp(((pixels||0)-.7)/1.9);
+      if(!contrast)return;
+      c.save();c.translate(x,y);c.rotate(.52);
+      c.globalAlpha=contrast*.93;
+      for(let i=0;i<4;i++){
+        const a=angle+i*tau/4,z=Math.cos(a);
+        if(z<=0)continue;
+        oval(c,radius*.77*Math.sin(a),radius*(i%2?-.22:.26),
+          radius*.35*z,radius*.35,'#0b2446');
+      }
+      c.restore();
       return;
     }
     c.save();c.translate(x,y);c.scale(radius,radius);

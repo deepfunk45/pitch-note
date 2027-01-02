@@ -4,6 +4,7 @@ window.Broadcast=(()=>{
   const W=1000,H=640,mid=344,cy=307,depth=.00053,sx=.974,sy=.89;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const lenses=new WeakMap(),fields=new Map(),preferences=new Map(),badges=new WeakMap();
+  const terraces=new WeakMap();
 
   function project(p){
     const y=p.y-mid,k=1/(1-depth*y);
@@ -90,6 +91,36 @@ window.Broadcast=(()=>{
       }
     }
     ctx.putImageData(frame,0,0);
+    // A phone in landscape can see past both ends in the wide view.
+    // Continue the projection outside the playing area without changing
+    // the lens or its inverse. The extra seats are only seen zoomed out,
+    // so the two cropped strips together need just 1.4 MB at 1x.
+    if(eleven){
+      const span=270,side=(canvas.ownerDocument||document).createElement('canvas');
+      side.width=span*2;side.height=H;
+      const sc=side.getContext('2d',{alpha:false}),seats=sc.createImageData(side.width,H);
+      const data=seats.data;
+      for(let y=0;y<H;y++){
+        const a=ground(W,y+.5),j=Math.floor((a.y+100)*res);
+        for(let i=0;i<span;i++){
+          const x=a.x+(i+.5)/a.k;
+          // Beyond the painted lower tier, repeat the upper bank only.
+          const u=x<1140?x:1040+(x-1140)%100;
+          const col=Math.floor((150+u)*res);
+          const shade=Math.max(0,1-(i/span)**2);
+          for(let end=0;end<2;end++){
+            const src=(j*w+(end?col:w-1-col))*4;
+            const dest=(y*side.width+(end?span+i:span-1-i))*4;
+            data[dest]=8+(texture[src]-8)*shade;
+            data[dest+1]=23+(texture[src+1]-23)*shade;
+            data[dest+2]=49+(texture[src+2]-49)*shade;
+            data[dest+3]=255;
+          }
+        }
+      }
+      sc.putImageData(seats,0,0);
+      terraces.set(img,side);
+    }
     fields.set(id,img);
     return img;
   }
@@ -646,17 +677,28 @@ window.Broadcast=(()=>{
   function drawPlayers(c,canvas,pt,s,t,kid,focus,show,pose,size,pixelRatio,H,distant,next,panels){
     const ball=ballPoint(pt,s.ball,s.eleven?s.radius:0),radius=s.radius*ball.k;
     const px=1/Math.max(.26,pixelRatio);
-    // Separate the shadow from the rising ball. A soft rim marks the
-    // point directly beneath a high ball, even on a small phone.
+    const above=s.eleven?clamp((s.ball.z||0)/(2*window.PitchScale.unit),0,1):0;
+    // Keep the ground contact dark and flat. The penumbra spreads
+    // directly below the ball as it rises, without a second white ring.
     if(s.eleven){
-      const above=clamp((s.ball.z||0)/(2*window.PitchScale.unit),0,1);
-      const r=Math.max(radius*1.14,1.45*px)*(1+above*.65);
+      const r=Math.max(radius*1.12,1.8*px)*(1+above*.56);
       c.save();
-      c.beginPath();c.ellipse(ball.x,ball.base,r,r*.57,0,0,Math.PI*2);
-      c.fillStyle='#021710ad';c.fill();
-      if(above){
-        c.globalAlpha=above*.76;
-        c.lineWidth=px;c.strokeStyle='#fff';c.stroke();
+      const soft=r*(1.15+.36*above);
+      c.beginPath();c.ellipse(ball.x,ball.base,soft,soft*.49,0,0,Math.PI*2);
+      c.fillStyle='#03182747';c.fill();
+      c.beginPath();c.ellipse(ball.x,ball.base,r,r*.48,0,0,Math.PI*2);
+      c.fillStyle='#01182799';c.fill();
+      // A short taper along the last 33 ms of real flight. Reproject
+      // from the turf so camera motion never draws a false direction.
+      if(t&&above&&s.flight?.elapsed>.04&&s.trail?.length>=4){
+        const last=ballPoint(pt,s.trail[s.trail.length-4],s.radius);
+        const dx=last.x-ball.x,dy=last.y-ball.y,d=Math.hypot(dx,dy);
+        if(d>2*radius){
+          const k=Math.min(1,16*px/d),w=Math.max(.9*radius,px)/d;
+          c.beginPath();c.moveTo(ball.x+dy*w,ball.y-dx*w);
+          c.lineTo(ball.x+dx*k,ball.y+dy*k);c.lineTo(ball.x-dy*w,ball.y+dx*w);
+          c.globalAlpha=above*.36;c.fillStyle='#fffff4';c.fill();
+        }
       }
       c.restore();
     }
@@ -711,15 +753,25 @@ window.Broadcast=(()=>{
       c.fillStyle='#02171075';c.beginPath();
       c.ellipse(ball.x+radius*.32,ball.base+radius*.68,radius*1.07,radius*.52,0,0,Math.PI*2);c.fill();
     }
-    if(s.eleven&&radius*pixelRatio<2.7){
-      // A separate reticle makes the real 22 cm ball possible to follow at a
-      // small scale. Neither the ball nor its collision radius grows.
-      const r=radius+2.6*px;
-      c.beginPath();c.ellipse(ball.x,ball.y,r,r,0,0,Math.PI*2);
-      c.lineWidth=2.1*px;c.strokeStyle='#102139b8';c.stroke();
-      c.lineWidth=1.15*px;c.strokeStyle='#fff';c.stroke();
+    if(s.eleven){
+      // Fade the sighting arcs with screen size, not the canvas backing
+      // resolution. Leave the ball's exact edge visible between them.
+      const size=radius*pixelRatio,r=radius+(2.5+.65*above)*px;
+      const aid=clamp((3.7-size)/1.6+above*.65,0,1);
+      if(aid){
+        c.globalAlpha=aid;
+        for(const a of [.26,Math.PI+.26]){
+          c.beginPath();c.ellipse(ball.x,ball.y,r,r,0,a,a+Math.PI-.52);
+          c.lineWidth=2.25*px;c.strokeStyle='#06192abb';c.stroke();
+          c.lineWidth=1.18*px;c.strokeStyle='#fff';c.stroke();
+        }
+      }
+      c.globalAlpha=clamp((6-size)/2,0,1);
+      c.beginPath();c.ellipse(ball.x,ball.y,radius,radius,0,0,Math.PI*2);
+      c.strokeStyle='#03162afa';c.lineWidth=1.9*px;c.stroke();
+      c.globalAlpha=1;
     }
-    window.drawMatchBall(c,ball.x,ball.y,s.ball.angle||0,radius);
+    window.drawMatchBall(c,ball.x,ball.y,s.ball.angle||0,radius,s.eleven?radius*pixelRatio:undefined);
     c.restore();
   }
   function create(canvas,kid,full=false,fixed=false){
@@ -791,8 +843,8 @@ window.Broadcast=(()=>{
       const c=ctx;c.setTransform(res,0,0,res,0,0);
       if(lens.x+W*lens.zoom<W-.001||lens.y+H*lens.zoom<lens.height-.001){
         // A wide camera or a long switch can reveal the space outside the
-        // stadium. Use a soft, dimmed copy of the turf behind the play.
-        if(immersive){
+        // stadium. The small pitches keep a dimmed copy of the turf.
+        if(immersive&&!s.eleven){
           if(!backdrop){
             backdrop=(canvas.ownerDocument||document).createElement('canvas');
             backdrop.width=24;backdrop.height=16;
@@ -800,9 +852,15 @@ window.Broadcast=(()=>{
           }
           c.drawImage(backdrop,0,0,W,lens.height);
         }
-        c.fillStyle=immersive?'#081731ad':'#081731';c.fillRect(0,0,W,lens.height);
+        c.fillStyle=immersive&&!s.eleven?'#081731ad':'#081731';c.fillRect(0,0,W,lens.height);
       }
       c.save();c.translate(lens.x,lens.y);c.scale(lens.zoom,lens.zoom);
+      const seats=terraces.get(field);
+      if(seats){
+        const span=seats.width/2;
+        if(lens.x>0)c.drawImage(seats,0,0,span,H,-span,0,span+.5,H);
+        if(lens.x+W*lens.zoom<W)c.drawImage(seats,span,0,span,H,W-.5,0,span+.5,H);
+      }
       const reverse=!full&&s.type===8;
       c.save();
       if(reverse){c.translate(W,0);c.scale(-1,1)}
@@ -814,6 +872,8 @@ window.Broadcast=(()=>{
       }
       if(!s.eleven&&!reduce&&age>=0&&age<.8)mesh(c,s.ball,age,full?s.scorer===1:reverse);
       c.restore();
+      if(s.eleven)window.drawStadium.supporters?.(c,pt,lens.height,reduce?0:t,
+        reduce?null:shot?.winner??(age>=0?s.scorer:null),shot?shot.progress*3.35:age);
       return c;
     }
     let nextSize=0,size=20,pixelRatio=1;

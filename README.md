@@ -85,14 +85,14 @@
 初めてなら [大人の「やさしい」](https://deepfunk45.github.io/pitch-note/#match/intro/easy) ／ [こどもの「やさしい」](https://deepfunk45.github.io/pitch-note/#match/kids/easy) から遊べます。どちらも初期設定は「やさしい」です。通常の入口では前回選んだ難易度を引き継ぎます。
 
 - **やさしい**　水色の点線を見て味方へパス。黄色の点線が出たらシュートのチャンスです。短く押してもボールに勢いがつき、ゴール中央のタップで空いた隅を狙えます。守備は手を離している間だけ移動を補助します。
-- **標準**　パスを受けた直後に相手が距離を取り、守備を少し補助します。点線のヒントはありません。
+- **標準**　パスを受けた直後に相手が距離を取り、守備を少し補助します。点線のヒントはありません。11対11の通常のパスでは、前に倒したままでもオフサイドの選手を避け、前方に候補がいなければ後ろの味方も探します。方向を入れずに出すと、走り先が塞がれそうなときだけ少し手前を狙います。味方を直接タップした場合やスルーパスでは、狙った相手を優先します。
 - **手ごわい**　相手が素早く寄せてきます。守備の移動は自分で操作します。
 
 試合は11対11から始まります。マリノス側の11人はゲーム一覧で選んだ練習メンバーと共通で、対戦相手は架空のベイシティです。試合前に選手をタップすると、役割を確認したり、同じ登録ポジションの選手と交代したりできます。上部の切り替えで従来の[5対5](https://deepfunk45.github.io/pitch-note/#match/intro/small)も遊べます。5人の編成と過去の戦績は引き継ぎます。大人とこどもで記録を分け、勝敗は試合形式ごとに保存します。
 
 ### 11対11の作戦
 
-[試合の準備](https://deepfunk45.github.io/pitch-note/?v=42#match/intro)、一時停止、ハーフタイムで、攻撃と守備を別々に変更できます。組み合わせは9通り。大人とこどもで別々に保存します。作戦を変えても選手はその場から走って位置を取り直します。
+[試合の準備](https://deepfunk45.github.io/pitch-note/?v=43#match/intro)、一時停止、ハーフタイムで、攻撃と守備を別々に変更できます。組み合わせは9通り。大人とこどもで別々に保存します。作戦を変えても選手はその場から走って位置を取り直します。
 
 | 攻撃の作戦 | 攻める時 | 守備への切り替え |
 | --- | --- | --- |
@@ -269,6 +269,9 @@ node pad-test.mjs
 node pad-ui-test.mjs
 node fullscreen-camera-test.mjs
 node label-hud-test.mjs
+node stadium-view-test.mjs
+node ball-visibility-test.mjs
+node stride-motion-test.mjs
 node pass-camera-test.mjs
 node turnover-camera-test.mjs
 node lightweight-view-test.mjs
@@ -282,6 +285,7 @@ CPU_GRID=1 node cpu-variety-test.mjs
 node first-touch-test.mjs
 node runner-lead-test.mjs
 PASS_GRID=1 node passing-input-test.mjs
+node standard-pass-test.mjs
 node player-detail-test.mjs
 node receive-run-test.mjs
 node practice-pad-test.mjs

@@ -89,13 +89,13 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
   }
   function matchLawn(){
     const u=pitch.unit;
-    box(left,-100,width,825,gradient(0,20,0,674,'#32744d','#39834b','#408c48','#498a45','#337344'));
+    box(left,-100,width,825,gradient(0,20,0,674,'#286d52','#307e4d','#378647','#508e45','#267149'));
     // Six 6 m bands from halfway, then three 5.5 m bands meeting the
     // penalty area and the goal area. Carry the pattern onto the apron.
     const edge=i=>500+Math.sign(i)*(Math.min(6,Math.abs(i))*6+Math.max(0,Math.abs(i)-6)*5.5)*u;
     for(let i=-14;i<14;i++){
       const x=edge(i),w=edge(i+1)-x;
-      box(x,0,w,700,i%2?'#073e2e19':'#e0ee8019');
+      box(x,0,w,700,i%2?'#0a422e20':'#e0ee8017');
       for(let j=0;j<4;j++){
         const track=x+j*w/4;
         box(track,0,.8,700,'#11371d0a');
@@ -104,7 +104,7 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
       }
     }
     for(let i=0;i<13;i++)box(left,mid+(i-6)*u*8,width,u*4,'#c2e9750b');
-    wash(368,265,650,428,'#ffe98b19','#e6f5820a','#10321900');
+    wash(382,260,558,333,'#ffe79325','#d1e66810','#14332300');
     for(let i=0;i<80;i++)wash(40+rand()*920,35+rand()*620,16+rand()*55,8+rand()*34,
       pick(['#1543270d','#d7ce650f']),'#12412600');
     both(()=>{
@@ -376,14 +376,13 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     const skin=['#cf986f','#9e6849','#e0ac7e','#93553a'];
     const neutral=['#aabac3','#445b79','#bec8d4','#556779','#111e2f','#1f2d43'];
     box(back,rail,175,690,'#11253d');
-    // Only the first few banks are visible through the perspective crop.
-    for(let row=0;row<21;row++){
+    // Wide phones look over the aisle into the second tier.
+    for(let row=0;row<28;row++){
       const x=front+row*5.55;
       box(x,rail,4.8,690,'#213956');
       box(x+.8,rail,.45,690,'#60768d');
       for(let i=0;i<138;i++){
         const y=rail+i*4.6+2.3;
-        if(window.Broadcast&&window.Broadcast.project({x:x-5,y:y-7}).x>1005)break;
         if(i%27<3)continue; // stairwell
         if(rand()<.044)continue;
         const px=x+1.6+rand()*2.6,py=y+rand()*2.3-1;
@@ -410,15 +409,23 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     // Recessed stairs, anti-slip treads and a lit handrail between sections.
     for(let i=0;i<138;i+=27){
       const y=rail+i*4.6,h=13.8;
-      box(front,y,124,h,gradient(0,y,0,y+h,'#13253a','#354859','#23374b'));
-      for(let j=0;j<22;j++){
+      box(front,y,155,h,gradient(0,y,0,y+h,'#13253a','#354859','#23374b'));
+      for(let j=0;j<28;j++){
         const x=front+j*5.55;
         box(x+.6,y,1,h,'#75818b');
         if(!(j%3))stroke([x,y+7,x-.8,y+4.3],'#939da4',.72);
       }
-      stroke([front,y+4.3,front+120,y+4.3],'#b1b7b8',.6);
+      stroke([front,y+4.3,front+155,y+4.3],'#b1b7b8',.6);
     }
-    box(front,rail,150,690,gradient(front,0,front+100,0,'#0a172741','#061226af'));
+    for(const x of [front+54,front+121]){
+      box(x,rail,12,690,gradient(x,0,x+12,0,'#07152c','#394759','#293a51','#142442'));
+      box(x+2,rail,.8,690,'#96adbe');
+      for(let y=rail+39;y<670;y+=124){
+        box(x+2,y,7,61,kits[2]);box(x+2,y,1,61,kits[0]);
+        for(let j=0;j<4;j++)box(x+2,y+j*14,7,3,'#d8dedb');
+      }
+    }
+    box(front,rail,155,690,gradient(front,0,front+120,0,'#0a172741','#061226a6'));
     // The low steel rail fronts a concrete service aisle. Keep stewards
     // and camera equipment on the apron, clear of the live goal area.
     box(back+5,rail,9.5,690,gradient(back+5,0,front,0,'#202c3d','#516072','#273847'));
@@ -463,11 +470,24 @@ window.drawStadium = function drawStadium(c,staticOnly=false,full=false,eleven=f
     // The roof leaves the central play in the sun.
     box(left,rail,width,117,gradient(0,rail,0,rail+117,'#0c254962','#0b284114','#10344e00'));
     box(left,480,width,245,gradient(0,480,0,680,'#0b355000','#0c244925','#0a214b70'));
-    for(let i=0;i<3;i++){
-      const d=i*1.6;
-      plane([left,rail,1150,rail,1150,132+d,821,76+d,645,61+d,311,65+d,left,163+d],'#102e4313');
-      plane([left,460-d,219,626-d,808,626-d,1150,511-d,1150,725,left,725],'#0b233b19');
+    // The roof and the open truss leave separate shadows. Keep the
+    // diagonals soft and broad enough to survive the downsampled view.
+    const {north,south}=window.drawStadium.roof;
+    function roof(edge,dir){
+      const outside=dir>0?rail:725;
+      for(const [blur,opacity] of [[-3,'#102a4741'],[0,'#102a471b'],[3,'#1434580a']]){
+        c.beginPath();c.moveTo(left,outside);
+        for(let x=left;x<=left+width;x+=10)c.lineTo(x,edge(x)+dir*blur);
+        c.lineTo(left+width,outside);c.closePath();c.fillStyle=opacity;c.fill();
+      }
+      const point=(x,d)=>[x,edge(x)+dir*d];
+      for(let x=left;x<left+width;x+=40){
+        stroke([...point(x,1),...point(x+20,9),...point(x+40,1)],'#10293d2e',1.6);
+        stroke([...point(x,9),...point(x+20,9),...point(x+40,9)],'#10293d35',2.15);
+        if((x-left)%160===0)stroke([...point(x,1),...point(x+3,9)],'#132b3c32',3.2);
+      }
     }
+    roof(north,1);roof(south,-1);
     box(left,rail,width,8,gradient(0,rail,0,rail+8,'#03131c72','#00122400'));
     // Keep chalk legible in shade, with the same painted width everywhere.
     matchMarkings();
@@ -642,4 +662,98 @@ window.drawStadium.corners=function corners(c,t){
     }
   }
   c.restore();
+};
+
+// The animated cast shadows fade where the same roof covers the pitch.
+window.drawStadium.roof={
+  north:x=>116+.00031*(x-605)**2-.066*(x-605),
+  south:x=>610-.00032*(x-465)**2+.027*(x-465),
+  shade({x,y}){
+    const d=Math.max(this.north(x)-y,y-this.south(x));
+    return Math.max(0,Math.min(1,.5+d/9));
+  }
+};
+
+// Flags and scarves sit over the cached seats, under the goal and players.
+// All movement follows presentation time so a replay can seek either way.
+window.drawStadium.supporters=function supporters(c,pt,height,time,winner,age){
+  const g=window.PitchScale,rail=g.top-g.unit*5,front=g.right+7*g.unit+15;
+  const home=['#0963ce','#f4f2ea','#e33346'],away=['#ff7828','#182f58','#ffe19d'];
+  const sin=Math.sin;
+  function cloth(x,y,team,dir,scale,phase){
+    const q=pt({x,y}),k=q.k*scale;
+    if(q.y<0||q.y>height+45*k||q.x<-42*k||q.x>1000+42*k)return;
+    const cheer=team===winner?Math.min(1,Math.max(0,(age-.1)*3)):0;
+    const t=time*(2.1+.33*sin(phase))+phase;
+    const swing=4*sin(t)+(cheer*5)*sin(t*2);
+    const tip=6+swing,top=-26+Math.abs(swing)*.36-cheer*4;
+    const palette=team?away:home;
+    c.save();c.translate(q.x,q.y);c.scale(k*dir,k);
+    c.beginPath();c.moveTo(0,1);c.lineTo(tip,top);
+    c.strokeStyle='#10233a';c.lineWidth=1.8;c.stroke();
+    c.strokeStyle='#b8c4cf';c.lineWidth=.85;c.stroke();
+    // The hoist follows the pole. A wave travels out to the free edge.
+    const folds=[];
+    for(let j=0;j<=5;j++)folds.push(sin(t*1.78-j*1.1));
+    function edge(j,v,start=false){
+      const u=j/5,w=folds[j],x=tip*(1-v*14/-top)+u*(21+1.6*w);
+      const y=top+v*14+u*(1.3+3.1*w)+1.4*sin(u*Math.PI);
+      if(start)c.moveTo(x,y);else c.lineTo(x,y);
+    }
+    function band(v,bottom,color,slope=0){
+      c.beginPath();
+      for(let j=0;j<=5;j++)edge(j,v-j*slope,j===0);
+      for(let j=5;j>=0;j--)edge(j,bottom-j*slope);
+      c.closePath();c.fillStyle=color;c.fill();
+    }
+    band(0,1,palette[0]);
+    band(.54,.8,palette[1],.07);
+    band(.8,.94,palette[2],.07);
+    // A rolling shadow moves along the fabric with the folds.
+    for(let j=0;j<5;j++){
+      c.beginPath();edge(j,0,true);edge(j+1,0);edge(j+1,1);edge(j,1);
+      c.closePath();c.fillStyle='#071839';c.globalAlpha=.13+.13*folds[j];c.fill();
+    }
+    c.restore();
+  }
+  // On a goal or the final whistle an uneven wave of raised scarves
+  // travels along the supporting end. Keep the crowd out of the run-off.
+  if(winner!=null&&age>.14){
+    const side=winner?1:-1;
+    c.save();
+    for(let row=0;row<3;row++){
+      const x=500+side*(front-500+6+row*16.65);
+      for(let j=0;j<55;j++){
+        const y=rail+20+j*10.4+(row%2)*4.6;
+        if((y-rail)%124.2<17)continue;
+        const q=pt({x,y}),k=q.k;
+        if(q.x<-7*k||q.x>1000+7*k||q.y<0||q.y>height+12*k)continue;
+        const lift=Math.min(1,(age-.14-.22*row-Math.abs(j-28)*.018)*3.2);
+        if(lift<=0)continue;
+        const dx=sin(time*4+j*.43+row)*1.2,dy=lift*(6+sin(time*6+j*.17));
+        c.save();c.translate(q.x,q.y);c.scale(k,k);c.globalAlpha=lift;
+        c.beginPath();
+        for(const d of [-1,1]){
+          c.moveTo(d*1.8,0);c.lineTo(dx+d*3.6,-dy);
+        }
+        c.strokeStyle=winner?'#bd612c':'#2766ae';c.lineWidth=1.12;c.stroke();
+        c.fillStyle=winner?'#ff8f44':'#3c92ec';c.fillRect(dx-5,-dy-2,10,2.2);
+        c.fillStyle='#e0e7dc';c.fillRect(dx-3.8,-dy-2,1.6,2.2);c.fillRect(dx+2.2,-dy-2,1.6,2.2);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+  // Home and visiting supporters have separate ends and colours.
+  for(const team of [0,1]){
+    const side=team?1:-1;
+    for(const [i,off] of [-268,-204,-121,-57,9,87,119,211,268].entries()){
+      const depth=i%3===1?33:6;
+      cloth(500+side*(front+depth-500),g.mid+off+team*9,team,side,
+        i%3===2?1.19:.83,5*i+team);
+    }
+  }
+  if(pt({x:500,y:rail}).y<=0)return;
+  for(const [i,x] of [42,85,226,313,411,466,592,681,739,806,938].entries())
+    cloth(x,rail-22-(i*19)%29,x>775?1:0,i%3===0?-1:1,i%3===1?1.09:.82,i*2.23);
 };
