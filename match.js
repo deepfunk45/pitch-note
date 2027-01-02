@@ -107,7 +107,10 @@ window.Match=(()=>{
       }
       terraces={bed,tape};
     }catch{ /* Built-in ambience also works offline and on older decoders. */ }
-    finally{loadingTerraces=false}
+    finally{
+      loadingTerraces=false;
+      if(!terraces)prepareCrowd();
+    }
   }
   function crowdBand(data,start,end,k,amp,lift,decay){
     let low=0,band=0;
@@ -217,10 +220,26 @@ window.Match=(()=>{
     }
     return murmur=buffer;
   }
+  function stereo(out,value=0){
+    if(!audio.createStereoPanner)return;
+    try{
+      const node=audio.createStereoPanner();
+      node.pan.value=value;node.connect(out);
+      return node;
+    }catch{ /* Mono playback is still available. */ }
+  }
+  function quietRise(a,now){
+    const rise=a.rise;
+    if(!rise)return;
+    a.rise=null;
+    rise.gain.gain.cancelScheduledValues?.(now);
+    rise.gain.gain.setTargetAtTime(0,now,.006);
+    rise.source.stop(now+.04);
+  }
   function quietStand(){
     if(!stands)return;
     const {gain,effects,reflection,source,outgoing}=stands,now=audio.currentTime;
-    stands=null;
+    quietRise(stands,now);stands=null;
     if(outgoing){
       outgoing.gain.gain.setTargetAtTime(0,now,.006);
       outgoing.source.stop(now+.04);
@@ -247,16 +266,19 @@ window.Match=(()=>{
   function openStand(now,previous){
     const source=audio.createBufferSource(),gain=audio.createGain();
     const effects=previous?.effects||audio.createGain();
+    const device=window.navigator;
+    const light=device?.hardwareConcurrency<=4||device?.deviceMemory<=3||device?.connection?.saveData;
+    const pan=light?null:stereo(audio.destination);
     source.buffer=terraces?.bed||prepareStand();
     source.loop=true;source.loopEnd=source.buffer.duration-(terraces?0:.25);
     gain.gain.value=0;
-    source.connect(gain);gain.connect(audio.destination);
+    source.connect(gain);gain.connect(pan||audio.destination);
     if(!previous)effects.connect(audio.destination);
     const reflection=previous?previous.reflection:wallReflection(effects);
-    const layer={...previous,source,gain,effects,reflection,natural:!!terraces,next:0,target:0,
+    const layer={...previous,source,gain,pan,effects,reflection,light,natural:!!terraces,next:0,target:0,lean:0,
       peak:previous?.peak||0,until:previous?.until||0,lastTap:previous?.lastTap??now};
     source.onended=()=>{
-      source.disconnect();gain.disconnect();
+      source.disconnect();gain.disconnect();pan?.disconnect();
       if(!layer.replaced){effects.disconnect();reflection?.disconnect()}
       if(stands?.source===source)stands=null;
     };
@@ -275,6 +297,62 @@ window.Match=(()=>{
   const reactions={shot:.13,save:.18,parry:.21,block:.14,post:.24,bar:.24,goal:.27,against:.16};
   const unitRange=x=>Math.min(1,Math.max(0,x));
   const pitchUnit=s=>s.eleven?(window.PitchScale?.unit||830/105):35;
+  let lastMesh;
+  // The microphone nearest the play picks up boot studs between touches.
+  // Strides and bounces come from the simulation, never the audio clock.
+  function fieldSounds(rec,s,a,now){
+    if(s.phase==='goal'){
+      const n=s.net,w=n?.waves;
+      if(w&&lastMesh!==n){
+        for(let i=3;i<16;i+=4)if(w[i]>0&&w[i-1]<.26){
+          lastMesh=n;ping(rec,'mesh',s);break;
+        }
+      }
+      return;
+    }
+    const f=s.flight,p=s.user,c=s.ballControl;
+    const leg=p&&Math.floor((p.step||0)/Math.PI+.5);
+    if(s.events.includes('deflect'))ping(rec,'deflect',s);
+    if(s.phase==='play'&&!s.events.length){
+      if(c&&p&&p===s.owner&&p===c.player&&!c.trapping&&c===a.control&&c.step!==a.step&&
+        p.speed>.2&&now-a.lastTap>.17){
+        ping(rec,'tap',s);a.lastTap=now;
+      }else if(f&&f===a.flight&&f.bounces>a.bounces&&now-a.lastTap>.1){
+        ping(rec,'bounce',s);a.lastTap=now;
+      }else if(!a.light&&p&&p===a.runner&&leg!==a.leg&&p.speed>.54&&now-a.lastTap>.21&&
+        Math.hypot(p.x-s.ball.x,p.y-s.ball.y)<pitchUnit(s)*5.5){
+        ping(rec,'grass',s);a.lastTap=now;
+      }
+    }
+    a.control=c;a.step=c?.step;a.runner=p;a.leg=leg;a.flight=f;a.bounces=f?.bounces||0;
+  }
+  // One short reaction from behind the threatened goal. A rebound can
+  // lift the same bank again. The goal and final calls take precedence.
+  function crowdRise(a,s,evt,now){
+    if(!a.natural||a.light||crowd)return;
+    try{
+      if(a.rise&&now-a.rise.at>.87)quietRise(a,now);
+      const shot=evt==='shot',frame=evt==='post'||evt==='bar';
+      if(!a.rise){
+        const source=audio.createBufferSource(),gain=audio.createGain();
+        const side=(s.ball.x-500)/415;
+        const pan=stereo(audio.destination,.34*side);
+        source.buffer=terraces.tape;
+        source.playbackRate.value=shot?.84:.91;
+        gain.gain.value=0;source.connect(gain);gain.connect(pan||audio.destination);
+        source.onended=()=>{
+          source.disconnect();gain.disconnect();pan?.disconnect();
+          if(a.rise?.source===source)a.rise=null;
+        };
+        source.start(now+.055,10.94+.71*Math.random(),2.1);
+        a.rise={source,gain,at:now};
+      }
+      const env=a.rise.gain.gain;
+      env.cancelScheduledValues?.(now);
+      env.setTargetAtTime(shot?.063:frame?.169:.128,now+.065,.078);
+      env.setTargetAtTime(0,now+(shot?.22:.34),.183);
+    }catch{ /* The looping crowd continues without the extra reaction. */ }
+  }
   function liveCrowd(rec,s){
     if(noStand||!rec.sound||!audio||audio.state!=='running'||s.drill||s.phase==='half'||s.phase==='end'){
       quietStand();return;
@@ -283,33 +361,33 @@ window.Match=(()=>{
       const now=audio.currentTime;
       if(!stands||terraces&&!stands.natural)stands=openStand(now,stands);
       const a=stands;
-      // Use actual changes of the dribbler's striking foot. A sprint can
-      // carry the ball for several strides without another contact.
-      const c=s.ballControl,p=s.owner;
-      if(c&&p&&p===s.user&&p===c.player&&!c.trapping&&c===a.control&&c.step!==a.step&&
-        p.speed>.2&&now-a.lastTap>.17&&!s.events.length){
-        ping(rec,'tap',s);a.lastTap=now;
-      }
-      a.control=c;a.step=c?.step;
+      fieldSounds(rec,s,a,now);
       if(now<a.next&&!s.events.length)return;
       a.next=now+.12;
       if(now>=a.until)a.peak=0;
       // A parry, post and goal can all happen on a single animation frame.
       // Let only the largest reaction through, without stacking voices.
+      let cue;
       for(const evt of s.events){
         let level=reactions[evt==='goal'&&s.scorer?'against':evt];
         if(!level)continue;
         const stop=evt==='save'||evt==='parry';
         if(stop||evt==='shot')level+=.021*unitRange(((s.lastShotKmh||60)-60)/48);
-        if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:stop ? .49:.34)}
+        if(level>=a.peak){a.peak=level;a.until=now+(evt==='goal' ? .86:stop ? .49:.34);cue=evt}
       }
+      if(s.phase==='goal'||cue==='goal')quietRise(a,now);
+      else if(cue)crowdRise(a,s,cue,now);
       const distance=(s.possession?s.ball.x-85:915-s.ball.x)+.55*Math.abs(s.ball.y-344);
       const threat=s.phase==='play'?unitRange(1-distance/280):0;
       // A line-breaking pass into the box lifts the same bed as the
       // attack. Backward passes and harmless circulation let it settle.
       const vx=s.flight?.vx??s.owner?.vx??0;
       const rush=unitRange((s.possession?-vx:vx)/(13*pitchUnit(s)));
-      const target=Math.max(a.peak,.048+(.065+.014*rush)*threat);
+      const target=Math.max(a.peak,.052+(.066+.013*rush)*threat);
+      const lean=(s.ball.x-500)/415*(.052+.111*threat);
+      if(Math.abs(lean-a.lean)>.022){
+        a.pan?.pan.setTargetAtTime?.(lean,now,.31);a.lean=lean;
+      }
       if(Math.abs(target-(a.target||0))<.002)return;
       const rise=target>a.target;
       a.target=target;
@@ -328,6 +406,7 @@ window.Match=(()=>{
     activeEffects.delete(voice);
     const now=audio.currentTime;
     voice.bus.gain.setTargetAtTime(0,now,.003);
+    if(!voice.parts.size){voice.bus.disconnect();voice.pan?.disconnect()}
     for(const source of voice.parts){
       try{source.stop(now+.016)}catch{source.disconnect()}
     }
@@ -346,13 +425,13 @@ window.Match=(()=>{
       return p||b;
     }
     if(kind==='save'||kind==='receive'||kind==='tap')return s.owner?.contact||s.owner||b;
-    if(kind==='parry'||kind==='block')return s.lastTouch||b;
-    if(kind==='tackle')return s.user||b;
+    if(kind==='parry'||kind==='block'||kind==='deflect')return s.lastTouch||b;
+    if(kind==='tackle'||kind==='grass')return s.user||b;
     return b;
   }
   function openEffect(s,kind,now){
     const group=kind==='bar'||kind==='post'?'frame':
-      kind==='save'||kind==='block'||kind==='parry'?'stop':kind;
+      kind==='save'||kind==='block'||kind==='parry'||kind==='deflect'?'stop':kind;
     for(const v of activeEffects){
       if(v.until<=now)activeEffects.delete(v);
       // A frame may contain several physics substeps at the same
@@ -367,44 +446,125 @@ window.Match=(()=>{
       const near=unitRange(.5+((point.y??344)-344)/550);
       // The far touchline is quieter and loses more of the boot's
       // high frequencies. Keep both speakers audible at the posts.
-      level=.73+.34*near;air=.77+.39*near;
-      if(audio.createStereoPanner){
-        try{
-          pan=audio.createStereoPanner();
-          pan.pan.value=Math.max(-.4,Math.min(.4,((point.x??500)-500)*(.00073+.0004*near)));
-          pan.connect(out);out=pan;
-        }catch{pan=null}
-      }
+      level=.68+.43*near;air=.68+.52*near;
+      pan=stereo(out,Math.max(-.52,Math.min(.52,((point.x??500)-500)*(.00097+.00043*near))));
+      if(pan)out=pan;
     }
-    bus.gain.value=level/(1+.09*activeEffects.size);
+    // Impacts found in the same physics frame can have coincident
+    // transients. Share headroom across the whole cluster, not just
+    // the last contact. Solitary kicks keep their full dynamics.
+    let voices=1;
+    for(const v of activeEffects)if(now-v.at<.016)voices++;
+    const trim=1/Math.sqrt(voices);
+    if(voices>1)for(const v of activeEffects)if(now-v.at<.016){
+      if(v.at===now)v.bus.gain.value=v.level*trim;
+      else v.bus.gain.setTargetAtTime(v.level*trim,now,.001);
+    }
+    level/=1+.09*(activeEffects.size+1-voices);
+    bus.gain.value=level*trim;
     bus.connect(out);
-    const voice={group,at:now,until:now,parts:new Set(),bus,pan,air};
+    const voice={group,at:now,until:now,parts:new Set(),bus,pan,air,level};
     activeEffects.add(voice);
     return voice;
   }
-  // Short synthesized impacts. Create the audio context only after a gesture.
-  let noise;
+  // Render the short impacts into one mono buffer. Each burst is in
+  // milliseconds (start, decay, level), each resonance in Hz, ms, level.
+  // The live player adds the low shell note, air loss and field position.
+  let materials;
+  function impactBank(){
+    if(materials)return materials;
+    const rate=22050,clips={};
+    let seed=173,offset=0;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const samples=ms=>Math.round(ms*rate/1000);
+    const buffer=audio.createBuffer(1,Math.round(rate*3.4),rate),data=buffer.getChannelData(0);
+    function make(name,ms,bursts,rings=[]){
+      const n=samples(ms),a=data.subarray(offset,offset+n);
+      for(const [start,decay,amp] of bursts){
+        const k=Math.exp(-1000/(rate*decay));
+        let g=amp;
+        for(let i=samples(start);i<n&&g>.001;i++,g*=k)a[i]+=g*(2*random()-1);
+      }
+      for(const [hz,decay,amp] of rings){
+        const k=Math.exp(-1000/(rate*decay)),w=2*Math.PI*hz/rate;
+        const c=2*k*Math.cos(w),d=k*k;
+        let x=amp*Math.sin(w),y=0;
+        for(let i=0;i<n;i++){
+          a[i]+=x;
+          const z=c*x-d*y;
+          y=x;x=z;
+        }
+      }
+      // Diffuse early returns from the turf and hoardings, before
+      // the much later shared reflection from the opposite stand.
+      for(const [t,g] of [[17,.139],[28,-.106],[39,.087],[49,.058],[78,-.041]]){
+        const d=samples(t);
+        for(let i=Math.min(n,d+samples(47))-1;i>=d;i--)a[i]+=g*a[i-d];
+      }
+      let peak=.001;
+      for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(a[i]));
+      for(let i=0;i<n;i++)a[i]*=.92/peak;
+      clips[name]={at:offset/rate,time:n/rate};
+      offset+=n+32;
+    }
+    // Boot leather, cushioned touch, forehead, gloves and the goal frame.
+    make('boot',150,[[0,2,.7],[1.6,8,1],[7,12,.34],[27,16,.24],[52,13,.13]],
+      [[278,25,.57],[509,18,.46],[1184,9,.35],[2043,5,.18]]);
+    make('instep',165,[[0,3,.85],[1,5,1.3],[4,8,.76],[19,11,.26],[37,16,.22],[63,13,.13]],
+      [[334,22,.62],[611,14,.43],[1370,12,.38],[2850,5,.23]]);
+    make('trap',130,[[0,10,.43],[4,15,.56],[30,18,.26],[51,8,.12]],
+      [[267,18,.56],[431,12,.35],[817,9,.28]]);
+    make('head',115,[[0,6,.8],[2,13,.56]],[[227,17,.82],[375,13,.44],[721,9,.27]]);
+    make('glove',180,[[0,9,.8],[4,17,.43],[33,11,.8],[59,18,.37],[76,11,.17]],
+      [[250,16,.62],[455,11,.47],[822,7,.36]]);
+    make('punch',160,[[0,3,.93],[1,8,1.1],[12,6,.76],[26,9,.88],[51,12,.36]],
+      [[303,14,.4],[655,9,.39],[1300,8,.35],[2464,6,.26]]);
+    make('metal',420,[[0,3,1.4],[3,12,.56],[17,7,.21],[38,5,.23]],
+      [[298,40,.34],[732,38,.29],[1095,57,.21],[1541,76,.25],
+       [1753,67,.13],[2211,46,.18],[2731,31,.29],[3704,16,.18]]);
+    // A succession of contacts in the grass or along a net panel.
+    const ticks=(count,length,decay,spring=false)=>Array.from({length:count},(_,i)=>{
+      const f=(i+random())/count;
+      const time=spring?f*(.52+.48*f):f*f;
+      return [time*length,decay*(.45+random()),(.18+.82*random())*(1-.75*f)];
+    });
+    make('turf',180,[[1,36,.23],...ticks(19,135,3)],[[176,22,.27],[311,18,.17]]);
+    make('net',408,[[0,13,.42],[15,78,.24],[84,18,.35],[147,17,.21],...ticks(64,316,5,true)],
+      [[206,34,.46],[325,26,.23],[514,13,.17],[847,17,.19]]);
+    // Leave the final 1.2 seconds of the same buffer for training cues.
+    for(let i=offset;i<data.length;i++)data[i]=random()*2-1;
+    return materials={buffer,clips};
+  }
   function ping(rec,what,s){
     if(!rec.sound||!audio||audio.state!=='running')return;
     // The queued kick itself is the first touch of a one-touch pass.
     if(what==='receive'&&(s?.flight?.kind==='pass'||s?.flight?.kind==='shot'))return;
     if(Object.hasOwn(whistles,what)){whistle(rec,whistles[what]);return}
+    if(s&&!s.drill&&(what==='goal'||what==='against')){
+      // XI has a separate mesh impulse, often several frames after the
+      // goal. The compact pitch instead has an immediate damped rebound.
+      if(!s.eleven||!s.net)ping(rec,'mesh',s);
+      const late=s.half===2&&s.clock>=s.seconds*2;
+      applause(rec,what==='goal' ? .22:.105,true,late?s.score:null);
+      return;
+    }
     const now=audio.currentTime;
     let voice;
     try{
       voice=openEffect(s,what,now);
-      if(voice)playEffect(rec,what,s,voice);
+      if(voice)playEffect(what,s,voice);
     }catch{
       // An interrupted audio device must not stop a match frame.
       if(voice)releaseEffect(voice);
     }
   }
-  function playEffect(rec,what,s,voice){
+  function playEffect(what,s,voice){
     const now=voice.at;
-    function sound(source,level,delay,length,attack=.006,part=source){
+    function sound(source,level,delay,length,attack=.006,part=source,sampled=false){
       const env=audio.createGain(),start=now+delay;
       env.gain.setValueAtTime(.0001,start);
       env.gain.linearRampToValueAtTime(level,start+attack);
+      if(sampled)env.gain.setValueAtTime(level,start+length-.008);
       env.gain.exponentialRampToValueAtTime(.0001,start+length);
       source.connect(env);env.connect(voice.bus);
       voice.until=Math.max(voice.until,start+length);
@@ -430,16 +590,23 @@ window.Match=(()=>{
       osc.start(start);osc.stop(start+length);
     }
     function rustle(hz,level,length,attack=.004){
-      if(!noise||noise.sampleRate!==audio.sampleRate){
-        noise=audio.createBuffer(1,Math.ceil(audio.sampleRate*1.2),audio.sampleRate);
-        const data=noise.getChannelData(0);
-        for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
-      }
       const src=audio.createBufferSource(),eq=audio.createBiquadFilter();
-      src.buffer=noise;eq.type='bandpass';eq.frequency.value=hz*voice.air;eq.Q.value=.82;
+      src.buffer=impactBank().buffer;eq.type='bandpass';eq.frequency.value=hz*voice.air;eq.Q.value=.82;
       src.connect(eq);
       const start=sound(eq,level,0,length,attack,src);
-      src.start(start,Math.random()*(1.2-length));src.stop(start+length);
+      src.start(start,src.buffer.duration-1.2+Math.random()*(1.2-length));src.stop(start+length);
+    }
+    function contact(name,hz,level,delay=0,rate=1){
+      const bank=impactBank(),clip=bank.clips[name];
+      const src=audio.createBufferSource(),eq=audio.createBiquadFilter();
+      src.buffer=bank.buffer;
+      const speed=src.playbackRate?rate*(.962+.076*Math.random()):1;
+      if(src.playbackRate)src.playbackRate.value=speed;
+      eq.type='lowpass';eq.frequency.value=hz*voice.air;eq.Q.value=.2;
+      src.connect(eq);
+      const time=clip.time/speed;
+      const start=sound(eq,level,delay,time,name==='net'?.008:.0008,src,true);
+      src.start(start,clip.at);src.stop(start+time);
     }
     if(s){
       // Low shell resonance, a filtered burst at the point of contact,
@@ -451,50 +618,65 @@ window.Match=(()=>{
         const force=.69+.35*speed;
         // A catch absorbs the shell's ring. The second attack of a
         // clearance sits just behind the impact on the gloves.
-        pitch((caught?128:punch?218:161)*tint,caught?79:86,(caught?.13:.19)*force,caught?.105:.16,0,.003);
-        rustle(caught?620:punch?1840:1010,(caught?.24:.31)*force,caught?.19:.098,caught?.009:.002);
-        if(punch)pitch(429*tint,170,.089*force,.092,.011,.002);
+        pitch((caught?108:punch?169:142)*tint,caught?86:117,(caught?.128:punch?.112:.16)*force,caught?.114:.14,0,.002);
+        contact(caught?'glove':punch?'punch':'boot',caught?2200:punch?5680:2870,(caught?.32:.4)*force);
+        if(punch)pitch(412*tint,301,.052*force,.072,.023,.002);
         return;
       }
-      if(what==='tackle'){rustle(720*tint,.21,.26,.018);return}
-      if(what==='bar'){
-        pitch(614,603,.098,.51);pitch(1262,1240,.042,.33);rustle(2150,.16,.064);
+      if(what==='deflect'){
+        const high=s.ball.z>pitchUnit(s)*1.06;
+        pitch((high?116:143)*tint,98,.098,.125,0,.003);
+        contact(high?'head':'trap',high?1310:2240,.198);return;
+      }
+      if(what==='tackle'){
+        contact('turf',3850,.18,0,.71);contact('turf',1720,.092,.076,.94);return;
+      }
+      if(what==='grass'){contact('turf',2940,.05+.043*unitRange(s.user?.speed||0));return}
+      if(what==='bounce'){
+        const hard=unitRange(Math.abs(s.flight?.vz||0)/(3.8*pitchUnit(s)));
+        pitch(112*tint,92,.026+.064*hard,.114,0,.002);
+        contact('turf',1350,.065+.075*hard,0,1.28);return;
+      }
+      if(what==='mesh'){
+        const w=s.net?.waves,impact=w?Math.max(w[3],w[7],w[11],w[15]):0;
+        const force=w?.6+.4*unitRange(impact/13):.52+.48*speed;
+        contact('net',3620,.218*force,s.eleven?0:.033);return;
+      }
+      if(what==='bar'||what==='post'){
+        const high=what==='post',force=.78+.24*speed;
+        pitch(high?537:399,high?531:395,.053*force,high?.47:.59,0,.001);
+        pitch(high?1157:812,high?1155:810,.026*force,.38,0,.001);
+        contact('metal',7040,.365*force,0,high?1:.81);
         return;
       }
       if(what==='receive'||what==='tap'){
         const c=s.ballControl,tap=what==='tap';
         const absorbed=Math.hypot(c?.tx||0,c?.ty||0,c?.tz||0)/pitchUnit(s);
         const force=tap?.12+.095*unitRange(s.owner?.speed||0):.27+.13*unitRange(absorbed/2.6);
-        pitch((tap?162:146)*tint,81,.25*force,tap?.09:.124,0,.003);
-        rustle((tap?970:710)*tint,.29*force,tap?.054:.094);
+        pitch((tap?144:124)*tint,96,.21*force,tap?.081:.121,0,.003);
+        contact('trap',(tap?2290:1620)*tint,.37*force,0,tap?1.28:1);
         return;
       }
       if(what==='pass'||what==='shot'){
         const f=s.flight,a=f?.from?.strike,shot=what==='shot';
-        if(f?.restart==='throwIn'){rustle(610,.105,.18);return}
+        if(f?.restart==='throwIn'){contact('turf',1280,.125,0,.78);return}
         const pace=Math.hypot(f?.vx||0,f?.vy||0,f?.vz||0)/pitchUnit(s);
         const effort=unitRange(a?.power??.62);
         const hard=shot?unitRange(((s.lastShotKmh||pace*3.6||90)-40)/69):unitRange(((pace||16)-6)/16);
         const force=shot?.53+.39*hard+.08*effort:.35+.31*hard+.16*effort;
         if(a?.height>1.22){
-          pitch(141*tint,84,.194*force,.136,0,.005);
-          rustle(585*tint,.27*force,.13,.007);
+          pitch(123*tint,97,.164*force,.133,0,.004);
+          contact('head',1340*tint,.31*force);
           return;
         }
         const chip=f?.loft||a?.kind==='loft',through=f?.through||a?.kind==='through';
         const volley=!chip&&a?.height>.33;
-        const snap=volley?2130:chip?865:through?1770:shot?1530:1070;
-        const shell=volley?222:chip?138:through?187:shot?181:154;
-        pitch((shell+42*hard)*tint,chip?87:shot?99:94,.252*force,chip?.19:shot?.21:.15,0,chip?.006:.003);
-        rustle(snap*tint,(volley?.36:.31)*force,chip?.131:through?.066:.084,chip?.009:.002);
+        const snap=volley?5790:chip?2140:through?4520:shot?4910:2760;
+        const shell=volley?178:chip?117:through?152:shot?148:134;
+        pitch((shell+21*hard)*tint,chip?93:shot?114:108,.19*force,chip?.178:shot?.221:.16,0,chip?.004:.002);
+        contact(shot||through||volley?'instep':'boot',snap*tint,(volley?.485:.422)*force,0,chip?.87:1);
         if(shot||through||volley)
-          pitch((through?438:volley?472:371)*tint,184,.087*force,.079,.004,.002);
-        return;
-      }
-      if(!s.drill&&(what==='goal'||what==='against')){
-        rustle(780,.15,.43,.04);
-        const late=s.half===2&&s.clock>=s.seconds*2;
-        applause(rec,what==='goal' ? .22:.105,true,late?s.score:null);
+          pitch((through?387:volley?436:338)*tint,278,.056*force,.083,.003,.001);
         return;
       }
     }
@@ -518,8 +700,13 @@ window.Match=(()=>{
       if(!Audio)return false;
       audio=audio||new Audio();
       if(audio.state==='suspended')audio.resume().catch(()=>{});
-      // Build the stadium cue once, before play, not on the final frame.
-      if(inMatch){noStand=false;prepareWhistle();loadTerraces();if(!terraces)prepareCrowd()}
+      if(inMatch){
+        noStand=false;prepareWhistle();loadTerraces();
+        // Warm the boot and glove sounds while the local recording
+        // loads. Only synthesize applause when that recording is absent.
+        if(loadingTerraces)impactBank();
+        else if(!terraces)prepareCrowd();
+      }
       return true;
     }catch{return false}
   }

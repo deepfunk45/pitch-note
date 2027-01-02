@@ -620,7 +620,7 @@ window.Broadcast=(()=>{
       if(!r.width||!r.height)continue;
       if(!immersive&&(r.left+r.width<=box.left||r.top+r.height<=box.top||
         r.left>=box.left+box.width||r.top>=box.top+box.height))continue;
-      panels.push({x:W/2+(r.left-box.left+(r.width-box.width)/2)/k,
+      panels.push({panel,x:W/2+(r.left-box.left+(r.width-box.width)/2)/k,
         y:height/2+(r.top-box.top+(r.height-box.height)/2)/k,w:r.width/k,h:r.height/k});
     }
     return panels;
@@ -956,6 +956,7 @@ window.Broadcast=(()=>{
     const director=makeLens(full,kid,fixed,canvas),lens=Object.create(director);
     const officials=full&&window.MatchOfficials?.create();
     let crew;
+    const hud=full&&window.LiveHUD?.create();
     let spatial=false,world,failed=false,reduced,finish,dirty=true,mode;
     const pt=p=>spatial?world.camera.point(p):director.point(p);
     pt.atHeight=(p,h)=>spatial?world.camera.point(p,h):null;
@@ -1158,6 +1159,11 @@ window.Broadcast=(()=>{
       }
     }
     function players(s,t,focus,show,pose,next){
+      if(hud){
+        if(immersive&&s.eleven&&!s.replay){
+          if(hud.protect(s,t,pt,panels))panels=panelBounds(canvas,lens.height,true);
+        }else hud.reset();
+      }
       if(s.eleven&&(t>=nextSize||!t)){
         const w=Math.min(canvas.clientWidth||W,(canvas.clientHeight||H)*W/lens.height);
         size=clamp(Math.round(11300/w),kid?19:18,30);

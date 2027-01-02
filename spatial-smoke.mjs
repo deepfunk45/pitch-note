@@ -80,6 +80,7 @@ async function exercise(name,width,height,kid=false,noGPU=false){
         return Math.max(...errors);
       });
       assert(err<.002,'3D touch unprojection '+err);
+      if(await p.locator('.show-tools').isVisible())await click('.show-tools');
       await click('[data-view]');
       await p.waitForSelector('[data-xi-view=wide]');
       await shot('wide');

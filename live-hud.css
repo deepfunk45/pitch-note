@@ -1,0 +1,221 @@
+/* Live score, player and possession. Keep the original DOM order,
+   focus targets and announcements in both desktop and touch layouts. */
+.air-portrait{display:none}
+.on-air .five-score span{position:relative}
+.on-air .five-score span:after{
+  content:"";position:absolute;inset:auto 0 0;height:3px;transform:scaleX(0);
+  background-color:#75ffe1;transform-origin:right center
+}
+.on-air .five-score span:last-child:after{transform-origin:left center;background-color:#ffce77}
+.on-air .five-score[data-side=home] span:first-child:after,
+.on-air .five-score[data-side=away] span:last-child:after{transform:scaleX(1)}
+.on-air .five-clock b{letter-spacing:-.04em}
+.on-air .five-radar [data-camera]{fill:#96cfff1c;stroke:#cae1fff2;stroke-width:5}
+.on-air .five-radar [data-player]{stroke-width:5px}
+.on-air .five-radar [data-ball]{stroke-width:8px}
+.on-air .five-radar [data-pass-lane]{stroke:#82fff0;stroke-width:11}
+.on-air .five-radar [data-user]{stroke:#fff36b}
+@media(orientation:landscape){
+  body.match-focus .xi-match.pitch-expanded.on-air{
+    --edge:clamp(8px,1.95dvh,20px);
+    --tool:clamp(39px,6dvh,46px);
+    --banner:clamp(32px,5.7dvh,46px);
+    --header:calc(var(--top) + var(--tool) + 6px);
+    --glass:#04162bee;--cyan:#66ffdb
+  }
+  .match-focus .xi-match.pitch-expanded.on-air :is(.five-score,.five-clock){
+    height:var(--banner);box-shadow:0 2px 8px #0310233d;align-self:flex-start;overflow:hidden
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-score{border-radius:5px 0 0 5px;background:#061831}
+  .match-focus .xi-match.pitch-expanded.on-air .five-score b{
+    display:grid;place-items:center;height:100%;padding-inline:clamp(8px,.8vw,15px);font-weight:900;
+    font-size:clamp(17px,1.62vw,24px);background:#fcfdff;color:#041631;letter-spacing:-.005em
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-score span{
+    box-shadow:none;height:100%;gap:6px;font-size:clamp(12px,1.45vw,16px);padding-inline:clamp(7px,1vw,16px);
+    background:linear-gradient(112deg,#0d47ba,#173579)
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-score span:last-child{
+    background:linear-gradient(112deg,#7e2e1c,#ba4510)
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-score .five-badge{display:block;width:clamp(16px,1.6vw,23px);height:auto}
+  .match-focus .xi-match.pitch-expanded.on-air .five-clock{
+    border-radius:0 5px 5px 0;gap:clamp(5px,.6vw,11px);color:#b1c9e6;
+    font-size:clamp(11px,1.28vw,14px);padding-inline:clamp(7px,1.1vw,18px);background:var(--glass)
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-clock b{color:#fff;font-weight:800;font-size:clamp(16px,1.6vw,23px)}
+  .match-focus .xi-match.pitch-expanded.on-air .five-clock b.added{color:#ffdb7a}
+  .match-focus .xi-match.pitch-expanded.on-air .five-tools{gap:5px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-tools button{
+    background:var(--glass);box-shadow:0 2px 6px #00102424;color:#fff;font-weight:700;border:1px solid #c4edf65e
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-tools button[data-pause]{background:#112d50ed}
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip){
+    --portrait:43px;
+    display:grid;align-items:center;grid-template-columns:var(--portrait) auto 1fr auto;
+    grid-template-rows:auto auto;gap:1px 10px;
+    padding:6px 10px 6px 0;font-size:clamp(13px,1.07vw,16px);
+    background:var(--glass);border-left:3px solid #64fadb;border-radius:5px;
+    box-shadow:0 3px 12px #01162a47;line-height:1.5;
+    min-width:0;width:max-content;max-width:min(51vw,490px)
+  }
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .five-strip.air-away:not(.goal-strip){left:auto;right:var(--right)}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) .air-portrait{
+    display:block;align-self:stretch;grid-area:1/1/3/2;position:relative;
+    background:linear-gradient(125deg,#194993,#18305a);margin-block:-6px;overflow:hidden
+  }
+  .air-portrait svg{position:absolute;bottom:0;left:0;width:100%;height:auto}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip)>strong{
+    grid-area:1/2;color:white;letter-spacing:.02em;font-weight:800
+  }
+  .on-air.pitch-expanded .five-strip>strong:before{content:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-active{grid-area:1/3;justify-self:start}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip)>span{grid-area:2/2;justify-self:start;color:#d9ebff}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-cue{grid-area:2/3;color:#bad2f1}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-cue.xi-range{color:#fff}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip [data-cue=outlet]{color:var(--cyan)}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip [data-cue=finish],
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip [data-cue=next]{color:#ffeb62}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip [data-cue=long],
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-range[data-zone=long]{color:#ffcf8b}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-range[data-zone=near]{color:#83ffdf}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) [data-board]{
+    grid-area:1/4/3/5;background:#204266;border-color:#497397;padding:5px 9px;color:white;min-height:var(--tool)
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .five-radar{
+    width:clamp(104px,min(16.8vw,29dvh),190px);background:#031627ae;border:1px solid #bae7f94d;border-radius:6px;
+    opacity:1;box-shadow:0 2px 9px #0002
+  }
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .game-card :is(.actions,.stick){opacity:.88}
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .actions button{
+    border:1px solid #b8edff88;box-shadow:inset 0 2px 1px #ffffff2b,0 3px 8px #05183a61;
+    font-weight:750;letter-spacing:-.02em
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card :is(.stick.active,.actions:active,.actions:focus-within){opacity:1}
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .actions .pressed{
+    box-shadow:inset 0 2px 0 #fff6,0 0 0 3px white,0 3px 18px #00ffd080
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .stick{
+    background:radial-gradient(circle,#071932a6 34%,#0514285e 35% 68%,#c9e5ff7d 69%);
+    border:1px solid #d9f2ffbc
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .stick .knob{
+    background:linear-gradient(155deg,#527591,#152847 74%);border:1px solid #cfedffde;box-shadow:0 3px 11px #06264285
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air .game-card .stick.active .knob{border-color:#6fffde}
+  /* A measured panel may yield briefly when the ball crosses it.
+     Buttons retain their hit area; active controls always stay bright. */
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air :is(.five-score,.five-clock,.five-strip,.five-tools,.five-radar,.actions,.stick){
+    transition:opacity .18s ease-out
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air:not(.ft-ended) .air-fade:not(:focus-within,:active){
+    opacity:.22!important;transition-duration:.04s
+  }
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air:not(.ft-ended) :is(.five-tools,.actions,.stick).air-fade:not(:focus-within,:active){opacity:.52!important}
+}
+@media(orientation:landscape) and (max-width:980px){
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip){
+    --portrait:35px;gap:0 6px;padding:3px 7px 3px 0;font-size:clamp(11px,1.57vw,14px);max-width:51vw
+  }
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip)>span{grid-area:2/2/3/4}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) .air-portrait{margin-block:-3px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) [data-board]{padding:4px 7px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-cue{display:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:has(.xi-range) .xi-active{display:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-range{display:block;grid-area:1/3}
+}
+@media(orientation:landscape) and (max-width:710px){
+  .match-focus .xi-match.pitch-expanded.on-air .five-tools{gap:3px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-score span{font-size:0;gap:0}
+  .match-focus .xi-match.pitch-expanded.on-air .five-score .five-badge{width:21px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-clock{flex-direction:row}
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip){--portrait:0px;gap:0 5px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip)>strong:before{display:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) [data-board]{font-size:11px;padding:5px 8px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip:not(.goal-strip) [data-board] svg{display:none}
+}
+@media(orientation:landscape) and (max-width:540px){
+  body.match-focus .xi-match.pitch-expanded.on-air{--tool:35px}
+  .match-focus .xi-match.pitch-expanded.on-air .five-score span{padding:4px;display:flex}
+  .match-focus .xi-match.pitch-expanded.on-air .five-clock span{display:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-active{display:none}
+  .match-focus .xi-match.pitch-expanded.on-air .five-strip .xi-range{font-size:10px}
+}
+@media(orientation:landscape) and (pointer:fine) and (min-width:1020px) and (min-height:575px){
+  .on-air.pitch-expanded .actions [data-five-key]::before{
+    content:var(--button-key);background:#00133099;border:1px solid #efffff7d;border-radius:5px;
+    padding:2px 5px;min-width:19px;line-height:1.15;color:white;font-weight:750
+  }
+  .on-air.pitch-expanded .actions button svg{display:none}
+  .on-air.pitch-expanded .actions [data-five-key=shoot]:before{--button-key:"Z";background:#582500dd}
+  .on-air.pitch-expanded .stick:not(.floating):after{
+    content:"W A S D ／ ↑ ↓ ← →";white-space:nowrap;font:700 13px Arial,sans-serif;position:absolute;top:-25%;
+    left:50%;translate:-50%;color:white;background:#021633b3;border-radius:4px;padding:3px 7px
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  .on-air .five-score span:after{transition:transform .19s ease-out}
+  .air-portrait svg{animation:air-now .17s ease-out}
+  @keyframes air-now{from{opacity:0;transform:translateX(-10%)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce){
+  .match-focus .game-shell.pitch-expanded.xi-match.on-air :is(.five-score,.five-clock,.five-strip,.five-tools,.five-radar,.actions,.stick){transition:none}
+}
+
+/* A phone in portrait keeps the whole touch surface free below the pitch.
+   Both orientations use the same player picture, kit colours and score. */
+.match-focus .game-shell.xi-match.on-air:not(.pitch-expanded) .five-score b{
+  color:#071831;background:#fbfcff;letter-spacing:-.01em
+}
+@media(orientation:portrait) and (max-width:539px){
+  .match-focus .xi-match.on-air .five-score span:first-child{background:#12429a}
+  .match-focus .xi-match.on-air .five-score span:last-child{background:#a53a10}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip){
+    --photo:34px;
+    grid-template-columns:var(--photo) auto minmax(0,1fr) auto;
+    grid-template-rows:1fr 1fr;gap:0 6px;align-items:center;
+    padding-right:1px;border-left:3px solid #7cf8df;border-radius:5px 10px 10px 5px;
+    line-height:1.4;background:#05172e;
+  }
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip) .air-portrait{
+    display:block;position:relative;grid-area:1/1/3/2;align-self:stretch;
+    overflow:hidden;background:linear-gradient(125deg,#1c4793,#18305a)
+  }
+  .match-focus .xi-match.on-air .air-portrait svg{position:absolute;bottom:0;left:0;width:100%;height:auto}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip)>strong{grid-area:1/2;color:white;max-width:26vw}
+  .match-focus .xi-match.on-air .five-strip>strong:before{display:none}
+  .match-focus .xi-match.on-air .five-strip .xi-active{grid-area:1/3;justify-self:start}
+  .match-focus .xi-match.on-air .five-strip .xi-cue{grid-area:2/2/3/4;max-width:54%}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip)>span{grid-area:2/2/3/4;justify-self:end;max-width:46%}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip)>[data-board]{grid-area:1/4/3/5;min-height:43px}
+  .match-focus .xi-match.on-air .game-card .ground canvas{border-radius:5px}
+  .match-focus .xi-match.on-air .game-card .match-pad{
+    background:#0c223e;border-radius:10px;box-shadow:inset 0 1px 0 #8db2ce22
+  }
+}
+@media(orientation:portrait) and (max-width:355px){
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip){--photo:29px;gap:0 4px}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip) .xi-cue{font-size:11px}
+  .match-focus .xi-match.on-air .five-score span{padding-inline:4px}
+  .match-focus .xi-match.on-air .five-score b{padding-inline:3px;min-width:46px}
+  .match-focus .xi-match.on-air .five-score .five-badge{width:18px}
+  .match-focus .xi-match.on-air .five-strip:not(.goal-strip)>[data-board]{padding-inline:5px;font-size:12px}
+}
+@media(orientation:portrait) and (min-height:560px) and (max-height:649px) and (max-width:370px){
+  .match-focus .xi-match.on-air .game-card .five-radar{display:block;margin:5px auto 0;width:84px}
+}
+@media(orientation:landscape) and (max-width:1100px){
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air.pad-only .five-strip:not(.goal-strip){top:var(--header);bottom:auto}
+}
+
+
+.match-focus .game-shell.xi-match.on-air .game-card .actions{
+  grid-template-rows:var(--face) var(--face) clamp(44px,5.7vw,46px)
+}
+@media (orientation:landscape){
+  .match-focus .game-shell.xi-match.pitch-expanded.on-air .game-card .actions{
+    --face:clamp(44px,min(15dvh,8vw),73px)
+  }
+  body.match-focus .xi-match.pitch-expanded.on-air{--tool:clamp(42px,6dvh,46px)}
+  .match-focus .game-shell.xi-match.on-air:not(.pitch-expanded) .five-strip [data-board]{min-height:37px}
+}

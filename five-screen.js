@@ -46,6 +46,7 @@ window.FiveScreen=(()=>{
       tempo:F.tempos.includes(data?.tempo)?data.tempo:1.25,
       renderer:[1,2].includes(data?.renderer)?data.renderer:0,
       lighting:[1,2].includes(data?.lighting)?data.lighting:0,
+      splitControls:data?.splitControls===1?1:0,
       system:window.Formations?.ids.includes(data?.system)?data.system:0,
       gamePlan:F.plans.includes(data?.gamePlan)?data.gamePlan:0,
       defensePlan:F.plans.includes(data?.defensePlan)?data.defensePlan:0,
@@ -217,7 +218,8 @@ window.FiveScreen=(()=>{
     const tempo=()=>choice('tempo',txt('試合速度','はやさ'),F.tempos,
       kid?['ゆっくり','ふつう','はやい']:['1.0倍','1.25倍','1.45倍']);
     const light=window.Daylight;
-    const display=()=>choice('renderer',txt('映像','えいぞう'),[0,1,2],[txt('自動','おまかせ'),'3D',txt('2D 軽量','2D')])+
+    const display=(match=true)=>choice('renderer',txt('映像','えいぞう'),[0,1,2],[txt('自動','おまかせ'),'3D',txt('2D 軽量','2D')])+
+      (match?choice('splitControls',txt('横画面','よこがめん'),[0,1],[txt('ピッチを広く','おおきく'),txt('操作欄を分ける','わける')]):'')+
       (light?.controls(kid,cfg.lighting)||'')+
       choice('showRoles',txt('選手の表示','ひょうじ'),[1,0],[txt('位置＋背番号','ばしょと ばんごう'),txt('背番号だけ','ばんごう')]);
     const planHint=()=>[
@@ -264,7 +266,7 @@ window.FiveScreen=(()=>{
     const levelHint=()=>cfg.level===0?txt('パスの目印・シュート補助・自動守備','てんてんの さきへ パス！ まもりも おてつだい'):
       cfg.level===1?txt('守備を少しサポート','まもりを すこし おてつだい'):txt('素早い寄せとカウンター','あいてが すぐに くるよ');
     const choice=(name,label,values,labels)=>'<div class="five-group'+
-      (['renderer','showRoles','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
+      (['renderer','showRoles','splitControls','tempo','passFirst','gamePlan','defensePlan'].includes(name)?' inline-choice':'')+'" role="group" aria-label="'+label+'"><strong>'+label+'</strong><div>'+
       labels.map((item,i)=>'<button data-choice="'+name+'" value="'+values[i]+'" aria-pressed="'+(values[i]===cfg[name])+'">'+item+'</button>').join('')+'</div></div>';
     function selection(){
       return members().map((p,i)=>'<button class="five-pick" data-slot="'+i+'" aria-label="'+p.pos+' '+p.num+' '+(kid?p.kana:p.name)+' '+txt('を変更','を かえる')+'">'+
@@ -527,6 +529,7 @@ window.FiveScreen=(()=>{
       s.passFirst=!drill&&!!cfg.passFirst;
       if(!drill){F.setTempo(s,cfg.tempo);F.setPlan(s,cfg.gamePlan);F.setDefense(s,cfg.defensePlan)}
       const rec=Playbook.read(kid),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      const pointer=matchMedia('(pointer:fine)');
       if(rec.sound&&!Match.enableAudio(true))rec.sound=false;
       const easy=cfg.level===0;
       const bulletin=eleven&&!drill;
@@ -551,16 +554,25 @@ window.FiveScreen=(()=>{
       const draw=window.makeFiveField(canvas,kid),pad=$('.match-pad');
       const bookings=bulletin?window.Bookings?.mount(root,s,kid):null;
       const updateRadar=trackRadar($('.five-radar'),s,draw.lens);
+      const liveHUD=bulletin?window.LiveHUD?.mount(root):null;
       const camera=$('[data-view]');
       if(eleven&&!drill)canvas.dataset.fitPitch='true';
       if(draw.dispose)signal.addEventListener('abort',draw.dispose,{once:true});
       if(eleven)canvas.addEventListener('renderfallback',()=>{
         notify(txt('安定した動作のため、この試合は2D表示に切り替えました','うごきやすい 2Dに かえたよ'));
       },{signal});
+      let refreshLayout,waitingForKick;
       function cameraUI(){
         if(eleven){
           canvas.dataset.render=['auto','3d','2d'][cfg.renderer];
           canvas.dataset.lighting=light?.name(cfg.lighting)||'day';
+          if(bulletin){
+            const tv=cfg.splitControls?'0':'1';
+            if(canvas.dataset.tv!==tv){
+              canvas.dataset.tv=tv;
+              refreshLayout?.();
+            }
+          }
         }
         if(!camera)return;
         const wide=Broadcast.view(kid,eleven)==='wide';
@@ -580,7 +592,7 @@ window.FiveScreen=(()=>{
       }
       const input=window.FiveInput({root,canvas,pad,s,enabled:()=>!paused&&s.phase==='play',pause,change:()=>F.change(s),signal});
       matchOff=()=>{cancelAnimationFrame(raf);input.clear();ctrl.abort();Match.stopWhistle();if(modal.open)modal.close()};
-      window.PadUI?.mount(root,signal,{resize(){
+      refreshLayout=window.PadUI?.mount(root,signal,{holdTools:()=>bulletin&&opening(),resize(){
         draw.resize();
         if(ending)ending.redraw();
         else if(paused||s.phase==='half'||s.phase==='end')draw(s,lastPaint*.001,reduced.matches);
@@ -637,6 +649,11 @@ window.FiveScreen=(()=>{
         const intent=input.intent(ms);
         const needPass=F.needsPass(s)&&s.owner===s.user&&s.phase==='play';
         const advantage=eleven&&s.phase==='play'&&s.advantage;
+        if(bulletin&&waitingForKick!==opening()){
+          waitingForKick=opening();
+          refreshLayout?.wake?.();
+        }
+        liveHUD?.(s);
         update(score,points());
         const added=!!s.lastPlay;
         time.classList.toggle('added',added);
@@ -719,7 +736,9 @@ window.FiveScreen=(()=>{
           s.aim?.kind==='loft'?txt('離して浮き球','はなして キック'):
           airborne?txt('着地点を見よう','わっかを みよう'):
           stripOnly&&label?opening()&&!input.connected&&s.hint?.receiver?
-          txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ'):label:guide?.hint||guidance;
+          (pointer.matches?
+            txt('X で'+s.hint.receiver.num+'番へ','X で '+s.hint.receiver.num+'ばんへ'):
+            txt(s.hint.receiver.num+'番をタップ',s.hint.receiver.num+'ばんを タップ')):label:guide?.hint||guidance;
         update(status,strip);
         // Short landscape phones have room for the distance in place of
         // the role, leaving the current command visible in either layout.
@@ -807,7 +826,7 @@ window.FiveScreen=(()=>{
           ${halfTime?`<p class="five-lesson">${tip}</p>`:''}`]);
         if(!drill&&eleven)groups.push(['plan',txt('作戦','さくせん'),coaching+tactics()]);
         groups.push(['display',txt('設定','せってい'),(drill?'':tempo())+
-          window.Broadcast.options(kid,eleven)+(eleven?display():'')+
+          window.Broadcast.options(kid,eleven)+(eleven?display(!drill):'')+
           '<button type="button" class="xi-coach" data-pad-settings>'+icon('controller',18)+txt('コントローラー設定','コントローラーの せってい')+'</button>']);
         if(paused)groups.push(['help',txt('操作','そうさ'),'<div class="five-how">'+
             (easy?'<p>'+txt('点線の先にいる味方をタップしてパス。守備は手を離すと自動で補助します。','てんてんの さきを タップ！ まもりは おまかせでも いいよ。')+'</p>':'')+

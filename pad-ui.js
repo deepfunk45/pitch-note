@@ -35,7 +35,7 @@ window.PadUI=(()=>{
       const hide=connected&&P.prefs.autoHide;
       if(shell.classList.contains('pad-only')!==hide){
         shell.classList.toggle('pad-only',hide);
-        if(session.expanded)session.measure();
+        if(shell.classList.contains('pitch-expanded'))session.measure();
       }
       badge.hidden=!connected;
       badge.setAttribute('aria-label',badge.title=stateText(info));
@@ -216,7 +216,7 @@ window.PadUI=(()=>{
     const exit=document.exitFullscreen||document.webkitExitFullscreen;
     if(native()===document.documentElement&&exit)Promise.resolve(exit.call(document)).catch(()=>{});
   }
-  function mount(shell,signal,{focusView,resize}){
+  function mount(shell,signal,{focusView,resize,holdTools}){
     const tools=shell.querySelector('.five-tools,.game-tools');
     const canvas=shell.querySelector('.ground canvas');
     const actions=shell.querySelector('.actions');
@@ -236,18 +236,23 @@ window.PadUI=(()=>{
     reveal.textContent='•••';
     tools.append(reveal);
     const current=session={shell,badge,expanded:false,measure};
+    // Browser fullscreen and an in-tab broadcast are separate states.
+    // Both use the same measured pitch and safe-area aware controls.
+    const onPitch=()=>landscape.matches&&(current.expanded||canvas.dataset.tv==='1');
     let timer;
     function wake(){
       clearTimeout(timer);
       shell.classList.toggle('tools-quiet',false);
-      if(current.expanded&&landscape.matches){
-        timer=setTimeout(()=>shell.classList.toggle('tools-quiet',true),3000);
+      if(onPitch()&&!holdTools?.()){
+        timer=setTimeout(()=>{
+          if(!holdTools?.())shell.classList.toggle('tools-quiet',true);
+        },3000);
       }
     }
     // Measure the controls on layout changes only. Their footprint includes
     // safe-area insets and depends on whether a drill has one or two columns.
     function measure(){
-      const immersive=current.expanded&&landscape.matches;
+      const immersive=onPitch();
       if(immersive)canvas.dataset.immersive='true';
       else delete canvas.dataset.immersive;
       const box=immersive?actions.getBoundingClientRect():null;
@@ -261,7 +266,10 @@ window.PadUI=(()=>{
       }
       resize();
     }
-    function layout(){wake();measure()}
+    function layout(){
+      shell.classList.toggle('pitch-expanded',current.expanded||onPitch());
+      wake();measure();
+    }
     landscape.addEventListener('change',layout,{signal});
     if(window.ResizeObserver){
       const observer=new ResizeObserver(measure);
@@ -281,7 +289,7 @@ window.PadUI=(()=>{
       canvas.focus({preventScroll:true});
     },{signal});
     shell.addEventListener('pointermove',e=>{
-      if(current.expanded&&e.pointerType==='mouse'&&!reveal.contains(e.target))wake();
+      if(onPitch()&&e.pointerType==='mouse'&&!reveal.contains(e.target))wake();
     },{signal});
     tools.addEventListener('click',wake,{signal});
     let requestId=0,requesting=false,tip,tipTimer;
@@ -297,7 +305,6 @@ window.PadUI=(()=>{
       if(!enable){requestId++;dismiss()}
       const changed=current.expanded!==enable;
       current.expanded=enable;
-      shell.classList.toggle('pitch-expanded',enable);
       if(changed){
         focusView?.(enable);
         layout();
@@ -352,7 +359,7 @@ window.PadUI=(()=>{
     },{signal});
     window.addEventListener('keydown',e=>{
       if(!e.repeat)dismiss();
-      if(e.key==='Tab'&&current.expanded)wake();
+      if(e.key==='Tab'&&onPitch())wake();
       if(e.key==='Escape'&&current.expanded&&!document.querySelector('dialog[open]')){
         e.stopPropagation();leave();sync(false);
       }
@@ -366,7 +373,11 @@ window.PadUI=(()=>{
       if(session===current)session=null;
       if(dialog.open)dialog.close();
     },{once:true});
-    sync(false);status();
+    sync(false);
+    if(onPitch())layout();
+    status();
+    layout.wake=wake;
+    return layout;
   }
   return {mount,lobby,expanded};
 })();
