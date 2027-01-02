@@ -82,6 +82,17 @@ for(const mode of ['native','rejected','missing','standalone','race','disabled',
   assert.equal(canvas.dataset.padRight,'184');assert.equal(canvas.dataset.padTop,'232');
   assert.equal(document.activeElement,canvas);
   if(root.requestFullscreen)assert.equal(navigation,'hide');
+  if(mode==='disabled'||mode==='throw'||mode==='unsupported'){
+    const hint=shell.children.at(-1);
+    assert(!hint.removed);
+    if(mode==='disabled')shell.fire('pointerdown');
+    else if(mode==='throw')window.fire('keydown',{key:'x'});
+    else {
+      const entry=[...timers.values()].find(t=>t.delay===3800);
+      assert(entry);entry.fn();
+    }
+    assert(hint.removed&&UI.expanded());
+  }
   const quiet=()=>shell.classes.has('tools-quiet');
   idle();assert(quiet());
   shell.fire('pointermove',{pointerType:'touch'});assert(quiet());

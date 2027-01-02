@@ -436,7 +436,7 @@ window.Broadcast=(()=>{
     const box=canvas.getBoundingClientRect(),k=Math.min(box.width/W,box.height/height);
     if(!k)return [];
     const panels=[];
-    for(const panel of shell.querySelectorAll('.five-bar > *, .five-strip, .five-radar')){
+    for(const panel of shell.querySelectorAll('.five-bar > *, .five-strip, .five-radar, .pad-tip')){
       const r=panel.getBoundingClientRect();
       if(!r.width||!r.height)continue;
       panels.push({x:W/2+(r.left-box.left+(r.width-box.width)/2)/k,

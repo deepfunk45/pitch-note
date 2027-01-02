@@ -29,7 +29,9 @@ for(const [width,height] of [[1280,720],[844,390],[568,320],[390,270],[2560,480]
   }}));
   const canvas={
     clientWidth:width,clientHeight:height,dataset:{immersive:'true',xiView:'follow'},
-    closest:()=>({querySelectorAll:()=>panels}),getContext:()=>ctx,
+    closest:()=>({querySelectorAll:selector=>{
+      assert(selector.includes('.pad-tip'));return panels;
+    }}),getContext:()=>ctx,
     getBoundingClientRect:()=>({left,top,width,height})
   };
   const cam=Broadcast.create(canvas,small,true);
@@ -79,11 +81,21 @@ for(const [width,height] of [[1280,720],[844,390],[568,320],[390,270],[2560,480]
       assert(x<115&&y<150,'stack a crowded group near the strip rather than crossing the screen');
   }
   assert.equal(reads,panels.length,'no extra DOM measurements during a pan');
+  // The fullscreen notice can arrive asynchronously and then disappear
+  // on the first action. No tag or touch target may remain underneath.
+  const tip=[width-8-Math.min(width*.35,250),54,Math.min(width*.35,250),54];
+  boxes.push(tip);
+  panels.push({getBoundingClientRect(){
+    return {left:left+tip[0],top:top+tip[1],width:tip[2],height:tip[3]};
+  }});
+  cam.resize();
+  paint([[inset+40,42],[inset+102,89],[width-inset-35,82]],1.4);
+  boxes.pop();panels.pop();
   // The information panel moves to the bottom after a controller connects.
   strip[1]=height-52;strip[2]+=24;
   cam.resize();s.showRoles=false;
   paint([[inset+26,height-23],[width/2,height-35],[width-inset-8,height-3]],2);
-  assert.equal(reads,panels.length*2);
+  assert.equal(reads,panels.length*3);
   if(width>2000)continue;
   // Whole player not required to keep the switching cue. A long pass
   // beyond the top edge must still have a tappable directional badge.

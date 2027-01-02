@@ -211,10 +211,17 @@ window.PadUI=(()=>{
       if(current.expanded&&e.pointerType==='mouse'&&!reveal.contains(e.target))wake();
     },{signal});
     tools.addEventListener('click',wake,{signal});
-    let requestId=0,requesting=false;
+    let requestId=0,requesting=false,tip,tipTimer;
+    function dismiss(){
+      if(!tip)return;
+      clearTimeout(tipTimer);
+      tip.remove();tip=null;
+      if(!signal.aborted&&shell.classList.contains('xi-match'))resize();
+    }
+    shell.addEventListener('pointerdown',dismiss,{capture:true,signal});
     function sync(enable){
       if(signal.aborted)return;
-      if(!enable){requestId++;shell.querySelector('.pad-tip')?.remove()}
+      if(!enable){requestId++;dismiss()}
       const changed=current.expanded!==enable;
       current.expanded=enable;
       shell.classList.toggle('pitch-expanded',enable);
@@ -231,7 +238,7 @@ window.PadUI=(()=>{
     function change(){
       // Navigation or a second tap can beat the browser's asynchronous request.
       if(native()===document.documentElement){
-        shell.querySelector('.pad-tip')?.remove();
+        dismiss();
         if(!current.expanded&&!requesting)leave();
       }
       else if(!native())sync(false);
@@ -243,9 +250,10 @@ window.PadUI=(()=>{
       hint.className='pad-tip';hint.setAttribute('role','status');
       hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?
         txt('「共有」→「ホーム画面に追加」で、バーを隠して遊べます。','ホームがめんから ひらくと もっと おおきく なるよ。'):
-        txt(reason+'ブラウザ内で最大表示しています。','がめんを ひろげたよ。');
-      shell.append(hint);
-      setTimeout(()=>hint.remove(),3800);
+        txt(reason+'\nブラウザ内で最大表示しています。','がめんを ひろげたよ。');
+      shell.append(hint);tip=hint;
+      if(shell.classList.contains('xi-match'))resize();
+      tipTimer=setTimeout(dismiss,3800);
     }
     for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,change,{signal});
     btn.addEventListener('click',async()=>{
@@ -270,13 +278,14 @@ window.PadUI=(()=>{
       if(signal.aborted&&!session?.expanded)leave();
     },{signal});
     window.addEventListener('keydown',e=>{
+      if(!e.repeat)dismiss();
       if(e.key==='Tab'&&current.expanded)wake();
       if(e.key==='Escape'&&current.expanded&&!document.querySelector('dialog[open]')){
         e.stopPropagation();leave();sync(false);
       }
     },{capture:true,signal});
     signal.addEventListener('abort',()=>{
-      clearTimeout(timer);
+      clearTimeout(timer);dismiss();
       delete canvas.dataset.immersive;
       delete canvas.dataset.padRight;
       delete canvas.dataset.padTop;

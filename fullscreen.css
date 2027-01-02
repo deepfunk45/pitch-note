@@ -131,7 +131,15 @@
   }
   .match-focus .pitch-expanded .out-actions{width:auto}
   .match-focus .pitch-expanded .outcome .outcome-listen{display:inline-flex;margin-right:8px}
-  .match-focus .pitch-expanded .pad-tip{bottom:38%;font-size:12px}
+  /* Keep the fallback notice with the controls, away from the ball. */
+  .match-focus .pitch-expanded .pad-tip{
+    top:var(--header);right:var(--right);bottom:auto;left:auto;transform:none;
+    font-size:clamp(11px,1.35vw,12px);line-height:1.4;padding:6px 9px;
+    max-width:min(35vw,280px);white-space:pre-line;text-align:left;background:var(--hud)
+  }
+  .match-focus .pitch-expanded:not(.pad-only):has(.pad-tip) .five-strip{
+    max-width:calc(65vw - var(--left) - var(--right) - 6px)
+  }
 }
 @media (orientation:landscape) and (max-width:950px){
   .match-focus .pitch-expanded .five-strip .xi-cue{display:none}
